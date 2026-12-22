@@ -1,0 +1,156 @@
+#include "Window.h"
+
+#include "Log.h"
+
+namespace dsim {
+namespace {
+
+// Имя класса окна. Регистрация класса — обязательный шаг Win32: система хранит
+// «рецепт» окна (обработчик сообщений, курсор, иконка) под именем класса,
+// а окно создаётся уже по этому имени.
+constexpr wchar_t kWindowClassName[] = L"dsim.WindowClass";
+
+} // namespace
+
+bool Window::Init(const WindowConfig& config)
+{
+    width_ = config.width;
+    height_ = config.height;
+
+    // --- 1. Регистрация класса окна ---
+    WNDCLASSEXW windowClass {};
+    windowClass.cbSize = sizeof(windowClass);
+    windowClass.lpszClassName = kWindowClassName;        // имя класса (обязательное поле!)
+    windowClass.style = CS_HREDRAW | CS_VREDRAW;       // перерисовывать при смене размера
+    windowClass.lpfnWndProc = &Window::WndProcThunk;   // наш статический обработчик
+    windowClass.hInstance = GetModuleHandle(nullptr);  // текущий исполняемый файл
+    windowClass.hCursor = LoadCursor(nullptr, IDC_ARROW);
+
+    if (RegisterClassExW(&windowClass) == 0) {
+        // GetLastError() — обязательный спутник любого Win32-вызова:
+        // без него мы не узнаем ПРИЧИНУ отказа.
+        LogWrite(LogLevel::Error,
+                 "Failed to register window class (Win32 error " + std::to_string(GetLastError()) + ")");
+        return false;
+    }
+
+    // --- 2. Создание окна ---
+    // lpParam = this: указатель на объект «проскочит» через WM_NCCREATE,
+    // и WndProcThunk сохранит его в пользовательских данных окна.
+    hwnd_ = CreateWindowExW(
+        /*dwExStyle=*/0,
+        kWindowClassName,
+        config.title.c_str(),
+        WS_OVERLAPPEDWINDOW,        // обычное окно: рамка, кнопка закрытия, сворачивание
+        CW_USEDEFAULT, CW_USEDEFAULT, // позицию выберет Windows
+        static_cast<int>(config.width),
+        static_cast<int>(config.height),
+        /*hwndParent=*/nullptr,
+        /*hMenu=*/nullptr,
+        GetModuleHandle(nullptr),
+        this);
+
+    if (hwnd_ == nullptr) {
+        LogWrite(LogLevel::Error,
+                 "CreateWindowExW failed (Win32 error " + std::to_string(GetLastError()) + ")");
+        return false;
+    }
+
+    ShowWindow(hwnd_, SW_SHOW);
+    UpdateWindow(hwnd_);
+
+    LogWrite(LogLevel::Info,
+             "Window created: " + std::to_string(width_) + "x" + std::to_string(height_));
+    return true;
+}
+
+void Window::Shutdown()
+{
+    if (hwnd_ != nullptr) {
+        // Уничтожение окна генерирует WM_DESTROY -> PostQuitMessage.
+        // Для нас это безопасно: цикл уже завершился или завершается.
+        DestroyWindow(hwnd_);
+        hwnd_ = nullptr;
+    }
+    shouldClose_ = false;
+}
+
+bool Window::ProcessMessages()
+{
+    // PeekMessage — неблокирующая проверка: забираем всё, что накопилось в очереди,
+    // но не ждём сообщений. Это и есть message pump игрового цикла:
+    // если сообщений нет — сразу возвращаемся к логике кадра.
+    MSG message {};
+    while (PeekMessage(&message, nullptr, 0, 0, PM_REMOVE)) {
+        if (message.message == WM_QUIT) {
+            // Окно уничтожено (PostQuitMessage вызван) — пора выйти из цикла.
+            return false;
+        }
+
+        TranslateMessage(&message); // клавиатурные коды -> символьные сообщения (WM_CHAR)
+        DispatchMessage(&message);  // доставка в WndProc окна
+    }
+    return true;
+}
+
+void Window::SetTitle(const std::wstring& title)
+{
+    SetWindowTextW(hwnd_, title.c_str());
+}
+
+LRESULT CALLBACK Window::WndProcThunk(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+    // Win32 вызывает обработчик как обычную функцию — объекта Window она не видит.
+    // Поэтому при создании окна (WM_NCCREATE) сохраняем указатель на объект
+    // в пользовательских данных окна, а дальше достаём его из каждого сообщения.
+    Window* window = nullptr;
+
+    if (msg == WM_NCCREATE) {
+        auto* createStruct = reinterpret_cast<CREATESTRUCTW*>(lParam);
+        window = static_cast<Window*>(createStruct->lpCreateParams);
+        SetWindowLongPtr(hWnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(window));
+    } else {
+        window = reinterpret_cast<Window*>(GetWindowLongPtr(hWnd, GWLP_USERDATA));
+    }
+
+    if (window != nullptr) {
+        return window->WndProc(hWnd, msg, wParam, lParam);
+    }
+
+    // До WM_NCCREATE объект ещё не привязан — стандартная обработка.
+    return DefWindowProcW(hWnd, msg, wParam, lParam);
+}
+
+LRESULT Window::WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+    switch (msg) {
+    case WM_SIZE:
+        // lParam: LOWORD — новая ширина, HIWORD — новая высота (в пикселях).
+        width_ = static_cast<uint32_t>(LOWORD(lParam));
+        height_ = static_cast<uint32_t>(HIWORD(lParam));
+        return 0;
+
+    case WM_KEYDOWN:
+        // ESC — закрыть окно (основной способ выхода на M0, помимо крестика).
+        if (wParam == VK_ESCAPE) {
+            DestroyWindow(hWnd);
+            return 0;
+        }
+        break;
+
+    case WM_CLOSE:
+        // Пользователь нажал крестик — уничтожаем окно (получим WM_DESTROY).
+        DestroyWindow(hWnd);
+        return 0;
+
+    case WM_DESTROY:
+        shouldClose_ = true;
+        PostQuitMessage(0); // сигнал для ProcessMessages: пора завершать цикл
+        return 0;
+    }
+
+    // Все остальные сообщения обрабатывает Windows по умолчанию.
+    return DefWindowProcW(hWnd, msg, wParam, lParam);
+}
+
+} // namespace dsim

@@ -61,7 +61,7 @@ DrivingSimProject. Прочитай его целиком, прежде чем �
 ```
 DrivingSimProject/
 ├── CMakeLists.txt           # корневой
-├── CMakePresets.json        # пресеты конфигураций (vs2022 x64 Debug/Release)
+├── CMakePresets.json        # пресеты конфигураций (vs2026 x64 Debug/Release)
 ├── src/
 │   ├── Engine/              # код движка (namespace dsim)
 │   │   ├── Core/            # окно, ввод, время, логирование, цикл
@@ -94,8 +94,8 @@ _(заполнить после M0: команды CMake configure/build/run)_
 
 Предполагаемый процесс:
 ```powershell
-cmake --preset vs2022-x64
-cmake --build --preset vs2022-x64-debug --target dsim
+cmake --preset vs2026-x64
+cmake --build --preset vs2026-x64-debug
 ```
 
 ## 6. Критерии готовности (Definition of Done) для любого шага

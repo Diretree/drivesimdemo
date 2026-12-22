@@ -9,20 +9,20 @@
 
 ---
 
-## M0 — Каркас проекта и окно ✅/⬜
+## M0 — Каркас проекта и окно ✅
 
 **Цель**: работающий проект, который собирается, открывается в Visual Studio и показывает окно.
 
 ### Задачи
-- [ ] `git init`, первый коммит
-- [ ] CMake-проект: корневой `CMakeLists.txt`, `CMakePresets.json` (vs2022, x64, Debug/Release)
-- [ ] Целевой exe: `dsim.exe` (движок + игра в одном бинарнике на старте)
-- [ ] Win32-окно: регистрация класса, `CreateWindowEx`, цикл сообщений (message pump)
-- [ ] Закрытие по крестику и ESC
-- [ ] Таймер кадра (QueryPerformanceCounter), счётчик FPS в заголовке окна
-- [ ] Минимальный логгер: `OutputDebugString` + файл `dsim.log`
-- [ ] Макрос проверки HRESULT (`THROW_IF_FAILED` / `DSIM_CHECK`)
-- [ ] `.gitignore`, `.editorconfig` (уже есть)
+- [x] `git init`, первый коммит
+- [x] CMake-проект: корневой `CMakeLists.txt`, `CMakePresets.json` (vs2026, x64, Debug/Release)
+- [x] Целевой exe: `dsim.exe` (движок + игра в одном бинарнике на старте)
+- [x] Win32-окно: регистрация класса, `CreateWindowEx`, цикл сообщений (message pump)
+- [x] Закрытие по крестику и ESC
+- [x] Таймер кадра (QueryPerformanceCounter), счётчик FPS в заголовке окна
+- [x] Минимальный логгер: `OutputDebugString` + файл `dsim.log`
+- [x] Макрос проверки HRESULT (`DSIM_REQUIRE` в `Engine/Core/HrCheck.h`)
+- [x] `.gitignore`, `.editorconfig`
 
 ### Теория к изучению
 - Жизненный цикл Windows-приложения: `WinMain`, message pump, `WM_*` сообщения
