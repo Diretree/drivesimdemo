@@ -20,9 +20,13 @@ add_executable(dsim
     src/main.cpp
 
     src/Engine/Core/App.cpp
+    src/Engine/Core/CrashHandler.cpp
     src/Engine/Core/Log.cpp
     src/Engine/Core/Time.cpp
     src/Engine/Core/Window.cpp
+    src/Engine/Graphics/Buffers.cpp
+    src/Engine/Graphics/Device.cpp
+    src/Engine/Graphics/Shaders.cpp
 
     src/Game/Game.cpp
 )
@@ -30,9 +34,9 @@ add_executable(dsim
 # Исходники Engine/ и Game/ включаются как <Engine/Core/App.h>, <Game/Game.h>
 target_include_directories(dsim PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
-# Win32 API. user32 (окна) и kernel32 (базовые вызовы) входят в стандартный
-# набор линковки MSVC, но указываем явно — это самодокументируется.
-target_link_libraries(dsim PRIVATE user32)
+# Библиотеки Windows SDK:
+#   d3d11 — API DirectX 11, dxgi — swap chain и адаптеры, user32 — окна.
+target_link_libraries(dsim PRIVATE d3d11 dxgi user32)
 
 if(MSVC)
     # /W4    — все серьёзные предупреждения (требование Definition of Done, AGENTS.md)
@@ -40,3 +44,64 @@ if(MSVC)
     #          их в кодировке системы и ругается C4819
     target_compile_options(dsim PRIVATE /W4 /utf-8)
 endif()
+
+# ---------------------------------------------------------------------------
+# Шейдеры: HLSL -> .cso через fxc.exe (Windows SDK), кастом-таргет 'shaders'
+# ---------------------------------------------------------------------------
+set(SHADER_SRC_DIR ${CMAKE_CURRENT_SOURCE_DIR}/shaders)
+set(SHADER_BIN_DIR ${CMAKE_CURRENT_BINARY_DIR}/shaders)
+file(MAKE_DIRECTORY ${SHADER_BIN_DIR})
+
+# Ищем fxc.exe: сначала по версии SDK, известной CMake (VS-генератор её знает),
+# затем глобальным поиском по папке Windows Kits.
+set(FXC_EXE "")
+if(DEFINED CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION)
+    set(_fxc_candidate
+        "C:/Program Files (x86)/Windows Kits/10/bin/${CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION}/x64/fxc.exe")
+    if(EXISTS "${_fxc_candidate}")
+        set(FXC_EXE "${_fxc_candidate}")
+    endif()
+endif()
+if(NOT FXC_EXE)
+    file(GLOB _fxc_candidates "C:/Program Files (x86)/Windows Kits/10/bin/*/x64/fxc.exe")
+    if(_fxc_candidates)
+        list(SORT _fxc_candidates)
+        list(GET _fxc_candidates -1 FXC_EXE) # последний = самая новая версия
+    endif()
+endif()
+if(NOT FXC_EXE)
+    message(FATAL_ERROR "fxc.exe (Windows SDK shader compiler) not found")
+endif()
+message(STATUS "Using fxc: ${FXC_EXE}")
+
+# Имена шейдеров без расширения. Соглашение об именовании: имя.vert.hlsl /
+# имя.frag.hlsl (см. AGENTS.md). Профиль компиляции — по суффиксу.
+set(SHADER_NAMES triangle.vert triangle.frag)
+set(SHADER_BLOBS "")
+foreach(shader_name ${SHADER_NAMES})
+    if(shader_name MATCHES "\\.vert$")
+        set(shader_profile vs_5_0)
+    else()
+        set(shader_profile ps_5_0)
+    endif()
+
+    set(shader_blob ${SHADER_BIN_DIR}/${shader_name}.cso)
+    add_custom_command(
+        OUTPUT ${shader_blob}
+        # /Zi — отладочная информация (видна в RenderDoc);
+        # /E main — имя шейдерной функции-входа.
+        COMMAND ${FXC_EXE} /nologo /Zi /E main /T ${shader_profile}
+                /Fo ${shader_blob} ${SHADER_SRC_DIR}/${shader_name}.hlsl
+        DEPENDS ${SHADER_SRC_DIR}/${shader_name}.hlsl
+        COMMENT "fxc: ${shader_name}.hlsl -> ${shader_name}.cso"
+        VERBATIM)
+    list(APPEND SHADER_BLOBS ${shader_blob})
+endforeach()
+
+add_custom_target(shaders DEPENDS ${SHADER_BLOBS})
+add_dependencies(dsim shaders)
+
+# Копируем .cso рядом с exe, чтобы приложение находило их в рантайме.
+add_custom_command(TARGET dsim POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${SHADER_BIN_DIR} $<TARGET_FILE_DIR:dsim>/shaders
+    COMMENT "Copy compiled shaders to output directory")

@@ -16,7 +16,8 @@
 namespace dsim {
 
 // Возвращает hr, если это код успеха; иначе бросает исключение с подробностями.
-[[nodiscard]] inline HRESULT Require(HRESULT hr, const char* expression, const char* file, int line)
+// Без [[nodiscard]]: макрос DSIM_REQUIRE обычно используется как инструкция.
+inline HRESULT Require(HRESULT hr, const char* expression, const char* file, int line)
 {
     if (FAILED(hr)) {
         throw std::runtime_error(std::format(

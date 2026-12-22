@@ -42,6 +42,10 @@ public:
     // Меняет заголовок окна (используется для счётчика FPS).
     void SetTitle(const std::wstring& title);
 
+    // Возвращает true один раз, если окно меняло размер с прошлого вызова,
+    // и записывает новый размер клиентской области.
+    bool ConsumeResize(uint32_t& width, uint32_t& height);
+
     [[nodiscard]] uint32_t Width() const { return width_; }
     [[nodiscard]] uint32_t Height() const { return height_; }
 
@@ -58,6 +62,12 @@ private:
     bool shouldClose_ = false;
     uint32_t width_ = 0;
     uint32_t height_ = 0;
+
+    // Отложенное событие resize: WM_SIZE прилетает из message pump,
+    // а обрабатывать его нужно в подходящий момент игрового цикла.
+    bool resizePending_ = false;
+    uint32_t pendingWidth_ = 0;
+    uint32_t pendingHeight_ = 0;
 };
 
 } // namespace dsim

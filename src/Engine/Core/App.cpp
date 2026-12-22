@@ -27,6 +27,13 @@ int App::Run(const WindowConfig& config)
     // 4. Главный цикл: пока окно открыто — обрабатываем сообщения,
     //    обновляем симуляцию и рисуем кадр.
     while (window_.ProcessMessages()) {
+        // Resize окна → уведомляем приложение (пересоздание swap chain и т.п.).
+        uint32_t resizeWidth = 0;
+        uint32_t resizeHeight = 0;
+        if (window_.ConsumeResize(resizeWidth, resizeHeight)) {
+            OnResize(resizeWidth, resizeHeight);
+        }
+
         const float deltaTime = static_cast<float>(time_.Tick());
 
         OnUpdate(deltaTime);
@@ -39,6 +46,11 @@ int App::Run(const WindowConfig& config)
     OnShutdown();
     window_.Shutdown();
     return 0;
+}
+
+void App::OnResize(uint32_t /*width*/, uint32_t /*height*/)
+{
+    // По умолчанию — ничего не делаем. Производные классы переопределяют.
 }
 
 } // namespace dsim

@@ -98,6 +98,17 @@ void Window::SetTitle(const std::wstring& title)
     SetWindowTextW(hwnd_, title.c_str());
 }
 
+bool Window::ConsumeResize(uint32_t& width, uint32_t& height)
+{
+    if (!resizePending_) {
+        return false;
+    }
+    resizePending_ = false;
+    width = pendingWidth_;
+    height = pendingHeight_;
+    return true;
+}
+
 LRESULT CALLBACK Window::WndProcThunk(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     // Win32 вызывает обработчик как обычную функцию — объекта Window она не видит.
@@ -128,6 +139,15 @@ LRESULT Window::WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
         // lParam: LOWORD — новая ширина, HIWORD — новая высота (в пикселях).
         width_ = static_cast<uint32_t>(LOWORD(lParam));
         height_ = static_cast<uint32_t>(HIWORD(lParam));
+
+        // Запоминаем resize для приложения (App::Run опросит через ConsumeResize).
+        // Размер 0 = окно свёрнуто в панель задач — такой resize игнорируем.
+
+        if (width_ > 0 && height_ > 0) {
+            pendingWidth_ = width_;
+            pendingHeight_ = height_;
+            resizePending_ = true;
+        }
         return 0;
 
     case WM_KEYDOWN:

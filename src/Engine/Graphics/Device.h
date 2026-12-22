@@ -1,0 +1,85 @@
+#pragma once
+
+// Устройство DirectX 11: создание, swap chain, render target, resize.
+//
+// Это ЕДИНСТВЕННОЕ место движка, создающее D3D11-устройство
+// (docs/ARCHITECTURE.md, rule про Graphics). Swap chain — очередь буферов,
+// в которые GPU рисует кадр, пока дисплей читает предыдущий.
+// Flip-модель (FLIP_DISCARD): буферами управляет драйвер, блитов нет.
+
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
+#include <d3d11.h>
+#include <dxgi1_3.h> // IDXGISwapChain1, IDXGIFactory2, CreateDXGIFactory2
+
+#include <cstdint>
+
+#include <Engine/Graphics/ComPtr.h>
+
+namespace dsim::gfx {
+
+struct DeviceConfig
+{
+    HWND window = nullptr; // окно для swap chain
+    uint32_t width = 0;    // если 0 — берём клиентскую область окна
+    uint32_t height = 0;
+    bool vsync = true;     // синхронизация Present с частотой монитора
+};
+
+class Device
+{
+public:
+    Device() = default;
+    ~Device() = default; // ComPtr-поля освободят COM-ссылки в деструкторах
+
+    // Device не копируется: владеет эксклюзивными GPU-ресурсами.
+    Device(const Device&) = delete;
+    Device& operator=(const Device&) = delete;
+
+    // Создаёт устройство + swap chain + render target view.
+    // При ошибке COM-вызова бросает исключение (DSIM_REQUIRE) —
+    // инициализация, исключения допустимы (AGENTS.md).
+    bool Init(const DeviceConfig& config);
+    void Shutdown();
+
+    // Начать кадр: установить render target, viewport, очистить буфер.
+    void BeginFrame(const float clearColor[4]);
+
+    // Закончить кадр: показать его на экране (swap chain Present).
+    void EndFrame();
+
+    // Пересоздать буферы после изменения размера окна.
+    void Resize(uint32_t width, uint32_t height);
+
+    [[nodiscard]] uint32_t Width() const { return width_; }
+    [[nodiscard]] uint32_t Height() const { return height_; }
+
+    // Доступ к «сырым» DX11-интерфейсам — нужен для создания шейдеров/буферов.
+    // На M2 будет заменён полноценными классами Graphics (Mesh, Renderer).
+    [[nodiscard]] ID3D11Device* D3DDevice() const { return device_.Get(); }
+    [[nodiscard]] ID3D11DeviceContext* Context() const { return context_.Get(); }
+
+private:
+    bool CreateDevice();
+    bool CreateSwapChain();
+    void CreateRenderTargetView();
+
+    // Собирает DXGI_SWAP_CHAIN_DESC1 под указанный формат backbuffer'а.
+    DXGI_SWAP_CHAIN_DESC1 BuildSwapChainDesc(DXGI_FORMAT format) const;
+
+    ComPtr<ID3D11Device> device_;
+    ComPtr<ID3D11DeviceContext> context_;
+    ComPtr<IDXGISwapChain1> swapChain_;
+    ComPtr<ID3D11RenderTargetView> renderTargetView_;
+
+    HWND window_ = nullptr;
+    uint32_t width_ = 0;
+    uint32_t height_ = 0;
+    bool vsync_ = true;
+
+    // Формат, фактически поддерживаемый драйвером (см. fallback в CreateSwapChain).
+    DXGI_FORMAT backBufferFormat_ = DXGI_FORMAT_R11G11B10_FLOAT;
+};
+
+} // namespace dsim::gfx

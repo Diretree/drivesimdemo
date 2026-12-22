@@ -30,6 +30,10 @@ protected:
     // Отрисовка кадра. С M1 здесь будет вызов DX11-рендерера.
     virtual void OnRender() = 0;
 
+    // Окно изменило размер (перетаскивание за рамку, maximize).
+    // Здесь пересоздаются swap chain и viewport.
+    virtual void OnResize(uint32_t width, uint32_t height);
+
     // Освобождение ресурсов после выхода из цикла.
     virtual void OnShutdown() {}
 
