@@ -1,0 +1,63 @@
+# Артефакты сборки
+build/
+out/
+[Bb]in/
+[Oo]bj/
+[Cc]make-files/
+CMakeFiles/
+cmake-build-*/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.sdf
+*.opendb
+*.VC.db
+*.VC.opendb
+*.ipch
+*.vspx
+*.psess
+*.sap
+
+# Промежуточные файлы компиляции/линковки
+*.obj
+*.tlog
+*.lastbuildstate
+*.log
+*.pdb
+*.ilk
+*.exp
+*.ipdb
+*.iobj
+
+# Скомпилированные шейдеры (генерируются из CMake)
+build/shaders/
+*.cso
+*.fxc
+
+# Исполняемые файлы (собираются, не хранятся)
+*.exe
+!tools/*.exe
+
+# Сторонние бинарники (header-only libs остаются в git)
+third_party/*/bin/
+third_party/*/lib/
+
+# IDE
+.idea/
+*.swp
+*.swo
+*~
+.history/
+.vscode/
+
+# ОС
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store
+
+# Логи
+dsim.log
+*.log.tmp
