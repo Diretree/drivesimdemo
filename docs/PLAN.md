@@ -33,18 +33,21 @@
 
 ---
 
-## M1 — Первый треугольник на DX11
+## M1 — Первый треугольник на DX11 ✅
 
 **Цель**: увидеть пиксели, нарисованные GPU. Понять базовый конвейер.
 
 ### Задачи
-- [ ] `ID3D11Device` + `ID3D11DeviceContext` (D3DCompile-флаг для отладки шейдеров в Debug)
-- [ ] Swap chain (`DXGI_SWAP_EFFECT_FLIP_DISCARD`), обработка resize
-- [ ] HDR-формат backbuffer'а сразу (R11G11B10F) — пригодится в M4
-- [ ] Компиляция HLSL через `fxc` в CMake-таргете `shaders`
-- [ ] Vertex shader + pixel shader: треугольник с градиентом
-- [ ] Constant buffer (матрица MVP), upload данных в GPU
-- [ ] Index buffer, `IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST)`
+- [x] `ID3D11Device` + `ID3D11DeviceContext` (D3DCompile-флаг для отладки шейдеров в Debug)
+- [x] Swap chain (`DXGI_SWAP_EFFECT_FLIP_DISCARD`), обработка resize
+- [x] HDR-формат backbuffer'а сразу (R11G11B10F) — пригодится в M4
+      _Примечание: драйвер отклонил R11G11B10F как flip-бэкбуфер; Device делает
+      fallback на R8G8B8A8_UNORM (см. ARCHITECTURE.md, решение #6). Полный HDR —
+      через offscreen-рендер-таргет в M7._
+- [x] Компиляция HLSL через `fxc` в CMake-таргете `shaders`
+- [x] Vertex shader + pixel shader: треугольник с градиентом
+- [x] Constant buffer (матрица MVP), upload данных в GPU
+- [x] Index buffer, `IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST)`
 
 ### Теория
 - Пайплайн GPU: input assembler → vertex shader → rasterizer → pixel shader → output merger

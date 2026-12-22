@@ -90,13 +90,21 @@ DrivingSimProject/
 
 ## 5. Сборка и запуск
 
-_(заполнить после M0: команды CMake configure/build/run)_
-
-Предполагаемый процесс:
 ```powershell
+# Настройка (один раз, из корня репозитория):
 cmake --preset vs2026-x64
+
+# Сборка Debug (шейдеры компилиятся автоматически fxc-таргетом):
 cmake --build --preset vs2026-x64-debug
+
+# Запуск (из папки build\Debug — шейдеры грузятся относительно exe):
+.\build\Debug\dsim.exe
 ```
+
+- Логи: `build\Debug\dsim.log` (перезаписывается при каждом запуске).
+- Падения: `build\Debug\dsim.crash.log` (код исключения + стек с символами из .pdb).
+- Шейдеры: исходники в `shaders/`, бинарники `.cso` в `build/Debug/shaders/`
+  (копируются POST_BUILD-командой; в git не коммитятся).
 
 ## 6. Критерии готовности (Definition of Done) для любого шага
 
