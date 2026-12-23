@@ -16,6 +16,8 @@ cbuffer PerFrame : register(b0)
     float3 cascadeEnds;
     float shadowTexel; // шаг в UV, ноль отключает тени
     float4x4 invViewProj;
+    float3 skyAmbient;
+    float daylight;
 };
 
 cbuffer PerObject : register(b1)

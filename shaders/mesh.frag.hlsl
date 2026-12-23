@@ -54,8 +54,6 @@ float SunVisibility(float3 worldPosition, float viewDepth)
 }
 
 static const float kPi = 3.14159265f;
-// До появления окружения в M6 считаем, что со всех сторон приходит голубой свет.
-static const float3 kSkyLight = float3(0.15f, 0.19f, 0.26f);
 
 float DistributionGGX(float nDotH, float alphaSq)
 {
@@ -85,7 +83,7 @@ float3 ShadePbr(float3 albedo, float nDotL, float nDotV, float nDotH, float vDot
     const float3 f0 = lerp(0.04f.xxx, albedo, metal);
     const float3 diffuseColor = albedo * (1.0f - metal);
     // Грубая оценка отражения однородного неба, без карт окружения.
-    const float3 ambient = kSkyLight * (diffuseColor * (1.0f - f0) + f0);
+    const float3 ambient = skyAmbient * (diffuseColor * (1.0f - f0) + f0);
     if (nDotL <= 0.0f || nDotV <= 0.0f) {
         return ambient;
     }
@@ -108,7 +106,7 @@ float3 ShadeBlinnPhong(float3 albedo, float nDotL, float nDotH, float visibility
     const float specular = (nDotL > 0.0f) ? specularStrength * pow(nDotH, shininess) : 0.0f;
     // Переводим интенсивность солнца в шкалу, в которой настраивали блики M3.
     const float3 direct = sunColor * (sunIntensity / kPi) * (albedo * nDotL + specular);
-    return albedo * kSkyLight + direct * visibility;
+    return albedo * skyAmbient + direct * visibility;
 }
 
 float3 ToDisplay(float3 linearColor)

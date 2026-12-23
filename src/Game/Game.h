@@ -47,6 +47,8 @@ struct FrameConstants // b0 — обновляется раз в кадр
     std::array<float, dsim::kCascadeCount> cascadeEnds;
     float shadowTexel;
     DirectX::XMMATRIX invViewProj;
+    DirectX::XMFLOAT3 skyAmbient;
+    float daylight;
 };
 
 struct ObjectConstants // b1 — обновляется для каждого объекта
@@ -59,7 +61,7 @@ struct ObjectConstants // b1 — обновляется для каждого о
     float metallic;
     float roughness;
 };
-static_assert(sizeof(FrameConstants) == 384);
+static_assert(sizeof(FrameConstants) == 400);
 static_assert(sizeof(ObjectConstants) == 160);
 static_assert(offsetof(FrameConstants, cameraPosition) == 64);
 static_assert(offsetof(FrameConstants, debugMode) == 76);
@@ -71,6 +73,8 @@ static_assert(offsetof(FrameConstants, lightViewProj) == 112);
 static_assert(offsetof(FrameConstants, cascadeEnds) == 304);
 static_assert(offsetof(FrameConstants, shadowTexel) == 316);
 static_assert(offsetof(FrameConstants, invViewProj) == 320);
+static_assert(offsetof(FrameConstants, skyAmbient) == 384);
+static_assert(offsetof(FrameConstants, daylight) == 396);
 static_assert(offsetof(ObjectConstants, worldInvTranspose) == 64);
 static_assert(offsetof(ObjectConstants, baseColor) == 128);
 static_assert(offsetof(ObjectConstants, specularStrength) == 144);
@@ -137,6 +141,8 @@ private:
     dsim::gfx::ConstantBuffer frameConstants_;  // b0: камера, режим и свет
     dsim::gfx::ConstantBuffer objectConstants_; // b1: трансформация и материал
     DirectionalLight sun_;
+    // Угол высоты исходного направления (-0.4, 1, 0.6), в радианах.
+    float sunElevation_ = 0.946f;
     dsim::ComPtr<ID3D11Texture2D> shadowTexture_;
     std::array<dsim::ComPtr<ID3D11DepthStencilView>, dsim::kCascadeCount> shadowDepthViews_;
     dsim::ComPtr<ID3D11ShaderResourceView> shadowResourceView_;

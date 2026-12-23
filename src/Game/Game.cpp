@@ -20,6 +20,11 @@ constexpr float kSprintSpeed = 18.0f;
 // Чувствительность мыши: радиан на пиксель.
 constexpr float kMouseSensitivity = 0.005f;
 
+// Скорость изменения высоты солнца: полный доступный диапазон за несколько секунд.
+constexpr float kSunSpeed = 0.35f;
+constexpr float kMinSunElevation = -0.35f; // немного ниже горизонта — ночь
+constexpr float kMaxSunElevation = 1.45f;  // почти зенит, в радианах
+
 // Создаёт состояние растеризатора. COM-ошибка — исключение через
 // DSIM_REQUIRE (допустимо: инициализация, см. AGENTS.md).
 bool CreateRasterizerState(ID3D11Device* device, D3D11_FILL_MODE fillMode,
@@ -455,6 +460,14 @@ void Game::HandleCameraInput(float deltaTime)
     if (input_.IsKeyJustPressed(VK_F5)) {
         debugShadow_ = !debugShadow_;
     }
+    // Удержание F6/F7 опускает/поднимает солнце; азимут остаётся постоянным.
+    if (input_.IsKeyDown(VK_F6)) {
+        sunElevation_ -= kSunSpeed * deltaTime;
+    }
+    if (input_.IsKeyDown(VK_F7)) {
+        sunElevation_ += kSunSpeed * deltaTime;
+    }
+    sunElevation_ = std::clamp(sunElevation_, kMinSunElevation, kMaxSunElevation);
 
     // --- Мышь ---
     // Дельты копятся в Window::WndProc (WM_MOUSEMOVE), забираем один раз
@@ -555,11 +568,32 @@ void Game::OnRender()
     frameConstants.cameraPosition = camera->GetPosition();
     frameConstants.debugMode = debugNormals_ ? 1.0f : 0.0f;
     frameConstants.usePbr = usePbr_ ? 1.0f : 0.0f;
-    // Нормализуем один раз на кадр: длина направления не влияет на яркость.
-    DirectX::XMStoreFloat3(&frameConstants.toSun,
-        DirectX::XMVector3Normalize(DirectX::XMLoadFloat3(&sun_.toSun)));
-    frameConstants.sunColor = sun_.color;
-    frameConstants.sunIntensity = (std::max)(sun_.intensity, 0.0f);
+    // Сохраняем исходный азимут и меняем только высоту солнца.
+    const float horizontalLength = std::sqrt(sun_.toSun.x * sun_.toSun.x +
+                                              sun_.toSun.z * sun_.toSun.z);
+    const float cosElevation = std::cos(sunElevation_);
+    frameConstants.toSun = {
+        sun_.toSun.x / horizontalLength * cosElevation,
+        std::sin(sunElevation_),
+        sun_.toSun.z / horizontalLength * cosElevation
+    };
+    // Упрощённая связь неба и света: сумерки занимают участок вокруг горизонта.
+    const float daylight = std::clamp((frameConstants.toSun.y + 0.12f) / 0.32f, 0.0f, 1.0f);
+    const float directLight = std::clamp(frameConstants.toSun.y / 0.12f, 0.0f, 1.0f);
+    const float sunset = 1.0f - std::clamp(frameConstants.toSun.y / 0.35f, 0.0f, 1.0f);
+    frameConstants.daylight = daylight;
+    frameConstants.sunColor = {
+        sun_.color.x,
+        sun_.color.y * (1.0f - 0.28f * sunset),
+        sun_.color.z * (1.0f - 0.48f * sunset)
+    };
+    frameConstants.sunIntensity = (std::max)(sun_.intensity, 0.0f) * directLight;
+    // Приближение света неба: синий ночной фон и более яркий дневной.
+    frameConstants.skyAmbient = {
+        0.015f + 0.135f * daylight,
+        0.020f + 0.170f * daylight,
+        0.040f + 0.220f * daylight
+    };
     frameConstants.shadowTexel = shadowsEnabled_ ? 1.0f / dsim::kShadowSize : 0.0f;
     if (shadowsEnabled_ || debugShadow_) {
         frameConstants.cascadeEnds = dsim::kCascadeEnds;
