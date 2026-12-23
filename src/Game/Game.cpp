@@ -292,14 +292,22 @@ bool Game::BuildScene()
         return meshes_.back().get();
     };
 
-    // --- 1. Земля: плоскость 1×1, масштабированная до 40×40 матрицей мира ---
-    const dsim::Mesh* ground = addMesh(dsim::MeshFactory::CreatePlane());
+    // --- 1. Земля: пять повторений исходной площадки 40×40 по каждой оси ---
+    // Увеличиваем UV вместе с площадкой, чтобы клетки сохранили свой размер.
+    constexpr float kGroundRepeats = 5.0f;
+    constexpr float kGroundSide = 40.0f * kGroundRepeats;
+    auto groundMesh = dsim::MeshFactory::CreatePlane();
+    for (auto& vertex : groundMesh->GetVertices()) {
+        vertex.uv.x *= kGroundRepeats;
+        vertex.uv.y *= kGroundRepeats;
+    }
+    const dsim::Mesh* ground = addMesh(std::move(groundMesh));
     if (ground == nullptr) {
         return false;
     }
 
     renderObjects_.push_back({ ground,
-        DirectX::XMMatrixScaling(40.0f, 1.0f, 40.0f),
+        DirectX::XMMatrixScaling(kGroundSide, 1.0f, kGroundSide),
         { checkerTexture_, { 0.30f, 0.32f, 0.35f, 1.0f }, 0.0f, 16.0f,
           { .roughness = 0.95f } } });
 
@@ -371,6 +379,36 @@ bool Game::BuildScene()
         // Не фатально: сцена остаётся рабочей, но конвейер .dsmesh не показан.
         dsim::LogWrite(dsim::LogLevel::Warn,
                        "Scene: .dsmesh round-trip failed, file cube skipped");
+    }
+
+    // --- 5. Два ряда блоков для проверки теней на разных расстояниях ---
+    // Раздвигаем дальние пары, чтобы с исходной камеры их не скрывали ближние.
+    // При z = -27 основание попадает в переход между вторым и третьим каскадами.
+    struct Row
+    {
+        float z;
+        float halfSpacing;
+        float width;
+        float height;
+    };
+    constexpr Row kRows[] = {
+        { -2.0f, 8.0f, 1.0f, 2.0f },
+        { -9.0f, 9.0f, 1.5f, 3.0f },
+        { -17.0f, 10.0f, 1.8f, 2.5f },
+        { -27.0f, 11.0f, 2.0f, 4.0f },
+        { -41.0f, 12.0f, 2.5f, 5.0f },
+        { -60.0f, 13.0f, 3.0f, 6.0f },
+        { -83.0f, 14.0f, 3.5f, 7.0f },
+    };
+    for (const Row& row : kRows) {
+        for (float side : { -1.0f, 1.0f }) {
+            const DirectX::XMFLOAT4 color = side > 0.0f
+                ? DirectX::XMFLOAT4{ 0.85f, 0.42f, 0.14f, 1.0f }
+                : DirectX::XMFLOAT4{ 0.18f, 0.48f, 0.76f, 1.0f };
+            const auto world = DirectX::XMMatrixScaling(row.width, row.height, row.width) *
+                DirectX::XMMatrixTranslation(side * row.halfSpacing, row.height * 0.5f, row.z);
+            renderObjects_.push_back({ cube, world, { stripesTexture_, color } });
+        }
     }
 
     for (RenderObject& object : renderObjects_) {

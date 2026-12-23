@@ -142,9 +142,10 @@ float4 main(VertexOutput input) : SV_Target
     const float3 halfway = toSun + viewDirection;
     const float3 halfDirection = halfway * rsqrt(max(dot(halfway, halfway), 1e-8f));
     const float nDotH = saturate(dot(normal, halfDirection));
-    // В PS компонент w семантики SV_Position равен 1/clip.w. Для нашей
-    // перспективной проекции clip.w — глубина вдоль оси взгляда камеры.
-    const float visibility = nDotL > 0.0f ? SunVisibility(input.worldPosition, 1.0f / input.position.w) : 1.0f;
+    // У перспективной матрицы DirectXMath clip.w — глубина вдоль взгляда
+    // камеры. Из матрицы viewProj для неё нужен только четвёртый столбец.
+    const float viewDepth = mul(float4(input.worldPosition, 1.0f), viewProj).w;
+    const float visibility = nDotL > 0.0f ? SunVisibility(input.worldPosition, viewDepth) : 1.0f;
     float3 lighting;
     if (usePbr > 0.5f) {
         lighting = ShadePbr(albedo.rgb, nDotL, saturate(dot(normal, viewDirection)),
