@@ -53,7 +53,9 @@ bool ConstantBuffer::Create(ID3D11Device* device, ID3D11DeviceContext* context,
     ID3D11Buffer* rawBuffer = nullptr;
     DSIM_REQUIRE(device->CreateBuffer(&desc, /*pInitialData=*/nullptr, &rawBuffer));
     buffer_.Attach(rawBuffer);
-    context_.Attach(context); // храним контекст для Map в Update()
+    // Указатель заимствован у Device: собственной COM-ссылки у нас ещё нет.
+    // Конструктор ComPtr делает AddRef; Attach здесь привёл бы к лишнему Release.
+    context_ = ComPtr<ID3D11DeviceContext>(context);
     return true;
 }
 
