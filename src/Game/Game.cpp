@@ -98,8 +98,10 @@ bool Game::InitGraphics()
     if (!pixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\mesh.frag.cso")) {
         return false;
     }
-    if (!testTexture_.LoadFromFile(device_.D3DDevice(), device_.Context(),
-                                   ExeDirectory() + L"assets\\checker.png")) {
+    if (!checkerTexture_.LoadFromFile(device_.D3DDevice(), device_.Context(),
+                                      ExeDirectory() + L"assets\\checker.png") ||
+        !stripesTexture_.LoadFromFile(device_.D3DDevice(), device_.Context(),
+                                      ExeDirectory() + L"assets\\stripes.png")) {
         return false;
     }
 
@@ -166,12 +168,12 @@ bool Game::BuildScene()
 
     renderObjects_.push_back({ ground,
         DirectX::XMMatrixScaling(40.0f, 1.0f, 40.0f),
-        { 0.30f, 0.32f, 0.35f, 1.0f } });
+        { checkerTexture_, { 0.30f, 0.32f, 0.35f, 1.0f } } });
 
     // --- 2. Кубы: ОДИН меш — НЕСКОЛЬКО рендер-объектов ---
-    // Разные матрицы мира и цвета при одной геометрии. Это и есть разделение
+    // Разные матрицы мира и материалы при одной геометрии. Это и есть разделение
     // «Mesh = геометрия в видеопамяти (гружается один раз)» и
-    // «RenderObject = экземпляр в сцене (трансформация + цвет)».
+    // «RenderObject = экземпляр в сцене (трансформация + материал)».
     const dsim::Mesh* cube = addMesh(dsim::MeshFactory::CreateCube());
     if (cube == nullptr) {
         return false;
@@ -179,13 +181,13 @@ bool Game::BuildScene()
 
     renderObjects_.push_back({ cube,
         MakeWorld({ 0.0f, 1.0f, 0.0f }, 2.0f), // большой центральный куб
-        { 0.85f, 0.30f, 0.25f, 1.0f } });
+        { stripesTexture_, { 0.85f, 0.30f, 0.25f, 1.0f } } });
     renderObjects_.push_back({ cube,
         MakeWorld({ 3.5f, 0.5f, -2.0f }, 1.0f),
-        { 0.25f, 0.75f, 0.35f, 1.0f } });
+        { checkerTexture_, { 0.25f, 0.75f, 0.35f, 1.0f } } });
     renderObjects_.push_back({ cube,
         MakeWorld({ -3.5f, 0.75f, 1.5f }, 1.5f),
-        { 0.30f, 0.45f, 0.85f, 1.0f } });
+        { stripesTexture_, { 0.30f, 0.45f, 0.85f, 1.0f } } });
 
     // --- 3. Сфера (радиус 0.5 -> масштаб 2.0 -> радиус 1.0) ---
     const dsim::Mesh* sphere = addMesh(dsim::MeshFactory::CreateSphere());
@@ -194,7 +196,7 @@ bool Game::BuildScene()
     }
     renderObjects_.push_back({ sphere,
         MakeWorld({ 2.0f, 1.0f, 3.0f }, 2.0f),
-        { 0.90f, 0.80f, 0.30f, 1.0f } });
+        { checkerTexture_, { 0.90f, 0.80f, 0.30f, 1.0f } } });
 
     // --- 4. Куб ИЗ ФАЙЛА: демонстрация конвейера .dsmesh ---
     // Сгенерировали -> сохранили на диск -> прочитали обратно -> в сцену.
@@ -213,7 +215,7 @@ bool Game::BuildScene()
             if (loaded != nullptr) {
                 renderObjects_.push_back({ loaded,
                     MakeWorld({ -3.0f, 0.5f, -3.0f }, 1.0f),
-                    { 0.90f, 0.55f, 0.20f, 1.0f } });
+                    { checkerTexture_, { 0.90f, 0.55f, 0.20f, 1.0f } } });
                 fileCubeAdded = true;
             }
         }
@@ -359,10 +361,6 @@ void Game::OnRender()
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     context->VSSetShader(vertexShader_.Get(), /*pClassInstances=*/nullptr, 0);
     context->PSSetShader(pixelShader_.Get(), /*pClassInstances=*/nullptr, 0);
-    ID3D11ShaderResourceView* textureView = testTexture_.View();
-    ID3D11SamplerState* textureSampler = testTexture_.Sampler();
-    context->PSSetShaderResources(0, 1, &textureView);
-    context->PSSetSamplers(0, 1, &textureSampler);
 
     // b0 общий для VS и PS: пиксельному нужен переключатель нормалей.
     // b1 — per-object (world, color), используется вершинным шейдером.
@@ -377,11 +375,18 @@ void Game::OnRender()
 
     // --- Рисуем все рендер-объекты списка сцены ---
     for (const RenderObject& object : renderObjects_) {
-        // Per-object константы: матрица мира + цвет. Обновляем буфер на
+        // Материал хранит невладеющую ссылку на загруженную Game текстуру.
+        // Выставляем её для каждого draw: соседние объекты могут отличаться.
+        ID3D11ShaderResourceView* textureView = object.material.albedoTexture->View();
+        ID3D11SamplerState* textureSampler = object.material.albedoTexture->Sampler();
+        context->PSSetShaderResources(0, 1, &textureView);
+        context->PSSetSamplers(0, 1, &textureSampler);
+
+        // Per-object константы: матрица мира + цвет материала. Обновляем буфер на
         // каждый объект — это дёшево (Map DISCARD + memcpy 80 байт).
         ObjectConstants objectConstants {};
         objectConstants.world = object.world;
-        objectConstants.baseColor = object.color;
+        objectConstants.baseColor = object.material.baseColor;
         objectConstants_.Update(&objectConstants, sizeof(objectConstants));
 
         // Геометрия меша: вершинный и индексный буферы.

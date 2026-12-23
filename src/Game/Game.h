@@ -6,6 +6,7 @@
 // визуализация нормалей (F2). С M9 здесь появятся машина и физика.
 
 #include <Engine/Assets/Mesh.h>
+#include <Engine/Assets/Material.h>
 #include <Engine/Core/App.h>
 #include <Engine/Core/Input.h>
 #include <Engine/Graphics/Buffers.h>
@@ -37,15 +38,15 @@ struct ObjectConstants // b1 — обновляется для каждого о
     DirectX::XMFLOAT4 baseColor; // offset 64, 16 байт (итого 80 — уже кратно 16)
 };
 
-// Рендер-объект: меш + матрица мира + цвет. Это минимальный «список сцены»:
-// один меш может ссылаться несколько рендер-объектов (разные трансформации
-// и цвет) — разделение «геометрия» (Mesh) и «экземпляр в сцене»
+// Рендер-объект: меш + матрица мира + материал. Это минимальный «список сцены»:
+// на один меш могут ссылаться несколько рендер-объектов (разные трансформации
+// и материалы) — разделение «геометрия» (Mesh) и «экземпляр в сцене»
 // (RenderObject). В M8 список превратится в инстансинг, в M9+ — в граф сцены.
 struct RenderObject
 {
     const dsim::Mesh* mesh = nullptr;
     DirectX::XMMATRIX world = DirectX::XMMatrixIdentity();
-    DirectX::XMFLOAT4 color = { 1.0f, 1.0f, 1.0f, 1.0f };
+    dsim::Material material;
 };
 
 class Game : public dsim::App
@@ -79,7 +80,9 @@ private:
     dsim::gfx::VertexShader vertexShader_;
     dsim::gfx::PixelShader pixelShader_;
     dsim::gfx::InputLayout inputLayout_;
-    dsim::gfx::Texture testTexture_;
+    // Текстуры принадлежат Game и переживают материалы в renderObjects_.
+    dsim::gfx::Texture checkerTexture_;
+    dsim::gfx::Texture stripesTexture_;
     dsim::gfx::ConstantBuffer frameConstants_;  // b0: viewProj + debugMode
     dsim::gfx::ConstantBuffer objectConstants_; // b1: world + baseColor
 
