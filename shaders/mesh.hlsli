@@ -10,6 +10,9 @@ cbuffer PerFrame : register(b0)
     float sunIntensity;
     float3 sunColor;
     float usePbr;
+    float4x4 lightViewProj;
+    float shadowTexel; // шаг в UV, ноль отключает тени
+    float3 framePadding;
 };
 
 cbuffer PerObject : register(b1)

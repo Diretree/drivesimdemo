@@ -30,7 +30,8 @@ constexpr float kShadowFar = 40.0f;
 // Создаёт состояние растеризатора. COM-ошибка — исключение через
 // DSIM_REQUIRE (допустимо: инициализация, см. AGENTS.md).
 bool CreateRasterizerState(ID3D11Device* device, D3D11_FILL_MODE fillMode,
-                           dsim::ComPtr<ID3D11RasterizerState>& outState)
+                           dsim::ComPtr<ID3D11RasterizerState>& outState,
+                           bool shadowPass = false)
 {
     D3D11_RASTERIZER_DESC desc {};
     desc.FillMode = fillMode;
@@ -42,7 +43,15 @@ bool CreateRasterizerState(ID3D11Device* device, D3D11_FILL_MODE fillMode,
     // видны были бы «внутренности», а верх земли пропал бы вовсе.
     desc.FrontCounterClockwise = FALSE;
     desc.DepthClipEnable = TRUE;
-    // Остальные поля (scissor, depth bias, multisample) — дефолты.
+    if (shadowPass) {
+        // Запас в 64 шага точности D32 для почти плоских участков. На склонах
+        // учитываем соседние тексели PCF и ограничиваем отрыв тени у силуэта.
+        desc.DepthBias = 64;
+        // Линейная фильтрация расширяет радиус PCF почти до двух текселей
+        // по каждой оси. На диагональном склоне вклады X и Y складываются.
+        desc.SlopeScaledDepthBias = 3.75f;
+        desc.DepthBiasClamp = 0.006f; // максимум 0,6% диапазона глубины
+    }
 
     ID3D11RasterizerState* rawState = nullptr;
     DSIM_REQUIRE(device->CreateRasterizerState(&desc, &rawState));
@@ -60,12 +69,14 @@ bool Game::OnInit()
     //   --wireframe  — сразу включить wireframe (как F3);
     //   --blinn-phong — начать со старой модели освещения (как F4);
     //   --shadow-map — начать с карты глубины (как F5);
+    //   --no-shadows — контрольный кадр без затенения;
     //   --screenshot — слить GPU-кадр в frame.raw (тестовая утилита: см. ниже).
     const std::wstring commandLine = GetCommandLineW();
     debugNormals_ = commandLine.find(L"--normals") != std::wstring::npos;
     wireframe_ = commandLine.find(L"--wireframe") != std::wstring::npos;
     usePbr_ = commandLine.find(L"--blinn-phong") == std::wstring::npos;
     debugShadow_ = commandLine.find(L"--shadow-map") != std::wstring::npos;
+    shadowsEnabled_ = commandLine.find(L"--no-shadows") == std::wstring::npos;
 
     // --screenshot: тестовая утилита для программной проверки рендера.
     // На первом кадре сливает back buffer в frame.raw (16-байтовый заголовок
@@ -168,7 +179,7 @@ bool Game::InitGraphics()
 
 bool Game::InitShadowMap()
 {
-    // Одна типизированная память с двумя представлениями: DSV для записи
+    // Одна текстура с двумя представлениями: DSV для записи
     // глубины, SRV для чтения в шейдере. Одновременно привязывать их нельзя.
     D3D11_TEXTURE2D_DESC desc {};
     desc.Width = kShadowSize;
@@ -198,6 +209,17 @@ bool Game::InitShadowMap()
     DSIM_REQUIRE(device_.D3DDevice()->CreateShaderResourceView(texture, &resourceDesc, &resource));
     shadowResourceView_.Attach(resource);
 
+    // За краем карты глубина 1: луч ничем не перекрыт.
+    D3D11_SAMPLER_DESC samplerDesc {};
+    samplerDesc.Filter = D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
+    samplerDesc.AddressU = samplerDesc.AddressV = samplerDesc.AddressW = D3D11_TEXTURE_ADDRESS_BORDER;
+    samplerDesc.BorderColor[0] = 1.0f;
+    samplerDesc.ComparisonFunc = D3D11_COMPARISON_LESS_EQUAL;
+    ID3D11SamplerState* sampler = nullptr;
+    DSIM_REQUIRE(device_.D3DDevice()->CreateSamplerState(&samplerDesc, &sampler));
+    shadowSampler_.Attach(sampler);
+    CreateRasterizerState(device_.D3DDevice(), D3D11_FILL_SOLID, shadowRasterizer_, true);
+
     D3D11_DEPTH_STENCIL_DESC stateDesc {};
     stateDesc.DepthEnable = TRUE;
     stateDesc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
@@ -213,7 +235,7 @@ bool Game::InitShadowMap()
     return true;
 }
 
-void Game::RenderShadowMap(const FrameConstants& frameConstants)
+void Game::RenderShadowMap(FrameConstants& frameConstants)
 {
     using namespace DirectX;
     ID3D11DeviceContext* context = device_.Context();
@@ -229,7 +251,7 @@ void Game::RenderShadowMap(const FrameConstants& frameConstants)
     viewport.Height = static_cast<float>(kShadowSize);
     viewport.MaxDepth = 1.0f;
     context->RSSetViewports(1, &viewport);
-    context->RSSetState(rasterizerSolid_.Get());
+    context->RSSetState(shadowRasterizer_.Get());
     context->IASetInputLayout(inputLayout_.Get());
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     context->VSSetShader(shadowVertexShader_.Get(), nullptr, 0);
@@ -240,9 +262,10 @@ void Game::RenderShadowMap(const FrameConstants& frameConstants)
     const XMVECTOR toSun = XMLoadFloat3(&frameConstants.toSun);
     const XMVECTOR up = std::abs(frameConstants.toSun.y) > 0.99f
         ? XMVectorSet(0, 0, 1, 0) : XMVectorSet(0, 1, 0, 0);
-    FrameConstants lightFrame = frameConstants;
-    lightFrame.viewProj = XMMatrixLookAtLH(XMVectorScale(toSun, kShadowDistance),
+    frameConstants.lightViewProj = XMMatrixLookAtLH(XMVectorScale(toSun, kShadowDistance),
         XMVectorZero(), up) * XMMatrixOrthographicLH(kShadowExtent, kShadowExtent, 0.1f, kShadowFar);
+    FrameConstants lightFrame = frameConstants;
+    lightFrame.viewProj = frameConstants.lightViewProj;
     frameConstants_.Update(&lightFrame, sizeof(lightFrame));
     ID3D11Buffer* frame = frameConstants_.Get();
     ID3D11Buffer* objectBuffer = objectConstants_.Get();
@@ -501,7 +524,10 @@ void Game::OnRender()
         DirectX::XMVector3Normalize(DirectX::XMLoadFloat3(&sun_.toSun)));
     frameConstants.sunColor = sun_.color;
     frameConstants.sunIntensity = (std::max)(sun_.intensity, 0.0f);
-    RenderShadowMap(frameConstants);
+    frameConstants.shadowTexel = shadowsEnabled_ ? 1.0f / kShadowSize : 0.0f;
+    if (shadowsEnabled_ || debugShadow_) {
+        RenderShadowMap(frameConstants);
+    }
     // Возвращаем камеру после прохода со стороны солнца.
     frameConstants_.Update(&frameConstants, sizeof(frameConstants));
 
@@ -516,6 +542,11 @@ void Game::OnRender()
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     context->VSSetShader(vertexShader_.Get(), /*pClassInstances=*/nullptr, 0);
     context->PSSetShader(pixelShader_.Get(), /*pClassInstances=*/nullptr, 0);
+    // BeginFrame уже отвязал DSV карты: можно читать её в обоих режимах.
+    ID3D11ShaderResourceView* shadow = shadowResourceView_.Get();
+    ID3D11SamplerState* sampler = shadowSampler_.Get();
+    context->PSSetShaderResources(1, 1, &shadow);
+    context->PSSetSamplers(1, 1, &sampler);
 
     // VS и PS читают общие буферы кадра (b0) и объекта (b1).
     ID3D11Buffer* frameBuffer = frameConstants_.Get();
@@ -562,9 +593,6 @@ void Game::OnRender()
     }
 
     if (debugShadow_) {
-        // BeginFrame уже отвязал DSV карты; теперь безопасно читать её как SRV.
-        ID3D11ShaderResourceView* shadow = shadowResourceView_.Get();
-        context->PSSetShaderResources(1, 1, &shadow);
         context->IASetInputLayout(nullptr);
         context->VSSetShader(shadowDebugVertexShader_.Get(), nullptr, 0);
         context->PSSetShader(shadowDebugPixelShader_.Get(), nullptr, 0);

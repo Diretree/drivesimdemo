@@ -3,6 +3,35 @@
 
 Texture2D albedoTexture : register(t0);
 SamplerState albedoSampler : register(s0);
+Texture2D<float> shadowMap : register(t1);
+SamplerComparisonState shadowSampler : register(s1);
+
+float SunVisibility(float3 worldPosition)
+{
+    if (shadowTexel == 0.0f) {
+        return 1.0f;
+    }
+    const float4 clip = mul(float4(worldPosition, 1.0f), lightViewProj);
+    const float3 ndc = clip.xyz / clip.w;
+    // В DX11 глубина уже в [0,1], а начало UV находится в левом верхнем углу.
+    const float2 uv = ndc.xy * float2(0.5f, -0.5f) + 0.5f;
+    if (any(uv < 0.0f) || any(uv > 1.0f) || ndc.z < 0.0f || ndc.z > 1.0f) {
+        return 1.0f;
+    }
+
+    // PCF: усредняем результаты сравнений. Самплер дополнительно сглаживает
+    // каждую выборку между четырьмя ближайшими текселями.
+    float visibility = 0.0f;
+    [unroll]
+    for (int y = -1; y <= 1; ++y) {
+        [unroll]
+        for (int x = -1; x <= 1; ++x) {
+            const float2 sampleUv = uv + float2(x, y) * shadowTexel;
+            visibility += shadowMap.SampleCmpLevelZero(shadowSampler, sampleUv, ndc.z);
+        }
+    }
+    return visibility / 9.0f;
+}
 
 static const float kPi = 3.14159265f;
 // До появления окружения в M6 считаем, что со всех сторон приходит голубой свет.
@@ -28,7 +57,7 @@ float3 FresnelSchlick(float vDotH, float3 f0)
     return f0 + (1.0f - f0) * (t * t * t * t * t);
 }
 
-float3 ShadePbr(float3 albedo, float nDotL, float nDotV, float nDotH, float vDotH)
+float3 ShadePbr(float3 albedo, float nDotL, float nDotV, float nDotH, float vDotH, float visibility)
 {
     // При нормальном падении обычный пластик отражает около 4% света.
     // У металла отражение окрашено, рассеянной составляющей нет.
@@ -51,15 +80,15 @@ float3 ShadePbr(float3 albedo, float nDotL, float nDotV, float nDotH, float vDot
     // Прямой свет: отражённая доля F уже не участвует в диффузном рассеянии.
     const float3 diffuse = (1.0f - fresnel) * diffuseColor / kPi;
     const float3 specular = distribution * geometry * fresnel / (4.0f * nDotV * nDotL);
-    return ambient + (diffuse + specular) * sunColor * sunIntensity * nDotL;
+    return ambient + (diffuse + specular) * sunColor * sunIntensity * nDotL * visibility;
 }
 
-float3 ShadeBlinnPhong(float3 albedo, float nDotL, float nDotH)
+float3 ShadeBlinnPhong(float3 albedo, float nDotL, float nDotH, float visibility)
 {
     const float specular = (nDotL > 0.0f) ? specularStrength * pow(nDotH, shininess) : 0.0f;
     // Переводим интенсивность солнца в шкалу, в которой настраивали блики M3.
     const float3 direct = sunColor * (sunIntensity / kPi) * (albedo * nDotL + specular);
-    return albedo * kSkyLight + direct;
+    return albedo * kSkyLight + direct * visibility;
 }
 
 float3 ToDisplay(float3 linearColor)
@@ -93,12 +122,13 @@ float4 main(VertexOutput input) : SV_Target
     const float3 halfway = toSun + viewDirection;
     const float3 halfDirection = halfway * rsqrt(max(dot(halfway, halfway), 1e-8f));
     const float nDotH = saturate(dot(normal, halfDirection));
+    const float visibility = nDotL > 0.0f ? SunVisibility(input.worldPosition) : 1.0f;
     float3 lighting;
     if (usePbr > 0.5f) {
         lighting = ShadePbr(albedo.rgb, nDotL, saturate(dot(normal, viewDirection)),
-                            nDotH, saturate(dot(viewDirection, halfDirection)));
+                            nDotH, saturate(dot(viewDirection, halfDirection)), visibility);
     } else {
-        lighting = ShadeBlinnPhong(albedo.rgb, nDotL, nDotH);
+        lighting = ShadeBlinnPhong(albedo.rgb, nDotL, nDotH, visibility);
     }
     return float4(ToDisplay(lighting), albedo.a);
 }

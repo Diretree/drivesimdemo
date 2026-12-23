@@ -42,6 +42,9 @@ struct FrameConstants // b0 — обновляется раз в кадр
     float sunIntensity;
     DirectX::XMFLOAT3 sunColor;
     float usePbr;
+    DirectX::XMMATRIX lightViewProj;
+    float shadowTexel;
+    float padding[3];
 };
 
 struct ObjectConstants // b1 — обновляется для каждого объекта
@@ -54,7 +57,7 @@ struct ObjectConstants // b1 — обновляется для каждого о
     float metallic;
     float roughness;
 };
-static_assert(sizeof(FrameConstants) == 112);
+static_assert(sizeof(FrameConstants) == 192);
 static_assert(sizeof(ObjectConstants) == 160);
 static_assert(offsetof(FrameConstants, cameraPosition) == 64);
 static_assert(offsetof(FrameConstants, debugMode) == 76);
@@ -62,6 +65,8 @@ static_assert(offsetof(FrameConstants, toSun) == 80);
 static_assert(offsetof(FrameConstants, sunIntensity) == 92);
 static_assert(offsetof(FrameConstants, sunColor) == 96);
 static_assert(offsetof(FrameConstants, usePbr) == 108);
+static_assert(offsetof(FrameConstants, lightViewProj) == 112);
+static_assert(offsetof(FrameConstants, shadowTexel) == 176);
 static_assert(offsetof(ObjectConstants, worldInvTranspose) == 64);
 static_assert(offsetof(ObjectConstants, baseColor) == 128);
 static_assert(offsetof(ObjectConstants, specularStrength) == 144);
@@ -99,7 +104,7 @@ private:
     // Строит сцену: земля, кубы, сфера, куб из файла .dsmesh.
     bool BuildScene();
     bool InitShadowMap();
-    void RenderShadowMap(const FrameConstants& frameConstants);
+    void RenderShadowMap(FrameConstants& frameConstants);
 
     // Читает ввод и двигает активную камеру (F1 — режим, F2/F3 — отладка).
     void HandleCameraInput(float deltaTime);
@@ -127,6 +132,8 @@ private:
     dsim::ComPtr<ID3D11Texture2D> shadowTexture_;
     dsim::ComPtr<ID3D11DepthStencilView> shadowDepthView_;
     dsim::ComPtr<ID3D11ShaderResourceView> shadowResourceView_;
+    dsim::ComPtr<ID3D11SamplerState> shadowSampler_;
+    dsim::ComPtr<ID3D11RasterizerState> shadowRasterizer_;
     dsim::ComPtr<ID3D11DepthStencilState> shadowDepthState_;
     dsim::ComPtr<ID3D11DepthStencilState> debugDepthState_;
 
@@ -150,6 +157,7 @@ private:
     bool debugNormals_ = false;
     bool usePbr_ = true;
     bool debugShadow_ = false;
+    bool shadowsEnabled_ = true;
     bool screenshotRequested_ = false; // тестовый флаг --screenshot (см. OnInit)
 
     // Счётчики FPS: заголовок обновляем раз в 0.5 секунды.
