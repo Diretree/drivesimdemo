@@ -31,6 +31,7 @@ add_executable(dsim
     src/Engine/Graphics/Buffers.cpp
     src/Engine/Graphics/Device.cpp
     src/Engine/Graphics/Shaders.cpp
+    src/Engine/Graphics/Texture.cpp
     src/Engine/Scene/Camera.cpp
     src/Engine/Scene/FreeCamera.cpp
     src/Engine/Scene/OrbitCamera.cpp
@@ -40,6 +41,7 @@ add_executable(dsim
 
 # Исходники Engine/ и Game/ включаются как <Engine/Core/App.h>, <Game/Game.h>
 target_include_directories(dsim PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_include_directories(dsim PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
 
 # Библиотеки Windows SDK:
 #   d3d11 — API DirectX 11, dxgi — swap chain и адаптеры, user32 — окна.
@@ -113,3 +115,8 @@ add_dependencies(dsim shaders)
 add_custom_command(TARGET dsim POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${SHADER_BIN_DIR} $<TARGET_FILE_DIR:dsim>/shaders
     COMMENT "Copy compiled shaders to output directory")
+
+add_custom_target(dsim_assets ALL
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/assets $<TARGET_FILE_DIR:dsim>/assets
+    COMMENT "Copy assets to output directory")
+add_dependencies(dsim dsim_assets)

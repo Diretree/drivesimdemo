@@ -11,6 +11,7 @@
 #include <Engine/Graphics/Buffers.h>
 #include <Engine/Graphics/Device.h>
 #include <Engine/Graphics/Shaders.h>
+#include <Engine/Graphics/Texture.h>
 #include <Engine/Scene/FreeCamera.h>
 #include <Engine/Scene/OrbitCamera.h>
 
@@ -78,6 +79,7 @@ private:
     dsim::gfx::VertexShader vertexShader_;
     dsim::gfx::PixelShader pixelShader_;
     dsim::gfx::InputLayout inputLayout_;
+    dsim::gfx::Texture testTexture_;
     dsim::gfx::ConstantBuffer frameConstants_;  // b0: viewProj + debugMode
     dsim::gfx::ConstantBuffer objectConstants_; // b1: world + baseColor
 

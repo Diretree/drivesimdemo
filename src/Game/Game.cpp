@@ -98,6 +98,10 @@ bool Game::InitGraphics()
     if (!pixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\mesh.frag.cso")) {
         return false;
     }
+    if (!testTexture_.LoadFromFile(device_.D3DDevice(), device_.Context(),
+                                   ExeDirectory() + L"assets\\checker.png")) {
+        return false;
+    }
 
     // --- 3. Input layout: связка MeshVertex и семантик mesh.vert.hlsl ---
     // Форматы и смещения обязаны совпадать с C++-структурой MeshVertex:
@@ -355,6 +359,10 @@ void Game::OnRender()
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     context->VSSetShader(vertexShader_.Get(), /*pClassInstances=*/nullptr, 0);
     context->PSSetShader(pixelShader_.Get(), /*pClassInstances=*/nullptr, 0);
+    ID3D11ShaderResourceView* textureView = testTexture_.View();
+    ID3D11SamplerState* textureSampler = testTexture_.Sampler();
+    context->PSSetShaderResources(0, 1, &textureView);
+    context->PSSetSamplers(0, 1, &textureSampler);
 
     // b0 общий для VS и PS: пиксельному нужен переключатель нормалей.
     // b1 — per-object (world, color), используется вершинным шейдером.
