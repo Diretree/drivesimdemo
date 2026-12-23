@@ -2,6 +2,8 @@
 
 #include "Log.h"
 
+#include <windowsx.h> // GET_X_LPARAM / GET_Y_LPARAM (координаты из lParam)
+
 namespace dsim {
 namespace {
 
@@ -109,6 +111,25 @@ bool Window::ConsumeResize(uint32_t& width, uint32_t& height)
     return true;
 }
 
+bool Window::ConsumeMouseDelta(float& deltaX, float& deltaY)
+{
+    if (mouseDeltaX_ == 0.0f && mouseDeltaY_ == 0.0f) {
+        return false;
+    }
+    deltaX = mouseDeltaX_;
+    deltaY = mouseDeltaY_;
+    mouseDeltaX_ = 0.0f;
+    mouseDeltaY_ = 0.0f;
+    return true;
+}
+
+float Window::ConsumeWheelDelta()
+{
+    const float notches = wheelNotches_;
+    wheelNotches_ = 0.0f;
+    return notches;
+}
+
 LRESULT CALLBACK Window::WndProcThunk(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     // Win32 вызывает обработчик как обычную функцию — объекта Window она не видит.
@@ -157,6 +178,44 @@ LRESULT Window::WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
             return 0;
         }
         break;
+
+    // --- Мышь (M2) ---
+
+    case WM_LBUTTONDOWN:
+        mouseLeftDown_ = true;
+        // Захват мыши: пока кнопка зажата, WM_MOUSEMOVE приходит даже когда
+        // курсор вышел за пределы окна — «перетаскивание» камеры не рвётся.
+        SetCapture(hWnd);
+        return 0;
+
+    case WM_LBUTTONUP:
+        mouseLeftDown_ = false;
+        ReleaseCapture();
+        return 0;
+
+    case WM_MOUSEMOVE: {
+        // lParam — текущие ЭКРАННЫЕ координаты курсора (GET_X_LPARAM/GET_Y_LPARAM).
+        const int mouseX = GET_X_LPARAM(lParam);
+        const int mouseY = GET_Y_LPARAM(lParam);
+
+        if (hasLastMousePos_) {
+            // Копим дельту; игра забирает её один раз за кадр (ConsumeMouseDelta).
+            mouseDeltaX_ += static_cast<float>(mouseX - lastMouseX_);
+            mouseDeltaY_ += static_cast<float>(mouseY - lastMouseY_);
+        }
+        lastMouseX_ = mouseX;
+        lastMouseY_ = mouseY;
+        hasLastMousePos_ = true;
+        return 0;
+    }
+
+    case WM_MOUSEWHEEL: {
+        // HIWORD(wParam) — знак * 120 на щелчок колеса (WHEEL_DELTA = 120).
+        // Копим щелчки; ConsumeWheelDelta забирает их по одному разу за кадр.
+        const short wheelDelta = static_cast<short>HIWORD(wParam);
+        wheelNotches_ += static_cast<float>(wheelDelta) / 120.0f;
+        return 0;
+    }
 
     case WM_CLOSE:
         // Пользователь нажал крестик — уничтожаем окно (получим WM_DESTROY).

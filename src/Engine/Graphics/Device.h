@@ -14,6 +14,7 @@
 #include <dxgi1_3.h> // IDXGISwapChain1, IDXGIFactory2, CreateDXGIFactory2
 
 #include <cstdint>
+#include <string>
 
 #include <Engine/Graphics/ComPtr.h>
 
@@ -52,6 +53,13 @@ public:
     // Пересоздать буферы после изменения размера окна.
     void Resize(uint32_t width, uint32_t height);
 
+    // Тестовая утилита: слить текущий backbuffer в raw-фай
+    // (заголовок 16 байт + RGBA-пиксели по строкам). Позволяет программно
+    // проверить, что ДЕЙСТВИТЕЛЬНО нарисовал GPU (внешние скрипты-анализаторы
+    // пикселей; см. --screenshot в Game.cpp).
+    // Вызывать между Draw-вызовами и Present (иначе буфер уже переключён).
+    bool CaptureFrameRaw(const std::wstring& path) const;
+
     [[nodiscard]] uint32_t Width() const { return width_; }
     [[nodiscard]] uint32_t Height() const { return height_; }
 
@@ -64,6 +72,8 @@ private:
     bool CreateDevice();
     bool CreateSwapChain();
     void CreateRenderTargetView();
+    void CreateDepthBuffer();
+    void CreateDepthStencilState();
 
     // Собирает DXGI_SWAP_CHAIN_DESC1 под указанный формат backbuffer'а.
     DXGI_SWAP_CHAIN_DESC1 BuildSwapChainDesc(DXGI_FORMAT format) const;
@@ -72,6 +82,17 @@ private:
     ComPtr<ID3D11DeviceContext> context_;
     ComPtr<IDXGISwapChain1> swapChain_;
     ComPtr<ID3D11RenderTargetView> renderTargetView_;
+
+    // Depth-stencil буфер (M2): текстура D24S8 того же размера, что и
+    // backbuffer, + DSV для OMSetRenderTargets/ClearDepthStencilView.
+    // Пересоздаётся в Resize() вместе с render target'ом.
+    ComPtr<ID3D11Texture2D> depthStencilBuffer_;
+    ComPtr<ID3D11DepthStencilView> depthStencilView_;
+
+    // Состояние depth-stencil (M2): включает depth test (DepthEnable=TRUE).
+    // Создаётся ОДИН раз (от размера буфера не зависит), биндится каждый кадр
+    // через OMSetDepthStencilState. Без него depth test выключен (дефолт).
+    ComPtr<ID3D11DepthStencilState> depthStencilState_;
 
     HWND window_ = nullptr;
     uint32_t width_ = 0;

@@ -4,6 +4,7 @@
 #include <Engine/Core/Log.h>
 
 #include <format>
+#include <fstream>
 
 namespace dsim::gfx {
 namespace {
@@ -21,19 +22,7 @@ constexpr DXGI_FORMAT kBackBufferFormatCandidates[] = {
 };
 
 // Конвертация wide-строки (UTF-16) в UTF-8 — для логирования имён адаптеров.
-std::string ToUtf8(const std::wstring& text)
-{
-    if (text.empty()) {
-        return {};
-    }
-    const int size = WideCharToMultiByte(CP_UTF8, 0, text.c_str(),
-                                         static_cast<int>(text.size()),
-                                         nullptr, 0, nullptr, nullptr);
-    std::string result(static_cast<size_t>(size), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()),
-                        result.data(), size, nullptr, nullptr);
-    return result;
-}
+// Реализация вынесена в dsim::ToUtf8 (Log.h) на M2, чтобы не дублировать код.
 
 } // namespace
 
@@ -60,6 +49,8 @@ bool Device::Init(const DeviceConfig& config)
         return false;
     }
     CreateRenderTargetView();
+    CreateDepthBuffer();
+    CreateDepthStencilState();
     return true;
 }
 
@@ -207,11 +198,67 @@ void Device::CreateRenderTargetView()
     renderTargetView_.Attach(rawRenderTargetView);
 }
 
+void Device::CreateDepthBuffer()
+{
+    // D24S8: 24 бита глубины + 8 бит stencil. Stencil пока не используется,
+    // но это стандартный формат (дешевле отдельных D32F + S8, совместим со
+    // всем). Глубина НЕлинейна: точность выше около камеры — поэтому near
+    // не стоит делать слишком маленьким (Z-fighting, см. теория M2).
+    D3D11_TEXTURE2D_DESC desc {};
+    desc.Width = width_;
+    desc.Height = height_;
+    desc.MipLevels = 1;
+    desc.ArraySize = 1;
+    desc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+    desc.SampleDesc.Count = 1;      // без MSAA (как и backbuffer)
+    desc.SampleDesc.Quality = 0;
+    desc.Usage = D3D11_USAGE_DEFAULT;
+    desc.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+    desc.CPUAccessFlags = 0;
+    desc.MiscFlags = 0;
+
+    ID3D11Texture2D* rawTexture = nullptr;
+    DSIM_REQUIRE(device_->CreateTexture2D(&desc, nullptr, &rawTexture));
+    depthStencilBuffer_.Attach(rawTexture);
+
+    ID3D11DepthStencilView* rawDepthStencilView = nullptr;
+    DSIM_REQUIRE(device_->CreateDepthStencilView(depthStencilBuffer_.Get(),
+                                                 /*pDesc=*/nullptr, &rawDepthStencilView));
+    depthStencilView_.Attach(rawDepthStencilView);
+}
+
+void Device::CreateDepthStencilState()
+{
+    // Состояние depth-stencil ВКЛЮЧАЕТ depth test. Это отдельный объект от
+    // растеризатора: в D3D11_RASTERIZER_DESC поля DepthEnable НЕТ — включение
+    // depth test живёт именно здесь (частая ошибка — искать его в rasterizer).
+    //
+    // Дефолтное состояние (если не вызывать OMSetDepthStencilState) имеет
+    // DepthEnable = FALSE — т.е. depth test выключен, и порядок отрисовки
+    // объектов решает, кто «виден». Нам нужен настоящий Z-тест.
+    D3D11_DEPTH_STENCIL_DESC desc {};
+    desc.DepthEnable = TRUE;                      // включаем сравнение глубины
+    desc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL; // разрешить запись глубины
+    desc.DepthFunc = D3D11_COMPARISON_LESS_EQUAL; // ближний пиксель перекрывает дальний
+    // Stencil не используется (M2): выключен. Остальные поля (StencilReadMask,
+    // FrontFace/BackFace-стеноп-описания) остаются zero-init и неважны.
+    desc.StencilEnable = FALSE;
+
+    ID3D11DepthStencilState* rawState = nullptr;
+    DSIM_REQUIRE(device_->CreateDepthStencilState(&desc, &rawState));
+    depthStencilState_.Attach(rawState);
+}
+
 void Device::BeginFrame(const float clearColor[4])
 {
-    // 1. Назначаем render target и depth-stencil view (её пока нет — nullptr).
+    // 1. Назначаем render target и depth-stencil view (M2: depth buffer есть).
     ID3D11RenderTargetView* renderTargets[] = { renderTargetView_.Get() };
-    context_->OMSetRenderTargets(1, renderTargets, /*pDepthStencilView=*/nullptr);
+    context_->OMSetRenderTargets(1, renderTargets, depthStencilView_.Get());
+
+    // Depth test включается ОТДЕЛЬНЫМ состоянием (не растеризатором!):
+    // DepthEnable живёт в ID3D11DepthStencilState, см. CreateDepthStencilState.
+    // StencilRef = 0 — stencil не используется.
+    context_->OMSetDepthStencilState(depthStencilState_.Get(), /*StencilRef=*/0);
 
     // 2. Viewport = вся клиентская область. Ставится каждый кадр — состояние
     //    контекста могло измениться, а полагаться на это незачем.
@@ -224,8 +271,13 @@ void Device::BeginFrame(const float clearColor[4])
     viewport.MaxDepth = 1.0f;
     context_->RSSetViewports(1, &viewport);
 
-    // 3. Очищаем backbuffer (фон кадра).
+    // 3. Очищаем backbuffer (фон кадра) и depth buffer.
+    //    Глубина очищается ЕДИНИЦЕЙ (максимальное удаление): тогда любой
+    //    объект пройдёт depth test (LESS_EQUAL) на первом же кадре.
     context_->ClearRenderTargetView(renderTargetView_.Get(), clearColor);
+    context_->ClearDepthStencilView(depthStencilView_.Get(),
+                                    D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL,
+                                    /*Depth=*/1.0f, /*Stencil=*/0);
 }
 
 void Device::EndFrame()
@@ -237,6 +289,72 @@ void Device::EndFrame()
     DSIM_REQUIRE(swapChain_->Present(vsync_ ? 1 : 0, /*SyncInterval=*/0));
 }
 
+bool Device::CaptureFrameRaw(const std::wstring& path) const
+{
+    // Тестовая утилита (см. --screenshot в Game.cpp): GPU-кадр напрямую
+    // в файл, минуя экран.
+    //
+    // Цепочка: backbuffer (в который рисовали) -> staging-текстура
+    // (D3D11_USAGE_STAGING + CPU_ACCESS_READ — единственная текстура, из
+    // которой CPU может прочитать пиксели) -> Map -> файл.
+    //
+    // Вызывать ДО Present: после Present swap chain переключит буфер,
+    // и GetBuffer(0) вернёт уже другой (пустой) backbuffer.
+    ID3D11Texture2D* backBuffer = nullptr;
+    if (FAILED(swapChain_->GetBuffer(/*Buffer=*/0, IID_PPV_ARGS(&backBuffer)))) {
+        return false;
+    }
+
+    D3D11_TEXTURE2D_DESC desc {};
+    backBuffer->GetDesc(&desc);
+    desc.Usage = D3D11_USAGE_STAGING;
+    desc.BindFlags = 0;
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    desc.MiscFlags = 0;
+
+    ID3D11Texture2D* staging = nullptr;
+    const bool created = SUCCEEDED(device_->CreateTexture2D(&desc, nullptr, &staging));
+    if (!created) {
+        backBuffer->Release();
+        return false;
+    }
+
+    // CopyResource требует одинаковых формата и размера — копируем как есть.
+    context_->CopyResource(staging, backBuffer);
+
+    D3D11_MAPPED_SUBRESOURCE mapped {};
+    if (SUCCEEDED(context_->Map(staging, /*SubResource=*/0, D3D11_MAP_READ,
+                                /*MapFlags=*/0, &mapped))) {
+        // Формат файла: 16-байтный заголовок {magic, width, height, pitch}
+        // (все uint32 LE), затем width*4 байт RGBA на каждую строку
+        // (pitch-выравнивание строк пропускаем).
+        struct RawHeader
+        {
+            uint32_t magic;  // 'SRAW' = 0x57415253
+            uint32_t width;
+            uint32_t height;
+            uint32_t pitch;
+        } header { 0x57415253u, desc.Width, desc.Height, mapped.RowPitch };
+
+        std::ofstream file(path, std::ios::binary);
+        if (file) {
+            file.write(reinterpret_cast<const char*>(&header), sizeof(header));
+            // Пишем строки ЦЕЛИКОМ (вместе с padding до RowPitch) — тогда
+            // смещение пикселя = 16 + y*header.pitch + x*4 без сюрпризов.
+            const uint8_t* src = static_cast<const uint8_t*>(mapped.pData);
+            for (uint32_t row = 0; row < desc.Height; ++row) {
+                file.write(reinterpret_cast<const char*>(src + row * mapped.RowPitch),
+                           mapped.RowPitch);
+            }
+        }
+        context_->Unmap(staging, /*SubResource=*/0);
+    }
+
+    staging->Release();
+    backBuffer->Release();
+    return true;
+}
+
 void Device::Resize(uint32_t width, uint32_t height)
 {
     if (width == 0 || height == 0 || (width == width_ && height == height_)) {
@@ -246,6 +364,10 @@ void Device::Resize(uint32_t width, uint32_t height)
     // RTV ссылается на старый backbuffer — освобождаем ДО ResizeBuffers.
     renderTargetView_.Reset();
 
+    // DSV тоже освобождаем: depth-текстура пересоздаётся под новый размер.
+    depthStencilView_.Reset();
+    depthStencilBuffer_.Reset();
+
     // BufferCount = 0 — сохранить текущее количество буферов.
     DSIM_REQUIRE(swapChain_->ResizeBuffers(
         /*BufferCount=*/0, width, height, backBufferFormat_, /*Flags=*/0));
@@ -253,6 +375,7 @@ void Device::Resize(uint32_t width, uint32_t height)
     width_ = width;
     height_ = height;
     CreateRenderTargetView();
+    CreateDepthBuffer();
 
     LogWrite(LogLevel::Info, std::format("Swap chain resized: {}x{}", width_, height_));
 }
@@ -260,6 +383,9 @@ void Device::Resize(uint32_t width, uint32_t height)
 void Device::Shutdown()
 {
     // Освобождение в обратном порядке создания. ComPtr сам вызовет Release().
+    depthStencilState_.Reset();
+    depthStencilView_.Reset();
+    depthStencilBuffer_.Reset();
     renderTargetView_.Reset();
     swapChain_.Reset();
     context_.Reset();

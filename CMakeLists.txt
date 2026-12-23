@@ -19,14 +19,21 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_executable(dsim
     src/main.cpp
 
+    src/Engine/Assets/Mesh.cpp
+    src/Engine/Assets/MeshFactory.cpp
+    src/Engine/Assets/MeshIO.cpp
     src/Engine/Core/App.cpp
     src/Engine/Core/CrashHandler.cpp
+    src/Engine/Core/Input.cpp
     src/Engine/Core/Log.cpp
     src/Engine/Core/Time.cpp
     src/Engine/Core/Window.cpp
     src/Engine/Graphics/Buffers.cpp
     src/Engine/Graphics/Device.cpp
     src/Engine/Graphics/Shaders.cpp
+    src/Engine/Scene/Camera.cpp
+    src/Engine/Scene/FreeCamera.cpp
+    src/Engine/Scene/OrbitCamera.cpp
 
     src/Game/Game.cpp
 )
@@ -76,7 +83,8 @@ message(STATUS "Using fxc: ${FXC_EXE}")
 
 # Имена шейдеров без расширения. Соглашение об именовании: имя.vert.hlsl /
 # имя.frag.hlsl (см. AGENTS.md). Профиль компиляции — по суффиксу.
-set(SHADER_NAMES triangle.vert triangle.frag)
+# M2: triangle.vert/frag заменены на mesh.vert/mesh.frag (шейдеры сцены).
+set(SHADER_NAMES mesh.vert mesh.frag)
 set(SHADER_BLOBS "")
 foreach(shader_name ${SHADER_NAMES})
     if(shader_name MATCHES "\\.vert$")

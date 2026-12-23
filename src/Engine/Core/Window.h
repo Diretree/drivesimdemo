@@ -46,6 +46,19 @@ public:
     // и записывает новый размер клиентской области.
     bool ConsumeResize(uint32_t& width, uint32_t& height);
 
+    // --- Мышь (M2: управление камерами) ---
+
+    // Накопленная дельта перемещения мыши в пикселях с прошлого вызова
+    // (знак: +X вправо, +Y вниз — как в экранных координатах).
+    // Возвращает false, если мышь не двигалась.
+    bool ConsumeMouseDelta(float& deltaX, float& deltaY);
+
+    // Щелчки колеса с прошлого вызова: +1 за щелчок «на себя», -1 «от себя».
+    float ConsumeWheelDelta();
+
+    // Левая кнопка мыши зажата (для «перетаскивания» — вращение камер).
+    [[nodiscard]] bool IsMouseLeftDown() const { return mouseLeftDown_; }
+
     [[nodiscard]] uint32_t Width() const { return width_; }
     [[nodiscard]] uint32_t Height() const { return height_; }
 
@@ -68,6 +81,16 @@ private:
     bool resizePending_ = false;
     uint32_t pendingWidth_ = 0;
     uint32_t pendingHeight_ = 0;
+
+    // Состояние мыши (накапливается в WndProc, потребляется игрой через
+    // Consume*-методы — тот же паттерн «отложенного события», что и resize).
+    bool mouseLeftDown_ = false;
+    bool hasLastMousePos_ = false;
+    int lastMouseX_ = 0;
+    int lastMouseY_ = 0;
+    float mouseDeltaX_ = 0.0f;
+    float mouseDeltaY_ = 0.0f;
+    float wheelNotches_ = 0.0f;
 };
 
 } // namespace dsim

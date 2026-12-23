@@ -1,23 +1,87 @@
 #include "Game.h"
 
+#include <Engine/Assets/MeshFactory.h>
+#include <Engine/Assets/MeshIO.h>
 #include <Engine/Core/HrCheck.h>
 #include <Engine/Core/Log.h>
 
+#include <cmath>
 #include <format>
+#include <string>
 
 namespace game {
+namespace {
+
+// Скорости полёта свободной камеры (единиц сцены в секунду).
+constexpr float kMoveSpeed = 6.0f;
+constexpr float kSprintSpeed = 18.0f;
+
+// Чувствительность мыши: радиан на пиксель.
+constexpr float kMouseSensitivity = 0.005f;
+
+// Создаёт состояние растеризатора. COM-ошибка — исключение через
+// DSIM_REQUIRE (допустимо: инициализация, см. AGENTS.md).
+bool CreateRasterizerState(ID3D11Device* device, D3D11_FILL_MODE fillMode,
+                           dsim::ComPtr<ID3D11RasterizerState>& outState)
+{
+    D3D11_RASTERIZER_DESC desc {};
+    desc.FillMode = fillMode;
+    desc.CullMode = D3D11_CULL_BACK;       // отбраковываем задние грани
+    // Порядок обхода вершин у MeshFactory — ПРОТИВ часовой при взгляде снаружи
+    // (правило правой руки, нормаль наружу; это OpenGL-стиль). На экране (ось Y
+    // вниз) такой обход выглядит как ЧАСовой, а Direct3D по умолчанию (FALSE)
+    // считает передней именно часовую. С TRUE наружные грани отбраковались бы —
+    // видны были бы «внутренности», а верх земли пропал бы вовсе.
+    desc.FrontCounterClockwise = FALSE;
+    desc.DepthClipEnable = TRUE;
+    // Остальные поля (scissor, depth bias, multisample) — дефолты.
+
+    ID3D11RasterizerState* rawState = nullptr;
+    DSIM_REQUIRE(device->CreateRasterizerState(&desc, &rawState));
+    outState.Attach(rawState);
+    return true;
+}
+
+} // namespace
 
 bool Game::OnInit()
 {
-    dsim::LogWrite(dsim::LogLevel::Info,
-                   "Game initialized (M1: DX11 triangle)");
+    // Флаги командной строки (читаем прямо из GetCommandLineW, прокидывать
+    // аргументы через App незачем):
+    //   --normals    — сразу включить визуализацию нормалей (как F2);
+    //   --wireframe  — сразу включить wireframe (как F3);
+    //   --screenshot — слить GPU-кадр в frame.raw (тестовая утилита: см. ниже).
+    const std::wstring commandLine = GetCommandLineW();
+    debugNormals_ = commandLine.find(L"--normals") != std::wstring::npos;
+    wireframe_ = commandLine.find(L"--wireframe") != std::wstring::npos;
 
-    return InitGraphics();
+    // --screenshot: тестовая утилита для программной проверки рендера.
+    // На первом кадре сливает back buffer в frame.raw (16-байтовый заголовок
+    // + RGBA8-строки), после чего приложение завершается. Используется
+    // внешними скриптами-анализаторами пикселей (см. docs/PLAN.md, M2).
+    screenshotRequested_ = commandLine.find(L"--screenshot") != std::wstring::npos;
+
+    dsim::LogWrite(dsim::LogLevel::Info,
+                   "Game initialized (M2: meshes and cameras)");
+
+    if (!InitGraphics()) {
+        return false;
+    }
+    if (!BuildScene()) {
+        return false;
+    }
+
+    // Начальные позиции камер: орбитальная вращается вокруг центра сцены,
+    // свободная стартует перед сценой и смотрит от -Z к +Z (yaw = 0).
+    orbitCamera_.SetTarget({ 0.0f, 1.0f, 0.0f });
+    freeCamera_.SetPosition({ 0.0f, 2.0f, -10.0f });
+
+    return true;
 }
 
 bool Game::InitGraphics()
 {
-    // --- 1. Устройство + swap chain ---
+    // --- 1. Устройство + swap chain (depth buffer создаётся внутри Device) ---
     dsim::gfx::DeviceConfig deviceConfig {};
     deviceConfig.window = MainWindow().Handle();
     deviceConfig.vsync = true;
@@ -28,20 +92,24 @@ bool Game::InitGraphics()
 
     // --- 2. Шейдеры (компилируются fxc-ом на этапе сборки, см. CMakeLists) ---
     const std::wstring shaderDir = ExeDirectory() + L"shaders";
-    if (!vertexShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\triangle.vert.cso")) {
+    if (!vertexShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\mesh.vert.cso")) {
         return false;
     }
-    if (!pixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\triangle.frag.cso")) {
+    if (!pixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\mesh.frag.cso")) {
         return false;
     }
 
-    // --- 3. Input layout: связка C++-структуры Vertex и семантик шейдера ---
+    // --- 3. Input layout: связка MeshVertex и семантик mesh.vert.hlsl ---
+    // Форматы и смещения обязаны совпадать с C++-структурой MeshVertex:
+    // position(12) + normal(12) + uv(8) = 32 байта на вершину, без padding.
+    // Отличие от M1: POSITION — это float3 (локальные координаты меша),
+    // а не float4 SV_Position (клип-пространство): вершины больше не «готовы».
     const D3D11_INPUT_ELEMENT_DESC elements[] = {
-        // SemanticName/SemanticIndex должны совпадать с HLSL (SV_Position, COLOR).
-        // Форматы — ровно те же, что в шейдере: float4 позиция, float3 цвет.
-        { "SV_Position", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 0,
+        { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0,
           D3D11_INPUT_PER_VERTEX_DATA, 0 },
-        { "COLOR", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 16,
+        { "NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12,
+          D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 24,
           D3D11_INPUT_PER_VERTEX_DATA, 0 },
     };
     if (!inputLayout_.Create(device_.D3DDevice(), elements, ARRAYSIZE(elements),
@@ -49,114 +117,294 @@ bool Game::InitGraphics()
         return false;
     }
 
-    // --- 4. Геометрия треугольника ---
-    // Координаты уже в клип-пространстве (-1..1 по x/y), поэтому MVP
-    // пока равен единичной матрице (точнее — матрице вращения вокруг Z).
-    // w = 1.0 — обязательное условие для корректной перспективы.
-    static const Vertex vertices[] = {
-        { { -0.6f, -0.5f, 0.0f, 1.0f }, { 1.0f, 0.0f, 0.0f } }, // низ-лево: красный
-        { { 0.6f, -0.5f, 0.0f, 1.0f }, { 0.0f, 1.0f, 0.0f } },  // низ-право: зелёный
-        { { 0.0f, 0.6f, 0.0f, 1.0f }, { 0.0f, 0.0f, 1.0f } },   // верх: синий
-    };
-    if (!vertexBuffer_.Create(device_.D3DDevice(), vertices, sizeof(vertices),
-                              sizeof(Vertex))) {
-        return false;
-    }
-
-    static const uint32_t indices[] = { 0, 1, 2 }; // один треугольник
-    if (!indexBuffer_.Create(device_.D3DDevice(), indices, ARRAYSIZE(indices))) {
-        return false;
-    }
-
-    // --- 5. Per-frame constant buffer (MVP-матрица) ---
-    // float4x4 в HLSL = 64 байта; cbuffer всегда кратен 16 байтам.
+    // --- 4. Констант-буферы: b0 per-frame, b1 per-object ---
     if (!frameConstants_.Create(device_.D3DDevice(), device_.Context(),
-                                sizeof(DirectX::XMMATRIX))) {
+                                sizeof(FrameConstants))) {
+        return false;
+    }
+    if (!objectConstants_.Create(device_.D3DDevice(), device_.Context(),
+                                 sizeof(ObjectConstants))) {
         return false;
     }
 
-    // --- 6. Состояние растеризатора (явное, чтобы не зависеть от дефолтов) ---
-    {
-        D3D11_RASTERIZER_DESC desc {};
-        desc.FillMode = D3D11_FILL_SOLID;     // залитые треугольники
-        desc.CullMode = D3D11_CULL_NONE;      // не отбраковывать по обходу
-        desc.FrontCounterClockwise = TRUE;    // передняя грань — против часовой
-        desc.DepthClipEnable = TRUE;
-        // Остальные поля (scissor, depth bias, multisample) — нули/дефолты.
-
-        ID3D11RasterizerState* rawState = nullptr;
-        DSIM_REQUIRE(device_.D3DDevice()->CreateRasterizerState(&desc, &rawState));
-        rasterizerState_.Attach(rawState);
+    // --- 5. Состояния растеризатора: solid и wireframe (переключение F3) ---
+    if (!CreateRasterizerState(device_.D3DDevice(), D3D11_FILL_SOLID,
+                               rasterizerSolid_)) {
+        return false;
+    }
+    if (!CreateRasterizerState(device_.D3DDevice(), D3D11_FILL_WIREFRAME,
+                               rasterizerWireframe_)) {
+        return false;
     }
 
     return true;
 }
 
+bool Game::BuildScene()
+{
+    ID3D11Device* device = device_.D3DDevice();
+
+    // Хелпер: загрузить меш на GPU, запомнить в meshes_, вернуть указатель.
+    // Владение — за meshes_; рендер-объекты хранят невладеющие указатели.
+    auto addMesh = [this, device](std::unique_ptr<dsim::Mesh> mesh) -> const dsim::Mesh* {
+        if (mesh == nullptr || !mesh->Upload(device)) {
+            return nullptr;
+        }
+        meshes_.push_back(std::move(mesh));
+        return meshes_.back().get();
+    };
+
+    // --- 1. Земля: плоскость 1×1, масштабированная до 40×40 матрицей мира ---
+    const dsim::Mesh* ground = addMesh(dsim::MeshFactory::CreatePlane());
+    if (ground == nullptr) {
+        return false;
+    }
+
+    renderObjects_.push_back({ ground,
+        DirectX::XMMatrixScaling(40.0f, 1.0f, 40.0f),
+        { 0.30f, 0.32f, 0.35f, 1.0f } });
+
+    // --- 2. Кубы: ОДИН меш — НЕСКОЛЬКО рендер-объектов ---
+    // Разные матрицы мира и цвета при одной геометрии. Это и есть разделение
+    // «Mesh = геометрия в видеопамяти (гружается один раз)» и
+    // «RenderObject = экземпляр в сцене (трансформация + цвет)».
+    const dsim::Mesh* cube = addMesh(dsim::MeshFactory::CreateCube());
+    if (cube == nullptr) {
+        return false;
+    }
+
+    renderObjects_.push_back({ cube,
+        MakeWorld({ 0.0f, 1.0f, 0.0f }, 2.0f), // большой центральный куб
+        { 0.85f, 0.30f, 0.25f, 1.0f } });
+    renderObjects_.push_back({ cube,
+        MakeWorld({ 3.5f, 0.5f, -2.0f }, 1.0f),
+        { 0.25f, 0.75f, 0.35f, 1.0f } });
+    renderObjects_.push_back({ cube,
+        MakeWorld({ -3.5f, 0.75f, 1.5f }, 1.5f),
+        { 0.30f, 0.45f, 0.85f, 1.0f } });
+
+    // --- 3. Сфера (радиус 0.5 -> масштаб 2.0 -> радиус 1.0) ---
+    const dsim::Mesh* sphere = addMesh(dsim::MeshFactory::CreateSphere());
+    if (sphere == nullptr) {
+        return false;
+    }
+    renderObjects_.push_back({ sphere,
+        MakeWorld({ 2.0f, 1.0f, 3.0f }, 2.0f),
+        { 0.90f, 0.80f, 0.30f, 1.0f } });
+
+    // --- 4. Куб ИЗ ФАЙЛА: демонстрация конвейера .dsmesh ---
+    // Сгенерировали -> сохранили на диск -> прочитали обратно -> в сцену.
+    // В реальном проекте файл готовил бы экспортёр из Blender; здесь делаем
+    // так, чтобы формат работал end-to-end (см. формат в MeshIO.h).
+    const std::wstring assetsDir = ExeDirectory() + L"assets";
+    CreateDirectoryW(assetsDir.c_str(), nullptr); // если уже есть — ок, игнорируем
+    const std::wstring cubePath = assetsDir + L"\\cube.dsmesh";
+
+    bool fileCubeAdded = false;
+    std::unique_ptr<dsim::Mesh> factoryCube = dsim::MeshFactory::CreateCube();
+    if (factoryCube != nullptr && dsim::MeshIO::Save(cubePath, *factoryCube)) {
+        std::unique_ptr<dsim::Mesh> fileCube = dsim::MeshIO::Load(cubePath);
+        if (fileCube != nullptr) {
+            const dsim::Mesh* loaded = addMesh(std::move(fileCube));
+            if (loaded != nullptr) {
+                renderObjects_.push_back({ loaded,
+                    MakeWorld({ -3.0f, 0.5f, -3.0f }, 1.0f),
+                    { 0.90f, 0.55f, 0.20f, 1.0f } });
+                fileCubeAdded = true;
+            }
+        }
+    }
+    if (!fileCubeAdded) {
+        // Не фатально: сцена остаётся рабочей, но конвейер .dsmesh не показан.
+        dsim::LogWrite(dsim::LogLevel::Warn,
+                       "Scene: .dsmesh round-trip failed, file cube skipped");
+    }
+
+    dsim::LogWrite(dsim::LogLevel::Info,
+                   std::format("Scene built: {} meshes, {} render objects",
+                               meshes_.size(), renderObjects_.size()));
+    return true;
+}
+
+void Game::HandleCameraInput(float deltaTime)
+{
+    // --- Переключатели режимов (фронт: срабатывает один раз на нажатие) ---
+    if (input_.IsKeyJustPressed(VK_F1)) {
+        freeCameraActive_ = !freeCameraActive_;
+        dsim::LogWrite(dsim::LogLevel::Info,
+                       freeCameraActive_
+                           ? "Camera: free (WASD + mouse drag)"
+                           : "Camera: orbit (mouse drag, wheel zoom)");
+    }
+    if (input_.IsKeyJustPressed(VK_F2)) {
+        debugNormals_ = !debugNormals_;
+    }
+    if (input_.IsKeyJustPressed(VK_F3)) {
+        wireframe_ = !wireframe_;
+    }
+
+    // --- Мышь ---
+    // Дельты копятся в Window::WndProc (WM_MOUSEMOVE), забираем один раз
+    // за кадр — тот же паттерн «отложенного события», что и у resize.
+    float mouseDX = 0.0f;
+    float mouseDY = 0.0f;
+    MainWindow().ConsumeMouseDelta(mouseDX, mouseDY);
+    const float wheelNotches = MainWindow().ConsumeWheelDelta();
+
+    if (MainWindow().IsMouseLeftDown()) {
+        // Ось Y экрана направлена ВНИЗ, а pitch положителен при взгляде вверх
+        // -> знак delta Y инвертируем.
+        const float yawDelta = mouseDX * kMouseSensitivity;
+        const float pitchDelta = -mouseDY * kMouseSensitivity;
+        if (freeCameraActive_) {
+            freeCamera_.Look(yawDelta, pitchDelta);
+        } else {
+            orbitCamera_.Orbit(yawDelta, pitchDelta);
+        }
+    }
+
+    // Колесо — зум только в орбитальном режиме (шаг мультипликативный,
+    // см. OrbitCamera::Zoom: одинаковое ощущение и вблизи, и вдали).
+    if (wheelNotches != 0.0f && !freeCameraActive_) {
+        orbitCamera_.Zoom(wheelNotches > 0.0f ? 0.9f : 1.0f / 0.9f);
+    }
+
+    if (!freeCameraActive_) {
+        return;
+    }
+
+    // --- Свободная камера: WASD + Space/Ctrl, Shift — ускорение ---
+    DirectX::XMFLOAT3 direction {};
+    if (input_.IsKeyDown('W')) { direction.z += 1.0f; }
+    if (input_.IsKeyDown('S')) { direction.z -= 1.0f; }
+    if (input_.IsKeyDown('A')) { direction.x -= 1.0f; }
+    if (input_.IsKeyDown('D')) { direction.x += 1.0f; }
+    if (input_.IsKeyDown(VK_SPACE)) { direction.y += 1.0f; }
+    if (input_.IsKeyDown(VK_CONTROL)) { direction.y -= 1.0f; }
+
+    // Нормализация: иначе диагональное движение было в ~1.41 раза быстрее
+    // прямых (вектор (1,0,1) длиннее (1,0,0)).
+    const float length = std::sqrt(direction.x * direction.x +
+                                   direction.y * direction.y +
+                                   direction.z * direction.z);
+    if (length > 0.0f) {
+        direction.x /= length;
+        direction.y /= length;
+        direction.z /= length;
+    }
+
+    const float speed = input_.IsKeyDown(VK_SHIFT) ? kSprintSpeed : kMoveSpeed;
+    freeCamera_.Move(direction, speed * deltaTime);
+}
+
 void Game::OnUpdate(float deltaTime)
 {
-    // Подсчёт FPS: копим время и кадры, заголовок обновляем раз в 0.5 секунды.
+    // Состояния клавиш обновляем ДО чтения (см. Input.h — фронт-детекция).
+    input_.Update();
+    HandleCameraInput(deltaTime);
+
+    // Счётчик FPS: копим время и кадры, заголовок обновляем раз в 0.5 секунды.
     fpsTimer_ += deltaTime;
     ++frameCounter_;
 
     if (fpsTimer_ >= 0.5f) {
         const double fps = static_cast<double>(frameCounter_) / fpsTimer_;
-        MainWindow().SetTitle(std::format(L"Driving Sim | {:.1f} FPS", fps));
+        MainWindow().SetTitle(std::format(L"Driving Sim | {:.1f} FPS | {}",
+                                          fps,
+                                          freeCameraActive_
+                                              ? L"Free cam"
+                                              : L"Orbit cam"));
 
         fpsTimer_ = 0.0f;
         frameCounter_ = 0;
     }
-
-    // Медленное вращение треугольника — наглядная демонстрация того,
-    // что constant buffer обновляется каждый кадр и влияет на картинку.
-    rotation_ += deltaTime * 0.5f;
 }
 
 void Game::OnRender()
 {
-    // MVP-матрица. Камеры ещё нет (M2), поэтому MVP == модельная матрица
-    // вращения. XMMATRIX передаётся в HLSL float4x4 как есть: раскладка
-    // в памяти совместима (стандартный паттерн всех DX11-примеров).
-    const DirectX::XMMATRIX viewProj = DirectX::XMMatrixRotationZ(rotation_);
-    frameConstants_.Update(&viewProj, sizeof(viewProj));
+    // --- Камера -> viewProj ---
+    const float aspect = static_cast<float>(device_.Width()) /
+                         static_cast<float>(device_.Height());
 
-    // Очистка фона (цвет в линейном пространстве, R11G11B10F его принимает).
+    dsim::Camera* camera = &orbitCamera_;
+    if (freeCameraActive_) {
+        camera = &freeCamera_;
+    }
+
+    const DirectX::XMMATRIX view = camera->GetViewMatrix(); // виртуальный вызов
+    const DirectX::XMMATRIX projection = camera->GetProjectionMatrix(aspect);
+
+    FrameConstants frameConstants {};
+    // Строковая конвенция DirectXMath: v * V * P -> объединённая матрица
+    // равна V * P (порядок умножения «слева направо», см. mesh.vert.hlsl).
+    frameConstants.viewProj = DirectX::XMMatrixMultiply(view, projection);
+
+    frameConstants.debugMode = debugNormals_ ? 1.0f : 0.0f;
+    frameConstants.padding[0] = 0.0f;
+    frameConstants.padding[1] = 0.0f;
+    frameConstants.padding[2] = 0.0f;
+    frameConstants_.Update(&frameConstants, sizeof(frameConstants));
+
     const float clearColor[4] = { 0.06f, 0.08f, 0.11f, 1.0f };
     device_.BeginFrame(clearColor);
 
-    // --- Состояние пайплайна для треугольника ---
     ID3D11DeviceContext* context = device_.Context();
 
+    // --- Общее состояние пайплайна (не зависит от объекта) ---
     context->IASetInputLayout(inputLayout_.Get());
-
-    ID3D11Buffer* vertexBuffers[] = { vertexBuffer_.Get() };
-    const UINT stride = sizeof(Vertex);
-    const UINT offset = 0;
-    context->IASetVertexBuffers(/*StartSlot=*/0, /*NumBuffers=*/1, vertexBuffers,
-                                &stride, &offset);
-
-    context->IASetIndexBuffer(indexBuffer_.Get(), DXGI_FORMAT_R32_UINT, /*Offset=*/0);
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-
-    // Явное состояние растеризатора: без него пайплайн использует дефолты,
-    // а дефолтный CullMode в DX11 зависит от версии рантайма/драйвера.
-    // CULL_NONE — не отбраковывать треугольники по порядку обхода
-    // (на M1 это страховка; с M2 добавим нормальные материалы и тени).
-    context->RSSetState(rasterizerState_.Get());
-
     context->VSSetShader(vertexShader_.Get(), /*pClassInstances=*/nullptr, 0);
     context->PSSetShader(pixelShader_.Get(), /*pClassInstances=*/nullptr, 0);
 
-    ID3D11Buffer* constantBuffers[] = { frameConstants_.Get() };
-    context->VSSetConstantBuffers(/*StartSlot=*/0, /*NumBuffers=*/1, constantBuffers);
+    // b0 — per-frame (viewProj, debugMode), b1 — per-object (world, color).
+    // На M2 оба читает только вершинный шейдер; пиксельному ничего не нужно.
+    ID3D11Buffer* frameBuffer = frameConstants_.Get();
+    context->VSSetConstantBuffers(/*StartSlot=*/0, /*NumBuffers=*/1, &frameBuffer);
+    ID3D11Buffer* objectBuffer = objectConstants_.Get();
+    context->VSSetConstantBuffers(/*StartSlot=*/1, /*NumBuffers=*/1, &objectBuffer);
 
-    // DrawIndexed: 3 вершины, старт с индекса 0, вершинный сдвиг 0.
-    context->DrawIndexed(/*IndexCount=*/3, /*StartIndexLocation=*/0, /*BaseVertexLocation=*/0);
+    // Wireframe (F3): отличается только FillMode; culling и depth — те же.
+    context->RSSetState((wireframe_ ? rasterizerWireframe_ : rasterizerSolid_).Get());
+
+    // --- Рисуем все рендер-объекты списка сцены ---
+    for (const RenderObject& object : renderObjects_) {
+        // Per-object константы: матрица мира + цвет. Обновляем буфер на
+        // каждый объект — это дёшево (Map DISCARD + memcpy 80 байт).
+        ObjectConstants objectConstants {};
+        objectConstants.world = object.world;
+        objectConstants.baseColor = object.color;
+        objectConstants_.Update(&objectConstants, sizeof(objectConstants));
+
+        // Геометрия меша: вершинный и индексный буферы.
+        ID3D11Buffer* vertexBuffers[] = { object.mesh->GetVertexBuffer() };
+        const UINT stride = sizeof(dsim::MeshVertex); // 32 байта
+        const UINT offset = 0;
+        context->IASetVertexBuffers(/*StartSlot=*/0, /*NumBuffers=*/1, vertexBuffers,
+                                    &stride, &offset);
+        context->IASetIndexBuffer(object.mesh->GetIndexBuffer(),
+                                  DXGI_FORMAT_R32_UINT, /*Offset=*/0);
+
+        context->DrawIndexed(object.mesh->GetIndexCount(),
+                             /*StartIndexLocation=*/0, /*BaseVertexLocation=*/0);
+    }
+
+    // Тестовая утилита (--screenshot): снять кадр ПРЯМО С GPU (до Present!)
+    // и сохранить в frame.raw для внешнего анализа пикселей. См. OnInit().
+    if (screenshotRequested_) {
+        screenshotRequested_ = false; // один раз запуск
+        const std::wstring path = ExeDirectory() + L"frame.raw";
+        const bool ok = device_.CaptureFrameRaw(path);
+        dsim::LogWrite(dsim::LogLevel::Info, std::format(
+            "Screenshot {} -> {}", ok ? "saved" : "FAILED",
+            dsim::ToUtf8(path)));
+    }
 
     device_.EndFrame();
 }
 
 void Game::OnResize(uint32_t width, uint32_t height)
 {
+    // Device пересоздаёт и backbuffer, и depth buffer под новый размер.
     device_.Resize(width, height);
 }
 
@@ -166,6 +414,18 @@ void Game::OnShutdown()
     device_.Shutdown();
 
     dsim::LogWrite(dsim::LogLevel::Info, "Game shutdown");
+}
+
+DirectX::XMMATRIX Game::MakeWorld(const DirectX::XMFLOAT3& position,
+                                  float uniformScale)
+{
+    // Строковая конвенция: точка умножается на матрицы СЛЕВА направо:
+    // p * Scale * Translation = «сначала отмасштабировать вокруг начала
+    // координат, потом перенести в позицию». (В колумн-традиции порядок
+    // был бы обратным: Translation * Scale.)
+    return DirectX::XMMatrixMultiply(
+        DirectX::XMMatrixScaling(uniformScale, uniformScale, uniformScale),
+        DirectX::XMMatrixTranslation(position.x, position.y, position.z));
 }
 
 std::wstring Game::ExeDirectory()

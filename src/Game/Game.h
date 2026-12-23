@@ -1,30 +1,50 @@
 #pragma once
 
 // Конкретное приложение симулятора.
-// M1: первый треугольник на DirectX 11 — вершинный/пиксельный шейдеры,
-// vertex/index/constant buffers, swap chain, обработка resize.
-// С M2 здесь появится камера и меши, с M9 — машина и физика.
+// M2: меши сцены (куб/плоскость/сфера кодом + загрузка из .dsmesh),
+// орбитальная и свободная камеры, depth buffer, wireframe (F3) и
+// визуализация нормалей (F2). С M9 здесь появятся машина и физика.
 
+#include <Engine/Assets/Mesh.h>
 #include <Engine/Core/App.h>
+#include <Engine/Core/Input.h>
 #include <Engine/Graphics/Buffers.h>
 #include <Engine/Graphics/Device.h>
 #include <Engine/Graphics/Shaders.h>
+#include <Engine/Scene/FreeCamera.h>
+#include <Engine/Scene/OrbitCamera.h>
 
 #include <DirectXMath.h>
 
+#include <memory>
+#include <vector>
+
 namespace game {
 
-// Вершина треугольника — должна совпадать с VertexInput в triangle.vert.hlsl
-// и с D3D11_INPUT_ELEMENT_DESC в InitGraphics().
-//
-// ВАЖНО: позиция — float4 (16 байт), а не float3! Шейдер объявляет
-// `float4 position : SV_Position`, и input layout обязан дать ровно
-// float4-размер (R32G32B32A32_FLOAT). Несовпадение = DrawIndexed молча
-// не рисует ничего. w = 1.0 — стандартная clip-space координата точки.
-struct Vertex
+// Констант-блоки шейдеров. Раскладка в памяти обязана ТОЧНО совпадать
+// с cbuffer в mesh.vert.hlsl: cbuffer всегда добивается до кратного 16 байт.
+struct FrameConstants // b0 — обновляется раз в кадр
 {
-    DirectX::XMFLOAT4 position; // 16 байт (x, y, z, w=1)
-    DirectX::XMFLOAT3 color;    // 12 байт (итого stride = 28, выравнивание 4)
+    DirectX::XMMATRIX viewProj;  // offset 0, 64 байта
+    float debugMode;             // offset 64: 0 — базовый цвет, 1 — нормали (F2)
+    float padding[3];            // offset 68..79: выравнивание HLSL
+};
+
+struct ObjectConstants // b1 — обновляется для каждого объекта
+{
+    DirectX::XMMATRIX world;     // offset 0, 64 байта
+    DirectX::XMFLOAT4 baseColor; // offset 64, 16 байт (итого 80 — уже кратно 16)
+};
+
+// Рендер-объект: меш + матрица мира + цвет. Это минимальный «список сцены»:
+// один меш может ссылаться несколько рендер-объектов (разные трансформации
+// и цвет) — разделение «геометрия» (Mesh) и «экземпляр в сцене»
+// (RenderObject). В M8 список превратится в инстансинг, в M9+ — в граф сцены.
+struct RenderObject
+{
+    const dsim::Mesh* mesh = nullptr;
+    DirectX::XMMATRIX world = DirectX::XMMatrixIdentity();
+    DirectX::XMFLOAT4 color = { 1.0f, 1.0f, 1.0f, 1.0f };
 };
 
 class Game : public dsim::App
@@ -37,22 +57,49 @@ protected:
     void OnResize(uint32_t width, uint32_t height) override;
 
 private:
-    // Создаёт устройство, шейдеры, буферы и input layout.
+    // Создаёт устройство, шейдеры, input layout, констант-буферы,
+    // состояния растеризатора.
     bool InitGraphics();
 
-    // Папка с exe — от неё считаем путь к скомпилированным шейдерам.
+    // Строит сцену: земля, кубы, сфера, куб из файла .dsmesh.
+    bool BuildScene();
+
+    // Читает ввод и двигает активную камеру (F1 — режим, F2/F3 — отладка).
+    void HandleCameraInput(float deltaTime);
+
+    // Удобная трансформация: масштаб вокруг начала координат, затем перенос.
+    static DirectX::XMMATRIX MakeWorld(const DirectX::XMFLOAT3& position,
+                                       float uniformScale);
+
+    // Папка с exe — от неё считаем пути к шейдерам и ассетам.
     static std::wstring ExeDirectory();
 
     dsim::gfx::Device device_;
     dsim::gfx::VertexShader vertexShader_;
     dsim::gfx::PixelShader pixelShader_;
     dsim::gfx::InputLayout inputLayout_;
-    dsim::gfx::VertexBuffer vertexBuffer_;
-    dsim::gfx::IndexBuffer indexBuffer_;
-    dsim::gfx::ConstantBuffer frameConstants_; // MVP-матрица, обновляется каждый кадр
-    dsim::ComPtr<ID3D11RasterizerState> rasterizerState_; // явное состояние растеризатора
+    dsim::gfx::ConstantBuffer frameConstants_;  // b0: viewProj + debugMode
+    dsim::gfx::ConstantBuffer objectConstants_; // b1: world + baseColor
 
-    float rotation_ = 0.0f; // угол вращения треугольника (демо constant buffer'а)
+    // Два состояния растеризатора: залитое (с отбраковкой задних граней)
+    // и wireframe. Переключение — F3.
+    dsim::ComPtr<ID3D11RasterizerState> rasterizerSolid_;
+    dsim::ComPtr<ID3D11RasterizerState> rasterizerWireframe_;
+
+    dsim::Input input_;
+    dsim::OrbitCamera orbitCamera_;
+    dsim::FreeCamera freeCamera_;
+    bool freeCameraActive_ = false;
+
+    // Меши храним как unique_ptr: Mesh не копируется (внутри ComPtr),
+    // но перемещается — vector<unique_ptr> безопасный контейнер.
+    // Владение здесь, рендер-объекты ссылаются на меши указателями.
+    std::vector<std::unique_ptr<dsim::Mesh>> meshes_;
+    std::vector<RenderObject> renderObjects_;
+
+    bool wireframe_ = false;
+    bool debugNormals_ = false;
+    bool screenshotRequested_ = false; // тестовый флаг --screenshot (см. OnInit)
 
     // Счётчики FPS: заголовок обновляем раз в 0.5 секунды.
     float fpsTimer_ = 0.0f;

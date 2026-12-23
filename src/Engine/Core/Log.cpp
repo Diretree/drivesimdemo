@@ -67,4 +67,25 @@ void LogWrite(LogLevel level, const std::string& message)
     }
 }
 
+std::string ToUtf8(const std::wstring& text)
+{
+    if (text.empty()) {
+        return {};
+    }
+
+    // Два прохода WideCharToMultiByte: сначала узнаём нужный размер,
+    // потом пишем в буфер. Так делают все примеры MSDN.
+    const int size = WideCharToMultiByte(CP_UTF8, 0, text.c_str(),
+                                         static_cast<int>(text.size()),
+                                         nullptr, 0, nullptr, nullptr);
+    if (size <= 0) {
+        return {};
+    }
+
+    std::string result(static_cast<size_t>(size), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()),
+                        result.data(), size, nullptr, nullptr);
+    return result;
+}
+
 } // namespace dsim

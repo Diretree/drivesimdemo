@@ -29,4 +29,9 @@ void LogShutdown();
 // Записывает сообщение. Все сообщения дублируются в консоль, отладчик и файл.
 void LogWrite(LogLevel level, const std::string& message);
 
+// Конвертация wide-строки (UTF-16 — «родная» строка Windows) в UTF-8.
+// Нужна для логирования путей и имён: логгер пишет UTF-8, а Win32 API
+// оперирует wchar_t. Пустая строка -> пустой результат.
+std::string ToUtf8(const std::wstring& text);
+
 } // namespace dsim
