@@ -57,7 +57,7 @@ bool Game::OnInit()
 
     // --screenshot: тестовая утилита для программной проверки рендера.
     // На первом кадре сливает back buffer в frame.raw (16-байтовый заголовок
-    // + RGBA8-строки), после чего приложение завершается. Используется
+    // + RGBA8-строки); приложение продолжает работу. Используется
     // внешними скриптами-анализаторами пикселей (см. docs/PLAN.md, M2).
     screenshotRequested_ = commandLine.find(L"--screenshot") != std::wstring::npos;
 
@@ -356,10 +356,11 @@ void Game::OnRender()
     context->VSSetShader(vertexShader_.Get(), /*pClassInstances=*/nullptr, 0);
     context->PSSetShader(pixelShader_.Get(), /*pClassInstances=*/nullptr, 0);
 
-    // b0 — per-frame (viewProj, debugMode), b1 — per-object (world, color).
-    // На M2 оба читает только вершинный шейдер; пиксельному ничего не нужно.
+    // b0 общий для VS и PS: пиксельному нужен переключатель нормалей.
+    // b1 — per-object (world, color), используется вершинным шейдером.
     ID3D11Buffer* frameBuffer = frameConstants_.Get();
     context->VSSetConstantBuffers(/*StartSlot=*/0, /*NumBuffers=*/1, &frameBuffer);
+    context->PSSetConstantBuffers(/*StartSlot=*/0, /*NumBuffers=*/1, &frameBuffer);
     ID3D11Buffer* objectBuffer = objectConstants_.Get();
     context->VSSetConstantBuffers(/*StartSlot=*/1, /*NumBuffers=*/1, &objectBuffer);
 

@@ -29,7 +29,7 @@
 cbuffer PerFrame : register(b0)
 {
     float4x4 viewProj;   // V * P, объединённая матрица (считается на CPU)
-    float debugMode;     // 0 — базовый цвет, 1 — визуализация нормалей (F2)
+    float debugMode;     // 0 — освещение, 1 — визуализация нормалей (F2)
     float3 debugPadding; // добивка до кратности 16
 };
 
@@ -38,7 +38,7 @@ cbuffer PerFrame : register(b0)
 cbuffer PerObject : register(b1)
 {
     float4x4 world;    // локальное пространство объекта -> мир
-    float4 baseColor;  // базовый цвет объекта (освещения в M2 ещё нет)
+    float4 baseColor;  // базовый цвет объекта
 };
 
 // Вход вершины. Соответствие C++-структуре MeshVertex и D3D11_INPUT_ELEMENT_DESC
@@ -81,12 +81,7 @@ VertexOutput main(VertexInput input)
 
     output.uv = input.uv;
 
-    // Отладочный режим (F2): нормаль как цвет — каждый face получает свой
-    // оттенок, видно ориентацию нормалей и корректность culling'а.
-    // Нормаль в [-1,1] -> цвет в [0,1]: remap x*0.5+0.5.
-    output.color = (debugMode > 0.5f)
-        ? float4(output.normal * 0.5f + 0.5f, 1.0f)
-        : baseColor;
+    output.color = baseColor;
 
     return output;
 }

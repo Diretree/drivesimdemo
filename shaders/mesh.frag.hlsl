@@ -1,9 +1,12 @@
-// Пиксельный шейдер мешей сцены (M2).
-//
-// Текстур и освещения ещё нет (M3) — шейдер просто выдаёт цвет,
-// который вершинный шейдер вычислил для каждой вершины (базовый цвет
-// объекта или режим визуализации нормалей). Растеризатор интерполировал
-// его по площади треугольника.
+// Первый шаг M3: окружающий и направленный диффузный свет.
+// Константы совпадают с FrameConstants и b0 вершинного шейдера.
+#pragma pack_matrix(row_major)
+cbuffer PerFrame : register(b0)
+{
+    float4x4 viewProj;
+    float debugMode;
+    float3 debugPadding;
+};
 
 // Вход — вершина, интерполированная растеризатором (семантики должны
 // совпадать с выходом mesh.vert.hlsl).
@@ -18,7 +21,15 @@ struct VertexOutput
 // SV_Target — выход в render target (backbuffer swap chain'а).
 float4 main(VertexOutput input) : SV_Target
 {
-    // normal и uv пока не используются — они «придутся» в M3
-    // (освещение по нормалям, выборка текстур по UV).
-    return input.color;
+    // Интерполяция меняет длину нормали, поэтому нормализуем её на пиксель.
+    const float3 normal = normalize(input.normal);
+    if (debugMode > 0.5f) {
+        return float4(normal * 0.5f + 0.5f, 1.0f);
+    }
+
+    // Вектор направлен от поверхности к солнцу; солнце пока белое.
+    const float3 toLight = normalize(float3(-0.4f, 1.0f, -0.6f));
+    const float ambient = 0.2f; // упрощённый окружающий свет
+    const float diffuse = 0.8f * saturate(dot(normal, toLight));
+    return float4(input.color.rgb * (ambient + diffuse), input.color.a);
 }
