@@ -18,6 +18,7 @@
 
 #include <DirectXMath.h>
 
+#include <cstddef>
 #include <memory>
 #include <vector>
 
@@ -28,15 +29,25 @@ namespace game {
 struct FrameConstants // b0 — обновляется раз в кадр
 {
     DirectX::XMMATRIX viewProj;  // offset 0, 64 байта
-    float debugMode;             // offset 64: 0 — базовый цвет, 1 — нормали (F2)
-    float padding[3];            // offset 68..79: выравнивание HLSL
+    DirectX::XMFLOAT3 cameraPosition; // offset 64, 12 байт
+    float debugMode;                  // offset 76: 0 — свет, 1 — нормали
 };
 
 struct ObjectConstants // b1 — обновляется для каждого объекта
 {
     DirectX::XMMATRIX world;     // offset 0, 64 байта
-    DirectX::XMFLOAT4 baseColor; // offset 64, 16 байт (итого 80 — уже кратно 16)
+    DirectX::XMFLOAT4 baseColor; // offset 64, 16 байт
+    float specularStrength;      // offset 80, 4 байта
+    float shininess;             // offset 84, 4 байта
+    float padding[2];            // offset 88..95, выравнивание HLSL
 };
+static_assert(sizeof(FrameConstants) == 80);
+static_assert(sizeof(ObjectConstants) == 96);
+static_assert(offsetof(FrameConstants, cameraPosition) == 64);
+static_assert(offsetof(FrameConstants, debugMode) == 76);
+static_assert(offsetof(ObjectConstants, baseColor) == 64);
+static_assert(offsetof(ObjectConstants, specularStrength) == 80);
+static_assert(offsetof(ObjectConstants, shininess) == 84);
 
 // Рендер-объект: меш + матрица мира + материал. Это минимальный «список сцены»:
 // на один меш могут ссылаться несколько рендер-объектов (разные трансформации

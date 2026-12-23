@@ -24,21 +24,24 @@
 // Per-frame константы (регистр b0). Раскладка в памяти обязана совпадать
 // со структурой FrameConstants в Game.h:
 //   viewProj   — 64 байта (offset 0),
-//   debugMode  — 4 байта  (offset 64),
-//   padding    — 12 байт  (HLSL выравнивает cbuffer по 16 байтам: 68 -> 80).
+//   cameraPosition — 12 байт (offset 64),
+//   debugMode      — 4 байта  (offset 76).
 cbuffer PerFrame : register(b0)
 {
     float4x4 viewProj;   // V * P, объединённая матрица (считается на CPU)
+    float3 cameraPosition;
     float debugMode;     // 0 — освещение, 1 — визуализация нормалей (F2)
-    float3 debugPadding; // добивка до кратности 16
 };
 
 // Per-object константы (регистр b1): меняются для каждого меша.
-// Раскладка = ObjectConstants в Game.h: 64 + 16 = 80 байт (уже кратно 16).
+// Раскладка = ObjectConstants в Game.h: 64 + 16 + 16 = 96 байт.
 cbuffer PerObject : register(b1)
 {
     float4x4 world;    // локальное пространство объекта -> мир
     float4 baseColor;  // базовый цвет объекта
+    float specularStrength;
+    float shininess;
+    float2 objectPadding;
 };
 
 // Вход вершины. Соответствие C++-структуре MeshVertex и D3D11_INPUT_ELEMENT_DESC
@@ -60,6 +63,7 @@ struct VertexOutput
     float3 normal   : NORMAL;      // в МИРОВЫХ координатах
     float2 uv       : TEXCOORD;
     float4 color    : COLOR;
+    float3 worldPosition : TEXCOORD1;
 };
 
 VertexOutput main(VertexInput input)
@@ -71,7 +75,9 @@ VertexOutput main(VertexInput input)
     // pack_matrix(row_major) матрицы из cbuffer читаются корректно —
     // транспонировать их на CPU не нужно.
     const float4 pos = float4(input.position, 1.0f);
-    output.position = mul(mul(pos, world), viewProj);
+    const float4 worldPosition = mul(pos, world);
+    output.position = mul(worldPosition, viewProj);
+    output.worldPosition = worldPosition.xyz;
 
     // Нормаль трансформируется 3×3-частью world-матрицы (перевод в мир).
     // ВНИМАНИЕ: корректно только при равномерном масштабе. При неравномерном

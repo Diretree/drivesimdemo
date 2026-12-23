@@ -37,7 +37,8 @@ public:
     // близкий/дальний плечи влияют на точность depth buffer'а (см. теория M2).
     void SetClipRange(float nearZ, float farZ) { nearZ_ = nearZ; farZ_ = farZ; }
 
-    [[nodiscard]] const DirectX::XMFLOAT3& GetPosition() const { return position_; }
+    // Возвращаем по значению: орбитальная камера вычисляет позицию из углов.
+    [[nodiscard]] virtual DirectX::XMFLOAT3 GetPosition() const { return position_; }
     [[nodiscard]] const DirectX::XMFLOAT3& GetTarget() const { return target_; }
 
 protected:

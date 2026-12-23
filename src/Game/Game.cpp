@@ -168,7 +168,7 @@ bool Game::BuildScene()
 
     renderObjects_.push_back({ ground,
         DirectX::XMMatrixScaling(40.0f, 1.0f, 40.0f),
-        { checkerTexture_, { 0.30f, 0.32f, 0.35f, 1.0f } } });
+        { checkerTexture_, { 0.30f, 0.32f, 0.35f, 1.0f }, 0.0f, 16.0f } });
 
     // --- 2. Кубы: ОДИН меш — НЕСКОЛЬКО рендер-объектов ---
     // Разные матрицы мира и материалы при одной геометрии. Это и есть разделение
@@ -196,7 +196,7 @@ bool Game::BuildScene()
     }
     renderObjects_.push_back({ sphere,
         MakeWorld({ 2.0f, 1.0f, 3.0f }, 2.0f),
-        { checkerTexture_, { 0.90f, 0.80f, 0.30f, 1.0f } } });
+        { checkerTexture_, { 0.90f, 0.80f, 0.30f, 1.0f }, 0.9f, 16.0f } });
 
     // --- 4. Куб ИЗ ФАЙЛА: демонстрация конвейера .dsmesh ---
     // Сгенерировали -> сохранили на диск -> прочитали обратно -> в сцену.
@@ -345,10 +345,8 @@ void Game::OnRender()
     // равна V * P (порядок умножения «слева направо», см. mesh.vert.hlsl).
     frameConstants.viewProj = DirectX::XMMatrixMultiply(view, projection);
 
+    frameConstants.cameraPosition = camera->GetPosition();
     frameConstants.debugMode = debugNormals_ ? 1.0f : 0.0f;
-    frameConstants.padding[0] = 0.0f;
-    frameConstants.padding[1] = 0.0f;
-    frameConstants.padding[2] = 0.0f;
     frameConstants_.Update(&frameConstants, sizeof(frameConstants));
 
     const float clearColor[4] = { 0.06f, 0.08f, 0.11f, 1.0f };
@@ -363,12 +361,13 @@ void Game::OnRender()
     context->PSSetShader(pixelShader_.Get(), /*pClassInstances=*/nullptr, 0);
 
     // b0 общий для VS и PS: пиксельному нужен переключатель нормалей.
-    // b1 — per-object (world, color), используется вершинным шейдером.
+    // b1 — per-object (world, цвет и параметры блика), тоже нужен обеим стадиям.
     ID3D11Buffer* frameBuffer = frameConstants_.Get();
     context->VSSetConstantBuffers(/*StartSlot=*/0, /*NumBuffers=*/1, &frameBuffer);
     context->PSSetConstantBuffers(/*StartSlot=*/0, /*NumBuffers=*/1, &frameBuffer);
     ID3D11Buffer* objectBuffer = objectConstants_.Get();
     context->VSSetConstantBuffers(/*StartSlot=*/1, /*NumBuffers=*/1, &objectBuffer);
+    context->PSSetConstantBuffers(/*StartSlot=*/1, /*NumBuffers=*/1, &objectBuffer);
 
     // Wireframe (F3): отличается только FillMode; culling и depth — те же.
     context->RSSetState((wireframe_ ? rasterizerWireframe_ : rasterizerSolid_).Get());
@@ -383,10 +382,12 @@ void Game::OnRender()
         context->PSSetSamplers(0, 1, &textureSampler);
 
         // Per-object константы: матрица мира + цвет материала. Обновляем буфер на
-        // каждый объект — это дёшево (Map DISCARD + memcpy 80 байт).
+        // каждый объект (Map DISCARD + memcpy 96 байт).
         ObjectConstants objectConstants {};
         objectConstants.world = object.world;
         objectConstants.baseColor = object.material.baseColor;
+        objectConstants.specularStrength = object.material.specularStrength;
+        objectConstants.shininess = object.material.shininess;
         objectConstants_.Update(&objectConstants, sizeof(objectConstants));
 
         // Геометрия меша: вершинный и индексный буферы.

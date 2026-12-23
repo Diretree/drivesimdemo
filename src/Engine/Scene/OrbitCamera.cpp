@@ -44,18 +44,23 @@ void OrbitCamera::SetDistance(float distance)
     distance_ = std::clamp(distance, kMinDistance, kMaxDistance);
 }
 
-XMMATRIX OrbitCamera::GetViewMatrix() const
+XMFLOAT3 OrbitCamera::GetPosition() const
 {
     // Сферические координаты -> декартовы.
     // yaw вращает вокруг Y (yaw=0 — камера на +Z от цели),
     // pitch — угол высоты над плоскостью XZ.
     const float cosPitch = std::cos(pitch_);
-    const XMFLOAT3 position {
+    return {
         target_.x + distance_ * cosPitch * std::sin(yaw_),
         target_.y + distance_ * std::sin(pitch_),
         target_.z + distance_ * cosPitch * std::cos(yaw_),
     };
 
+}
+
+XMMATRIX OrbitCamera::GetViewMatrix() const
+{
+    const XMFLOAT3 position = GetPosition();
     const XMVECTOR positionVec = XMLoadFloat3(&position);
     const XMVECTOR targetVec = XMLoadFloat3(&target_);
     const XMVECTOR up = XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f);

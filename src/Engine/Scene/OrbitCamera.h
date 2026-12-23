@@ -36,6 +36,7 @@ public:
 
     // Матрица вида строится из сферических координат (см. Camera).
     [[nodiscard]] DirectX::XMMATRIX GetViewMatrix() const override;
+    [[nodiscard]] DirectX::XMFLOAT3 GetPosition() const override;
 
 private:
     static constexpr float kMinDistance = 0.5f;
