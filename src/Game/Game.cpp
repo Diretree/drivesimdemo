@@ -193,7 +193,9 @@ bool Game::BuildScene()
         { checkerTexture_, { 0.25f, 0.75f, 0.35f, 1.0f } } });
     renderObjects_.push_back({ cube,
         MakeWorld({ -3.5f, 0.75f, 1.5f }, 1.5f),
-        { stripesTexture_, { 0.30f, 0.45f, 0.85f, 1.0f } } });
+        // Непрозрачная заглушка стекла: цвет и резкий блик, без прозрачности.
+        { stripesTexture_, { 0.30f, 0.65f, 0.80f, 1.0f }, 0.65f, 96.0f,
+          { .roughness = 0.16f } } });
 
     // --- 3. Сфера (радиус 0.5 -> масштаб 2.0 -> радиус 1.0) ---
     const dsim::Mesh* sphere = addMesh(dsim::MeshFactory::CreateSphere());
@@ -231,7 +233,9 @@ bool Game::BuildScene()
             if (loaded != nullptr) {
                 renderObjects_.push_back({ loaded,
                     MakeWorld({ -3.0f, 0.5f, -3.0f }, 1.0f),
-                    { checkerTexture_, { 0.90f, 0.55f, 0.20f, 1.0f } } });
+                    // Полосатая текстура условно изображает волокна дерева.
+                    { stripesTexture_, { 0.55f, 0.25f, 0.09f, 1.0f }, 0.08f, 16.0f,
+                      { .roughness = 0.85f } } });
                 fileCubeAdded = true;
             }
         }
