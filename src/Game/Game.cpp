@@ -114,6 +114,9 @@ bool Game::InitGraphics()
     if (!pixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\mesh.frag.cso")) {
         return false;
     }
+    if (!skyPixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\sky.frag.cso")) {
+        return false;
+    }
     if (!shadowVertexShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\shadow.vert.cso") ||
         !shadowDebugVertexShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\shadow-debug.vert.cso") ||
         !shadowDebugPixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\shadow-debug.frag.cso") ||
@@ -547,6 +550,7 @@ void Game::OnRender()
     // Строковая конвенция DirectXMath: v * V * P -> объединённая матрица
     // равна V * P (порядок умножения «слева направо», см. mesh.vert.hlsl).
     frameConstants.viewProj = DirectX::XMMatrixMultiply(view, projection);
+    frameConstants.invViewProj = DirectX::XMMatrixInverse(nullptr, frameConstants.viewProj);
 
     frameConstants.cameraPosition = camera->GetPosition();
     frameConstants.debugMode = debugNormals_ ? 1.0f : 0.0f;
@@ -575,6 +579,7 @@ void Game::OnRender()
     if (debugShadow_) {
         DrawShadowDebug();
     } else {
+        DrawSky();
         DrawScene();
     }
 
@@ -587,6 +592,26 @@ void Game::OnRender()
             "Screenshot {} -> {}", ok ? "saved" : "FAILED", dsim::ToUtf8(path)));
     }
     device_.EndFrame();
+}
+
+void Game::DrawSky()
+{
+    // Фон рисуется первым: depth test выключен, глубина остаётся очищенной.
+    // Вершины полноэкранного треугольника совпадают с используемыми для F5.
+    ID3D11DeviceContext* context = device_.Context();
+    context->IASetInputLayout(nullptr);
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    context->VSSetShader(shadowDebugVertexShader_.Get(), nullptr, 0);
+    context->PSSetShader(skyPixelShader_.Get(), nullptr, 0);
+    ID3D11Buffer* frame = frameConstants_.Get();
+    context->PSSetConstantBuffers(0, 1, &frame);
+    context->RSSetState(rasterizerSolid_.Get());
+    context->OMSetDepthStencilState(debugDepthState_.Get(), 0);
+    context->Draw(3, 0);
+    // Объекты снова используют depth test и записывают глубину.
+    // Состояние Device устанавливается через BeginFrame до вызова DrawSky;
+    // используем эквивалентное состояние depth pass.
+    context->OMSetDepthStencilState(shadowDepthState_.Get(), 0);
 }
 
 void Game::DrawScene()

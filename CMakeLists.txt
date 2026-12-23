@@ -87,7 +87,7 @@ message(STATUS "Using fxc: ${FXC_EXE}")
 # Имена шейдеров без расширения. Соглашение об именовании: имя.vert.hlsl /
 # имя.frag.hlsl (см. AGENTS.md). Профиль компиляции — по суффиксу.
 # M2: triangle.vert/frag заменены на mesh.vert/mesh.frag (шейдеры сцены).
-set(SHADER_NAMES mesh.vert mesh.frag shadow.vert shadow-debug.vert shadow-debug.frag)
+set(SHADER_NAMES mesh.vert mesh.frag shadow.vert shadow-debug.vert shadow-debug.frag sky.frag)
 set(SHADER_BLOBS "")
 foreach(shader_name ${SHADER_NAMES})
     if(shader_name MATCHES "\\.vert$")

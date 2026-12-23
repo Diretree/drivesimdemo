@@ -46,6 +46,7 @@ struct FrameConstants // b0 — обновляется раз в кадр
     dsim::ShadowMatrices lightViewProj;
     std::array<float, dsim::kCascadeCount> cascadeEnds;
     float shadowTexel;
+    DirectX::XMMATRIX invViewProj;
 };
 
 struct ObjectConstants // b1 — обновляется для каждого объекта
@@ -58,7 +59,7 @@ struct ObjectConstants // b1 — обновляется для каждого о
     float metallic;
     float roughness;
 };
-static_assert(sizeof(FrameConstants) == 320);
+static_assert(sizeof(FrameConstants) == 384);
 static_assert(sizeof(ObjectConstants) == 160);
 static_assert(offsetof(FrameConstants, cameraPosition) == 64);
 static_assert(offsetof(FrameConstants, debugMode) == 76);
@@ -69,6 +70,7 @@ static_assert(offsetof(FrameConstants, usePbr) == 108);
 static_assert(offsetof(FrameConstants, lightViewProj) == 112);
 static_assert(offsetof(FrameConstants, cascadeEnds) == 304);
 static_assert(offsetof(FrameConstants, shadowTexel) == 316);
+static_assert(offsetof(FrameConstants, invViewProj) == 320);
 static_assert(offsetof(ObjectConstants, worldInvTranspose) == 64);
 static_assert(offsetof(ObjectConstants, baseColor) == 128);
 static_assert(offsetof(ObjectConstants, specularStrength) == 144);
@@ -108,6 +110,7 @@ private:
     bool InitShadowMap();
     void RenderShadowMap(const FrameConstants& frameConstants);
     void DrawScene();
+    void DrawSky();
     void DrawShadowDebug();
 
     // Читает ввод и двигает активную камеру (F1 — режим, F2/F3 — отладка).
@@ -123,6 +126,7 @@ private:
     dsim::gfx::Device device_;
     dsim::gfx::VertexShader vertexShader_;
     dsim::gfx::PixelShader pixelShader_;
+    dsim::gfx::PixelShader skyPixelShader_;
     dsim::gfx::VertexShader shadowVertexShader_;
     dsim::gfx::VertexShader shadowDebugVertexShader_;
     dsim::gfx::PixelShader shadowDebugPixelShader_;
