@@ -22,7 +22,7 @@
 namespace dsim::gfx {
 
 bool Texture::LoadFromFile(ID3D11Device* device, ID3D11DeviceContext* context,
-                           const std::wstring& path)
+                           const std::wstring& path, TextureColorSpace colorSpace)
 {
     // Читаем через filesystem::path: stb_image не открывает UTF-16 пути Windows.
     std::ifstream file(std::filesystem::path(path), std::ios::binary | std::ios::ate);
@@ -65,7 +65,9 @@ bool Texture::LoadFromFile(ID3D11Device* device, ID3D11DeviceContext* context,
     desc.Height = static_cast<UINT>(height);
     desc.MipLevels = 0;
     desc.ArraySize = 1;
-    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    // SRV наследует формат текстуры: при выборке sRGB декодируется только RGB.
+    desc.Format = colorSpace == TextureColorSpace::kSrgb
+        ? DXGI_FORMAT_R8G8B8A8_UNORM_SRGB : DXGI_FORMAT_R8G8B8A8_UNORM;
     desc.SampleDesc.Count = 1;
     desc.Usage = D3D11_USAGE_DEFAULT;
     desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;

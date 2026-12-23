@@ -63,7 +63,7 @@ bool Game::OnInit()
     screenshotRequested_ = commandLine.find(L"--screenshot") != std::wstring::npos;
 
     dsim::LogWrite(dsim::LogLevel::Info,
-                   "Game initialized (M3: textured Blinn-Phong)");
+                   "Game initialized (M4: linear lighting)");
 
     if (!InitGraphics()) {
         return false;
@@ -99,10 +99,12 @@ bool Game::InitGraphics()
     if (!pixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\mesh.frag.cso")) {
         return false;
     }
+    const std::wstring assetsDir = ExeDirectory() + L"assets\\";
+    constexpr auto kAlbedoSpace = dsim::gfx::TextureColorSpace::kSrgb;
     if (!checkerTexture_.LoadFromFile(device_.D3DDevice(), device_.Context(),
-                                      ExeDirectory() + L"assets\\checker.png") ||
+                                      assetsDir + L"checker.png", kAlbedoSpace) ||
         !stripesTexture_.LoadFromFile(device_.D3DDevice(), device_.Context(),
-                                      ExeDirectory() + L"assets\\stripes.png")) {
+                                      assetsDir + L"stripes.png", kAlbedoSpace)) {
         return false;
     }
 
@@ -373,6 +375,7 @@ void Game::OnRender()
     frameConstants.sunIntensity = (std::max)(sun_.intensity, 0.0f);
     frameConstants_.Update(&frameConstants, sizeof(frameConstants));
 
+    // Фон очищается напрямую в UNORM, поэтому его цвет уже задан для вывода.
     const float clearColor[4] = { 0.06f, 0.08f, 0.11f, 1.0f };
     device_.BeginFrame(clearColor);
 

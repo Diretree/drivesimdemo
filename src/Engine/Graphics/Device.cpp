@@ -9,20 +9,9 @@
 namespace dsim::gfx {
 namespace {
 
-// Кандидаты формата backbuffer'а: сначала HDR (R11G11B10F — 11 бит на канал
-// R/G, 10 на B, без альфы), чтобы не переделывать пайплайн в M4 (PBR) и M7
-// (пост-обработка). Некоторые драйверы не поддерживают HDR-формат как
-// backbuffer swap chain'а — тогда падаем на RGBA8 (см. CreateSwapChain).
-// С M7 картинка всё равно пойдёт через оффскринный HDR-таргет с тонмаппингом,
-// так что RGBA8 в backbuffer'е нас не ограничивает.
-// См. docs/ARCHITECTURE.md, решение #6.
-constexpr DXGI_FORMAT kBackBufferFormatCandidates[] = {
-    DXGI_FORMAT_R11G11B10_FLOAT,
-    DXGI_FORMAT_R8G8B8A8_UNORM,
-};
-
-// Конвертация wide-строки (UTF-16) в UTF-8 — для логирования имён адаптеров.
-// Реализация вынесена в dsim::ToUtf8 (Log.h) на M2, чтобы не дублировать код.
+// FLIP_DISCARD поддерживает RGBA8. Шейдер уже закодировал цвет в sRGB,
+// поэтому RTV должен записать его без повторной конверсии (решение №6).
+constexpr DXGI_FORMAT kBackBufferFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
 
 } // namespace
 
@@ -123,7 +112,7 @@ bool Device::CreateDevice()
     return true;
 }
 
-DXGI_SWAP_CHAIN_DESC1 Device::BuildSwapChainDesc(DXGI_FORMAT format) const
+DXGI_SWAP_CHAIN_DESC1 Device::BuildSwapChainDesc() const
 {
     DXGI_SWAP_CHAIN_DESC1 desc {};
     desc.SampleDesc.Count = 1;      // без MSAA (появится вместе с пост-обработкой)
@@ -132,7 +121,7 @@ DXGI_SWAP_CHAIN_DESC1 Device::BuildSwapChainDesc(DXGI_FORMAT format) const
     desc.BufferCount = 2;           // flip-модель: минимум 2 буфера
     desc.Width = width_;
     desc.Height = height_;
-    desc.Format = format;
+    desc.Format = kBackBufferFormat;
     desc.Flags = 0;
     desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD; // современная flip-модель
     desc.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
@@ -150,27 +139,10 @@ bool Device::CreateSwapChain()
     ComPtr<IDXGIFactory2> factory;
     factory.Attach(rawFactory);
 
-    // Пробуем форматы по убыванию «крутизны»: если драйвер не поддерживает
-    // HDR-backbuffer, падаем на RGBA8 и предупреждаем в логе.
+    const DXGI_SWAP_CHAIN_DESC1 desc = BuildSwapChainDesc();
     IDXGISwapChain1* rawSwapChain = nullptr;
-    HRESULT lastHr = E_FAIL;
-    for (DXGI_FORMAT format : kBackBufferFormatCandidates) {
-        const DXGI_SWAP_CHAIN_DESC1 desc = BuildSwapChainDesc(format);
-        lastHr = factory->CreateSwapChainForHwnd(
-            device_.Get(), window_, &desc,
-            /*pFullscreenDesc=*/nullptr, /*pRestrictions=*/nullptr, &rawSwapChain);
-
-        if (SUCCEEDED(lastHr)) {
-            backBufferFormat_ = format;
-            break;
-        }
-        LogWrite(LogLevel::Warn,
-                 std::format("Swap chain format 0x{:X} rejected by driver (0x{:08X}), "
-                             "trying next candidate",
-                             static_cast<unsigned int>(format),
-                             static_cast<unsigned int>(lastHr)));
-    }
-    DSIM_REQUIRE(lastHr); // если не подошёл ни один формат — бросаем с кодом
+    DSIM_REQUIRE(factory->CreateSwapChainForHwnd(
+        device_.Get(), window_, &desc, nullptr, nullptr, &rawSwapChain));
     swapChain_.Attach(rawSwapChain);
 
     // Запрещаем переключение в полный экран по Alt+Enter (окно всегда оконное).
@@ -179,7 +151,7 @@ bool Device::CreateSwapChain()
     LogWrite(LogLevel::Info,
              std::format("Swap chain created: {}x{} FLIP_DISCARD format 0x{:X}",
                          width_, height_,
-                         static_cast<unsigned int>(backBufferFormat_)));
+                         static_cast<unsigned int>(desc.Format)));
     return true;
 }
 
@@ -370,7 +342,7 @@ void Device::Resize(uint32_t width, uint32_t height)
 
     // BufferCount = 0 — сохранить текущее количество буферов.
     DSIM_REQUIRE(swapChain_->ResizeBuffers(
-        /*BufferCount=*/0, width, height, backBufferFormat_, /*Flags=*/0));
+        /*BufferCount=*/0, width, height, kBackBufferFormat, /*Flags=*/0));
 
     width_ = width;
     height_ = height;

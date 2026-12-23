@@ -75,8 +75,7 @@ private:
     void CreateDepthBuffer();
     void CreateDepthStencilState();
 
-    // Собирает DXGI_SWAP_CHAIN_DESC1 под указанный формат backbuffer'а.
-    DXGI_SWAP_CHAIN_DESC1 BuildSwapChainDesc(DXGI_FORMAT format) const;
+    DXGI_SWAP_CHAIN_DESC1 BuildSwapChainDesc() const;
 
     ComPtr<ID3D11Device> device_;
     ComPtr<ID3D11DeviceContext> context_;
@@ -98,9 +97,6 @@ private:
     uint32_t width_ = 0;
     uint32_t height_ = 0;
     bool vsync_ = true;
-
-    // Формат, фактически поддерживаемый драйвером (см. fallback в CreateSwapChain).
-    DXGI_FORMAT backBufferFormat_ = DXGI_FORMAT_R11G11B10_FLOAT;
 };
 
 } // namespace dsim::gfx

@@ -1,8 +1,19 @@
-// M3: ambient + diffuse + specular по модели Blinn–Phong.
+// Освещение считаем в линейном пространстве до вывода в RGBA8.
 #include "mesh.hlsli"
 
 Texture2D albedoTexture : register(t0);
 SamplerState albedoSampler : register(s0);
+
+float3 ToDisplay(float3 linearColor)
+{
+    // Reinhard сжимает яркость каждого канала: [0, +∞) -> [0, 1).
+    const float3 radiance = max(linearColor, 0.0f);
+    const float3 mapped = saturate(radiance / (1.0f + radiance));
+    // Передаточная функция sRGB (IEC 61966-2-1): линейный участок возле нуля.
+    return (mapped <= 0.0031308f)
+        ? 12.92f * mapped
+        : 1.055f * pow(mapped, 1.0f / 2.4f) - 0.055f;
+}
 
 // SV_Target — выход в render target (backbuffer swap chain'а).
 float4 main(VertexOutput input) : SV_Target
@@ -29,5 +40,5 @@ float4 main(VertexOutput input) : SV_Target
         : 0.0f;
     // Солнце окрашивает и рассеянный свет, и блик. Фоновый свет независим.
     const float3 direct = sunColor * sunIntensity * (albedo.rgb * nDotL + specular);
-    return float4(albedo.rgb * ambient + direct, albedo.a);
+    return float4(ToDisplay(albedo.rgb * ambient + direct), albedo.a);
 }
