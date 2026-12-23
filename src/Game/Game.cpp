@@ -20,13 +20,6 @@ constexpr float kSprintSpeed = 18.0f;
 // Чувствительность мыши: радиан на пиксель.
 constexpr float kMouseSensitivity = 0.005f;
 
-// Первая карта охватывает квадрат 24×24 вокруг центра сцены. Для города
-// понадобится несколько карт разного масштаба (каскады), а не одно поле.
-constexpr UINT kShadowSize = 1024;
-constexpr float kShadowExtent = 24.0f;
-constexpr float kShadowDistance = 15.0f;
-constexpr float kShadowFar = 40.0f;
-
 // Создаёт состояние растеризатора. COM-ошибка — исключение через
 // DSIM_REQUIRE (допустимо: инициализация, см. AGENTS.md).
 bool CreateRasterizerState(ID3D11Device* device, D3D11_FILL_MODE fillMode,
@@ -182,10 +175,10 @@ bool Game::InitShadowMap()
     // Одна текстура с двумя представлениями: DSV для записи
     // глубины, SRV для чтения в шейдере. Одновременно привязывать их нельзя.
     D3D11_TEXTURE2D_DESC desc {};
-    desc.Width = kShadowSize;
-    desc.Height = kShadowSize;
+    desc.Width = dsim::kShadowSize;
+    desc.Height = dsim::kShadowSize;
     desc.MipLevels = 1;
-    desc.ArraySize = 1;
+    desc.ArraySize = dsim::kCascadeCount;
     desc.Format = DXGI_FORMAT_R32_TYPELESS;
     desc.SampleDesc.Count = 1;
     desc.Usage = D3D11_USAGE_DEFAULT;
@@ -196,15 +189,21 @@ bool Game::InitShadowMap()
 
     D3D11_DEPTH_STENCIL_VIEW_DESC depthDesc {};
     depthDesc.Format = DXGI_FORMAT_D32_FLOAT;
-    depthDesc.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
-    ID3D11DepthStencilView* depth = nullptr;
-    DSIM_REQUIRE(device_.D3DDevice()->CreateDepthStencilView(texture, &depthDesc, &depth));
-    shadowDepthView_.Attach(depth);
+    depthDesc.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2DARRAY;
+    depthDesc.Texture2DArray.ArraySize = 1;
+    // Каждому проходу доступен для записи только свой слой.
+    for (UINT i = 0; i < dsim::kCascadeCount; ++i) {
+        depthDesc.Texture2DArray.FirstArraySlice = i;
+        ID3D11DepthStencilView* depth = nullptr;
+        DSIM_REQUIRE(device_.D3DDevice()->CreateDepthStencilView(texture, &depthDesc, &depth));
+        shadowDepthViews_[i].Attach(depth);
+    }
 
     D3D11_SHADER_RESOURCE_VIEW_DESC resourceDesc {};
     resourceDesc.Format = DXGI_FORMAT_R32_FLOAT;
-    resourceDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-    resourceDesc.Texture2D.MipLevels = 1;
+    resourceDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY;
+    resourceDesc.Texture2DArray.MipLevels = 1;
+    resourceDesc.Texture2DArray.ArraySize = dsim::kCascadeCount;
     ID3D11ShaderResourceView* resource = nullptr;
     DSIM_REQUIRE(device_.D3DDevice()->CreateShaderResourceView(texture, &resourceDesc, &resource));
     shadowResourceView_.Attach(resource);
@@ -235,20 +234,17 @@ bool Game::InitShadowMap()
     return true;
 }
 
-void Game::RenderShadowMap(FrameConstants& frameConstants)
+void Game::RenderShadowMap(const FrameConstants& frameConstants)
 {
-    using namespace DirectX;
     ID3D11DeviceContext* context = device_.Context();
     // Убираем SRV предыдущего кадра, прежде чем привязать тот же ресурс как DSV.
     ID3D11ShaderResourceView* empty = nullptr;
     context->PSSetShaderResources(1, 1, &empty);
-    context->OMSetRenderTargets(0, nullptr, shadowDepthView_.Get());
     context->OMSetDepthStencilState(shadowDepthState_.Get(), 0);
-    context->ClearDepthStencilView(shadowDepthView_.Get(), D3D11_CLEAR_DEPTH, 1.0f, 0);
 
     D3D11_VIEWPORT viewport {};
-    viewport.Width = static_cast<float>(kShadowSize);
-    viewport.Height = static_cast<float>(kShadowSize);
+    viewport.Width = static_cast<float>(dsim::kShadowSize);
+    viewport.Height = static_cast<float>(dsim::kShadowSize);
     viewport.MaxDepth = 1.0f;
     context->RSSetViewports(1, &viewport);
     context->RSSetState(shadowRasterizer_.Get());
@@ -257,30 +253,28 @@ void Game::RenderShadowMap(FrameConstants& frameConstants)
     context->VSSetShader(shadowVertexShader_.Get(), nullptr, 0);
     context->PSSetShader(nullptr, nullptr, 0);
 
-    // Ортографическая камера: лучи направленного света параллельны.
-    // Выбор альтернативного up не допускает вырождения при солнце в зените.
-    const XMVECTOR toSun = XMLoadFloat3(&frameConstants.toSun);
-    const XMVECTOR up = std::abs(frameConstants.toSun.y) > 0.99f
-        ? XMVectorSet(0, 0, 1, 0) : XMVectorSet(0, 1, 0, 0);
-    frameConstants.lightViewProj = XMMatrixLookAtLH(XMVectorScale(toSun, kShadowDistance),
-        XMVectorZero(), up) * XMMatrixOrthographicLH(kShadowExtent, kShadowExtent, 0.1f, kShadowFar);
-    FrameConstants lightFrame = frameConstants;
-    lightFrame.viewProj = frameConstants.lightViewProj;
-    frameConstants_.Update(&lightFrame, sizeof(lightFrame));
     ID3D11Buffer* frame = frameConstants_.Get();
     ID3D11Buffer* objectBuffer = objectConstants_.Get();
     context->VSSetConstantBuffers(0, 1, &frame);
     context->VSSetConstantBuffers(1, 1, &objectBuffer);
-    for (const RenderObject& object : renderObjects_) {
-        ObjectConstants constants {};
-        constants.world = object.world;
-        objectConstants_.Update(&constants, sizeof(constants));
-        ID3D11Buffer* vertex = object.mesh->GetVertexBuffer();
-        const UINT stride = sizeof(dsim::MeshVertex);
-        const UINT offset = 0;
-        context->IASetVertexBuffers(0, 1, &vertex, &stride, &offset);
-        context->IASetIndexBuffer(object.mesh->GetIndexBuffer(), DXGI_FORMAT_R32_UINT, 0);
-        context->DrawIndexed(object.mesh->GetIndexCount(), 0, 0);
+    FrameConstants lightFrame {};
+    for (std::size_t i = 0; i < dsim::kCascadeCount; ++i) {
+        auto* depth = shadowDepthViews_[i].Get();
+        context->OMSetRenderTargets(0, nullptr, depth);
+        context->ClearDepthStencilView(depth, D3D11_CLEAR_DEPTH, 1.0f, 0);
+        lightFrame.viewProj = frameConstants.lightViewProj[i];
+        frameConstants_.Update(&lightFrame, sizeof(lightFrame));
+        for (const RenderObject& object : renderObjects_) {
+            ObjectConstants constants {};
+            constants.world = object.world;
+            objectConstants_.Update(&constants, sizeof(constants));
+            ID3D11Buffer* vertex = object.mesh->GetVertexBuffer();
+            const UINT stride = sizeof(dsim::MeshVertex);
+            const UINT offset = 0;
+            context->IASetVertexBuffers(0, 1, &vertex, &stride, &offset);
+            context->IASetIndexBuffer(object.mesh->GetIndexBuffer(), DXGI_FORMAT_R32_UINT, 0);
+            context->DrawIndexed(object.mesh->GetIndexCount(), 0, 0);
+        }
     }
 }
 
@@ -524,8 +518,10 @@ void Game::OnRender()
         DirectX::XMVector3Normalize(DirectX::XMLoadFloat3(&sun_.toSun)));
     frameConstants.sunColor = sun_.color;
     frameConstants.sunIntensity = (std::max)(sun_.intensity, 0.0f);
-    frameConstants.shadowTexel = shadowsEnabled_ ? 1.0f / kShadowSize : 0.0f;
+    frameConstants.shadowTexel = shadowsEnabled_ ? 1.0f / dsim::kShadowSize : 0.0f;
     if (shadowsEnabled_ || debugShadow_) {
+        frameConstants.cascadeEnds = dsim::kCascadeEnds;
+        frameConstants.lightViewProj = dsim::BuildShadowMatrices(view, projection, frameConstants.toSun);
         RenderShadowMap(frameConstants);
     }
     // Возвращаем камеру после прохода со стороны солнца.
@@ -535,17 +531,34 @@ void Game::OnRender()
     const float clearColor[4] = { 0.06f, 0.08f, 0.11f, 1.0f };
     device_.BeginFrame(clearColor);
 
-    ID3D11DeviceContext* context = device_.Context();
+    // BeginFrame уже отвязал DSV карты: можно читать её в обоих режимах.
+    ID3D11ShaderResourceView* shadow = shadowResourceView_.Get();
+    device_.Context()->PSSetShaderResources(1, 1, &shadow);
+    if (debugShadow_) {
+        DrawShadowDebug();
+    } else {
+        DrawScene();
+    }
 
-    // --- Общее состояние пайплайна (не зависит от объекта) ---
+    // Снимок GPU-кадра до Present, включая режим F5.
+    if (screenshotRequested_) {
+        screenshotRequested_ = false;
+        const std::wstring path = ExeDirectory() + L"frame.raw";
+        const bool ok = device_.CaptureFrameRaw(path);
+        dsim::LogWrite(dsim::LogLevel::Info, std::format(
+            "Screenshot {} -> {}", ok ? "saved" : "FAILED", dsim::ToUtf8(path)));
+    }
+    device_.EndFrame();
+}
+
+void Game::DrawScene()
+{
+    ID3D11DeviceContext* context = device_.Context();
     context->IASetInputLayout(inputLayout_.Get());
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     context->VSSetShader(vertexShader_.Get(), /*pClassInstances=*/nullptr, 0);
     context->PSSetShader(pixelShader_.Get(), /*pClassInstances=*/nullptr, 0);
-    // BeginFrame уже отвязал DSV карты: можно читать её в обоих режимах.
-    ID3D11ShaderResourceView* shadow = shadowResourceView_.Get();
     ID3D11SamplerState* sampler = shadowSampler_.Get();
-    context->PSSetShaderResources(1, 1, &shadow);
     context->PSSetSamplers(1, 1, &sampler);
 
     // VS и PS читают общие буферы кадра (b0) и объекта (b1).
@@ -591,29 +604,29 @@ void Game::OnRender()
         context->DrawIndexed(object.mesh->GetIndexCount(),
                              /*StartIndexLocation=*/0, /*BaseVertexLocation=*/0);
     }
+}
 
-    if (debugShadow_) {
-        context->IASetInputLayout(nullptr);
-        context->VSSetShader(shadowDebugVertexShader_.Get(), nullptr, 0);
-        context->PSSetShader(shadowDebugPixelShader_.Get(), nullptr, 0);
-        context->RSSetState(rasterizerSolid_.Get());
-        // Полноэкранный треугольник не должен проверяться по глубине сцены.
-        context->OMSetDepthStencilState(debugDepthState_.Get(), 0);
-        context->Draw(3, 0);
-    }
-
-    // Тестовая утилита (--screenshot): снять кадр ПРЯМО С GPU (до Present!)
-    // и сохранить в frame.raw для внешнего анализа пикселей. См. OnInit().
-    if (screenshotRequested_) {
-        screenshotRequested_ = false; // один раз запуск
-        const std::wstring path = ExeDirectory() + L"frame.raw";
-        const bool ok = device_.CaptureFrameRaw(path);
-        dsim::LogWrite(dsim::LogLevel::Info, std::format(
-            "Screenshot {} -> {}", ok ? "saved" : "FAILED",
-            dsim::ToUtf8(path)));
-    }
-
-    device_.EndFrame();
+void Game::DrawShadowDebug()
+{
+    // Три квадратные карты в ряд без растягивания при изменении размера окна.
+    const float width = static_cast<float>(device_.Width());
+    const float height = static_cast<float>(device_.Height());
+    const float side = (std::min)(height, width / dsim::kCascadeCount);
+    D3D11_VIEWPORT viewport {};
+    viewport.Width = side * dsim::kCascadeCount;
+    viewport.Height = side;
+    viewport.TopLeftX = (width - viewport.Width) * 0.5f;
+    viewport.TopLeftY = (height - side) * 0.5f;
+    viewport.MaxDepth = 1.0f;
+    ID3D11DeviceContext* context = device_.Context();
+    context->RSSetViewports(1, &viewport);
+    context->IASetInputLayout(nullptr);
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    context->VSSetShader(shadowDebugVertexShader_.Get(), nullptr, 0);
+    context->PSSetShader(shadowDebugPixelShader_.Get(), nullptr, 0);
+    context->RSSetState(rasterizerSolid_.Get());
+    context->OMSetDepthStencilState(debugDepthState_.Get(), 0);
+    context->Draw(3, 0);
 }
 
 void Game::OnResize(uint32_t width, uint32_t height)

@@ -32,6 +32,7 @@ add_executable(dsim
     src/Engine/Graphics/Device.cpp
     src/Engine/Graphics/Shaders.cpp
     src/Engine/Graphics/Texture.cpp
+    src/Engine/Render/ShadowCascades.cpp
     src/Engine/Scene/Camera.cpp
     src/Engine/Scene/FreeCamera.cpp
     src/Engine/Scene/OrbitCamera.cpp
@@ -120,3 +121,14 @@ add_custom_target(dsim_assets ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/assets $<TARGET_FILE_DIR:dsim>/assets
     COMMENT "Copy assets to output directory")
 add_dependencies(dsim dsim_assets)
+
+# Проверка матриц не требует окна или графического устройства.
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(shadow_cascades_test
+        tests/ShadowCascadesTest.cpp
+        src/Engine/Render/ShadowCascades.cpp)
+    target_include_directories(shadow_cascades_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_compile_options(shadow_cascades_test PRIVATE /W4 /utf-8)
+    add_test(NAME ShadowCascades COMMAND shadow_cascades_test)
+endif()

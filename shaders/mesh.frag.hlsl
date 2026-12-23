@@ -3,15 +3,12 @@
 
 Texture2D albedoTexture : register(t0);
 SamplerState albedoSampler : register(s0);
-Texture2D<float> shadowMap : register(t1);
+Texture2DArray<float> shadowMap : register(t1);
 SamplerComparisonState shadowSampler : register(s1);
 
-float SunVisibility(float3 worldPosition)
+float SampleCascade(float3 worldPosition, uint cascade)
 {
-    if (shadowTexel == 0.0f) {
-        return 1.0f;
-    }
-    const float4 clip = mul(float4(worldPosition, 1.0f), lightViewProj);
+    const float4 clip = mul(float4(worldPosition, 1.0f), lightViewProj[cascade]);
     const float3 ndc = clip.xyz / clip.w;
     // В DX11 глубина уже в [0,1], а начало UV находится в левом верхнем углу.
     const float2 uv = ndc.xy * float2(0.5f, -0.5f) + 0.5f;
@@ -27,10 +24,33 @@ float SunVisibility(float3 worldPosition)
         [unroll]
         for (int x = -1; x <= 1; ++x) {
             const float2 sampleUv = uv + float2(x, y) * shadowTexel;
-            visibility += shadowMap.SampleCmpLevelZero(shadowSampler, sampleUv, ndc.z);
+            visibility += shadowMap.SampleCmpLevelZero(shadowSampler, float3(sampleUv, cascade), ndc.z);
         }
     }
     return visibility / 9.0f;
+}
+
+float SunVisibility(float3 worldPosition, float viewDepth)
+{
+    if (shadowTexel == 0.0f || viewDepth >= cascadeEnds.z) {
+        return 1.0f;
+    }
+    const uint cascade = viewDepth < cascadeEnds.x ? 0 : (viewDepth < cascadeEnds.y ? 1 : 2);
+    const float visibility = SampleCascade(worldPosition, cascade);
+    // Последние 10% глубины каждого каскада отводим под плавный переход.
+    // За последним каскадом прямой свет постепенно становится полным.
+    const float endDepth = cascadeEnds[cascade];
+    const float blend = smoothstep(0.9f * endDepth, endDepth, viewDepth);
+    [branch]
+    if (blend > 0.0f) {
+        float next = 1.0f;
+        [branch]
+        if (cascade + 1 < kCascadeCount) {
+            next = SampleCascade(worldPosition, cascade + 1);
+        }
+        return lerp(visibility, next, blend);
+    }
+    return visibility;
 }
 
 static const float kPi = 3.14159265f;
@@ -122,7 +142,9 @@ float4 main(VertexOutput input) : SV_Target
     const float3 halfway = toSun + viewDirection;
     const float3 halfDirection = halfway * rsqrt(max(dot(halfway, halfway), 1e-8f));
     const float nDotH = saturate(dot(normal, halfDirection));
-    const float visibility = nDotL > 0.0f ? SunVisibility(input.worldPosition) : 1.0f;
+    // В PS компонент w семантики SV_Position равен 1/clip.w. Для нашей
+    // перспективной проекции clip.w — глубина вдоль оси взгляда камеры.
+    const float visibility = nDotL > 0.0f ? SunVisibility(input.worldPosition, 1.0f / input.position.w) : 1.0f;
     float3 lighting;
     if (usePbr > 0.5f) {
         lighting = ShadePbr(albedo.rgb, nDotL, saturate(dot(normal, viewDirection)),

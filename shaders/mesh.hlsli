@@ -1,6 +1,8 @@
 // Общая раскладка VS и PS. См. FrameConstants и ObjectConstants в Game.h.
 #pragma pack_matrix(row_major)
 
+static const uint kCascadeCount = 3;
+
 cbuffer PerFrame : register(b0)
 {
     float4x4 viewProj;
@@ -10,9 +12,9 @@ cbuffer PerFrame : register(b0)
     float sunIntensity;
     float3 sunColor;
     float usePbr;
-    float4x4 lightViewProj;
+    float4x4 lightViewProj[kCascadeCount];
+    float3 cascadeEnds;
     float shadowTexel; // шаг в UV, ноль отключает тени
-    float3 framePadding;
 };
 
 cbuffer PerObject : register(b1)

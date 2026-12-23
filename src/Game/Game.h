@@ -11,6 +11,7 @@
 #include <Engine/Graphics/Device.h>
 #include <Engine/Graphics/Shaders.h>
 #include <Engine/Graphics/Texture.h>
+#include <Engine/Render/ShadowCascades.h>
 #include <Engine/Scene/FreeCamera.h>
 #include <Engine/Scene/OrbitCamera.h>
 
@@ -42,9 +43,9 @@ struct FrameConstants // b0 — обновляется раз в кадр
     float sunIntensity;
     DirectX::XMFLOAT3 sunColor;
     float usePbr;
-    DirectX::XMMATRIX lightViewProj;
+    dsim::ShadowMatrices lightViewProj;
+    std::array<float, dsim::kCascadeCount> cascadeEnds;
     float shadowTexel;
-    float padding[3];
 };
 
 struct ObjectConstants // b1 — обновляется для каждого объекта
@@ -57,7 +58,7 @@ struct ObjectConstants // b1 — обновляется для каждого о
     float metallic;
     float roughness;
 };
-static_assert(sizeof(FrameConstants) == 192);
+static_assert(sizeof(FrameConstants) == 320);
 static_assert(sizeof(ObjectConstants) == 160);
 static_assert(offsetof(FrameConstants, cameraPosition) == 64);
 static_assert(offsetof(FrameConstants, debugMode) == 76);
@@ -66,7 +67,8 @@ static_assert(offsetof(FrameConstants, sunIntensity) == 92);
 static_assert(offsetof(FrameConstants, sunColor) == 96);
 static_assert(offsetof(FrameConstants, usePbr) == 108);
 static_assert(offsetof(FrameConstants, lightViewProj) == 112);
-static_assert(offsetof(FrameConstants, shadowTexel) == 176);
+static_assert(offsetof(FrameConstants, cascadeEnds) == 304);
+static_assert(offsetof(FrameConstants, shadowTexel) == 316);
 static_assert(offsetof(ObjectConstants, worldInvTranspose) == 64);
 static_assert(offsetof(ObjectConstants, baseColor) == 128);
 static_assert(offsetof(ObjectConstants, specularStrength) == 144);
@@ -104,7 +106,9 @@ private:
     // Строит сцену: земля, кубы, сфера, куб из файла .dsmesh.
     bool BuildScene();
     bool InitShadowMap();
-    void RenderShadowMap(FrameConstants& frameConstants);
+    void RenderShadowMap(const FrameConstants& frameConstants);
+    void DrawScene();
+    void DrawShadowDebug();
 
     // Читает ввод и двигает активную камеру (F1 — режим, F2/F3 — отладка).
     void HandleCameraInput(float deltaTime);
@@ -130,7 +134,7 @@ private:
     dsim::gfx::ConstantBuffer objectConstants_; // b1: трансформация и материал
     DirectionalLight sun_;
     dsim::ComPtr<ID3D11Texture2D> shadowTexture_;
-    dsim::ComPtr<ID3D11DepthStencilView> shadowDepthView_;
+    std::array<dsim::ComPtr<ID3D11DepthStencilView>, dsim::kCascadeCount> shadowDepthViews_;
     dsim::ComPtr<ID3D11ShaderResourceView> shadowResourceView_;
     dsim::ComPtr<ID3D11SamplerState> shadowSampler_;
     dsim::ComPtr<ID3D11RasterizerState> shadowRasterizer_;
