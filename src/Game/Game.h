@@ -98,6 +98,8 @@ private:
 
     // Строит сцену: земля, кубы, сфера, куб из файла .dsmesh.
     bool BuildScene();
+    bool InitShadowMap();
+    void RenderShadowMap(const FrameConstants& frameConstants);
 
     // Читает ввод и двигает активную камеру (F1 — режим, F2/F3 — отладка).
     void HandleCameraInput(float deltaTime);
@@ -112,6 +114,9 @@ private:
     dsim::gfx::Device device_;
     dsim::gfx::VertexShader vertexShader_;
     dsim::gfx::PixelShader pixelShader_;
+    dsim::gfx::VertexShader shadowVertexShader_;
+    dsim::gfx::VertexShader shadowDebugVertexShader_;
+    dsim::gfx::PixelShader shadowDebugPixelShader_;
     dsim::gfx::InputLayout inputLayout_;
     // Текстуры принадлежат Game и переживают материалы в renderObjects_.
     dsim::gfx::Texture checkerTexture_;
@@ -119,6 +124,11 @@ private:
     dsim::gfx::ConstantBuffer frameConstants_;  // b0: камера, режим и свет
     dsim::gfx::ConstantBuffer objectConstants_; // b1: трансформация и материал
     DirectionalLight sun_;
+    dsim::ComPtr<ID3D11Texture2D> shadowTexture_;
+    dsim::ComPtr<ID3D11DepthStencilView> shadowDepthView_;
+    dsim::ComPtr<ID3D11ShaderResourceView> shadowResourceView_;
+    dsim::ComPtr<ID3D11DepthStencilState> shadowDepthState_;
+    dsim::ComPtr<ID3D11DepthStencilState> debugDepthState_;
 
     // Два состояния растеризатора: залитое (с отбраковкой задних граней)
     // и wireframe. Переключение — F3.
@@ -139,6 +149,7 @@ private:
     bool wireframe_ = false;
     bool debugNormals_ = false;
     bool usePbr_ = true;
+    bool debugShadow_ = false;
     bool screenshotRequested_ = false; // тестовый флаг --screenshot (см. OnInit)
 
     // Счётчики FPS: заголовок обновляем раз в 0.5 секунды.
