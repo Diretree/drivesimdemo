@@ -5,6 +5,7 @@
 #include <Engine/Core/HrCheck.h>
 #include <Engine/Core/Log.h>
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <string>
@@ -62,7 +63,7 @@ bool Game::OnInit()
     screenshotRequested_ = commandLine.find(L"--screenshot") != std::wstring::npos;
 
     dsim::LogWrite(dsim::LogLevel::Info,
-                   "Game initialized (M2: meshes and cameras)");
+                   "Game initialized (M3: textured Blinn-Phong)");
 
     if (!InitGraphics()) {
         return false;
@@ -198,6 +199,13 @@ bool Game::BuildScene()
         MakeWorld({ 2.0f, 1.0f, 3.0f }, 2.0f),
         { checkerTexture_, { 0.90f, 0.80f, 0.30f, 1.0f }, 0.9f, 16.0f } });
 
+    // Тот же меш, растянутый по X. Полуоси 1.2, 0.65, 0.8; низ касается земли.
+    // На наклонных участках по F2 хорошо видно действие матрицы нормалей.
+    renderObjects_.push_back({ sphere,
+        DirectX::XMMatrixScaling(2.4f, 1.3f, 1.6f) *
+            DirectX::XMMatrixTranslation(-1.85f, 0.65f, 3.8f),
+        { stripesTexture_, { 0.15f, 0.70f, 0.78f, 1.0f }, 0.65f, 64.0f } });
+
     // --- 4. Куб ИЗ ФАЙЛА: демонстрация конвейера .dsmesh ---
     // Сгенерировали -> сохранили на диск -> прочитали обратно -> в сцену.
     // В реальном проекте файл готовил бы экспортёр из Blender; здесь делаем
@@ -224,6 +232,17 @@ bool Game::BuildScene()
         // Не фатально: сцена остаётся рабочей, но конвейер .dsmesh не показан.
         dsim::LogWrite(dsim::LogLevel::Warn,
                        "Scene: .dsmesh round-trip failed, file cube skipped");
+    }
+
+    for (RenderObject& object : renderObjects_) {
+        // При нулевом масштабе обратной матрицы нет: не отправляем NaN на GPU.
+        const float determinant = DirectX::XMVectorGetX(DirectX::XMMatrixDeterminant(object.world));
+        if (determinant == 0.0f || !std::isfinite(determinant)) {
+            dsim::LogWrite(dsim::LogLevel::Error, "Scene: invalid world transform");
+            return false;
+        }
+        object.worldInvTranspose = DirectX::XMMatrixTranspose(
+            DirectX::XMMatrixInverse(nullptr, object.world));
     }
 
     dsim::LogWrite(dsim::LogLevel::Info,
@@ -347,6 +366,11 @@ void Game::OnRender()
 
     frameConstants.cameraPosition = camera->GetPosition();
     frameConstants.debugMode = debugNormals_ ? 1.0f : 0.0f;
+    // Нормализуем один раз на кадр: длина направления не влияет на яркость.
+    DirectX::XMStoreFloat3(&frameConstants.toSun,
+        DirectX::XMVector3Normalize(DirectX::XMLoadFloat3(&sun_.toSun)));
+    frameConstants.sunColor = sun_.color;
+    frameConstants.sunIntensity = (std::max)(sun_.intensity, 0.0f);
     frameConstants_.Update(&frameConstants, sizeof(frameConstants));
 
     const float clearColor[4] = { 0.06f, 0.08f, 0.11f, 1.0f };
@@ -360,8 +384,7 @@ void Game::OnRender()
     context->VSSetShader(vertexShader_.Get(), /*pClassInstances=*/nullptr, 0);
     context->PSSetShader(pixelShader_.Get(), /*pClassInstances=*/nullptr, 0);
 
-    // b0 общий для VS и PS: пиксельному нужен переключатель нормалей.
-    // b1 — per-object (world, цвет и параметры блика), тоже нужен обеим стадиям.
+    // VS и PS читают общие буферы кадра (b0) и объекта (b1).
     ID3D11Buffer* frameBuffer = frameConstants_.Get();
     context->VSSetConstantBuffers(/*StartSlot=*/0, /*NumBuffers=*/1, &frameBuffer);
     context->PSSetConstantBuffers(/*StartSlot=*/0, /*NumBuffers=*/1, &frameBuffer);
@@ -381,10 +404,10 @@ void Game::OnRender()
         context->PSSetShaderResources(0, 1, &textureView);
         context->PSSetSamplers(0, 1, &textureSampler);
 
-        // Per-object константы: матрица мира + цвет материала. Обновляем буфер на
-        // каждый объект (Map DISCARD + memcpy 96 байт).
+        // Обновляем матрицы и параметры материала перед рисованием объекта.
         ObjectConstants objectConstants {};
         objectConstants.world = object.world;
+        objectConstants.worldInvTranspose = object.worldInvTranspose;
         objectConstants.baseColor = object.material.baseColor;
         objectConstants.specularStrength = object.material.specularStrength;
         objectConstants.shininess = object.material.shininess;

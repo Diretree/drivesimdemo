@@ -102,19 +102,19 @@ foreach(shader_name ${SHADER_NAMES})
         # /E main — имя шейдерной функции-входа.
         COMMAND ${FXC_EXE} /nologo /Zi /E main /T ${shader_profile}
                 /Fo ${shader_blob} ${SHADER_SRC_DIR}/${shader_name}.hlsl
-        DEPENDS ${SHADER_SRC_DIR}/${shader_name}.hlsl
+        DEPENDS ${SHADER_SRC_DIR}/${shader_name}.hlsl ${SHADER_SRC_DIR}/mesh.hlsli
         COMMENT "fxc: ${shader_name}.hlsl -> ${shader_name}.cso"
         VERBATIM)
     list(APPEND SHADER_BLOBS ${shader_blob})
 endforeach()
 
-add_custom_target(shaders DEPENDS ${SHADER_BLOBS})
+# Копируем даже при изменении только HLSL: в этом случае линковки exe может не быть.
+add_custom_target(shaders
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:dsim>/shaders
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${SHADER_BLOBS} $<TARGET_FILE_DIR:dsim>/shaders
+    DEPENDS ${SHADER_BLOBS}
+    VERBATIM)
 add_dependencies(dsim shaders)
-
-# Копируем .cso рядом с exe, чтобы приложение находило их в рантайме.
-add_custom_command(TARGET dsim POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory ${SHADER_BIN_DIR} $<TARGET_FILE_DIR:dsim>/shaders
-    COMMENT "Copy compiled shaders to output directory")
 
 add_custom_target(dsim_assets ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/assets $<TARGET_FILE_DIR:dsim>/assets

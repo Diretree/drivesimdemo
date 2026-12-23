@@ -1,9 +1,7 @@
 #pragma once
 
 // Конкретное приложение симулятора.
-// M2: меши сцены (куб/плоскость/сфера кодом + загрузка из .dsmesh),
-// орбитальная и свободная камеры, depth buffer, wireframe (F3) и
-// визуализация нормалей (F2). С M9 здесь появятся машина и физика.
+// Текстурированная сцена, две камеры, нормали (F2) и каркас (F3).
 
 #include <Engine/Assets/Mesh.h>
 #include <Engine/Assets/Material.h>
@@ -24,30 +22,47 @@
 
 namespace game {
 
-// Констант-блоки шейдеров. Раскладка в памяти обязана ТОЧНО совпадать
-// с cbuffer в mesh.vert.hlsl: cbuffer всегда добивается до кратного 16 байт.
+// Направление задаём от поверхности к солнцу. По умолчанию — тёплый
+// боковой свет; интенсивность 0 отключает обе составляющие прямого света.
+struct DirectionalLight
+{
+    DirectX::XMFLOAT3 toSun = { -0.4f, 1.0f, 0.6f };
+    float intensity = 0.8f;
+    DirectX::XMFLOAT3 color = { 1.0f, 0.94f, 0.84f };
+};
+
+// Раскладка должна совпадать с mesh.hlsli (регистры по 16 байт).
 struct FrameConstants // b0 — обновляется раз в кадр
 {
     DirectX::XMMATRIX viewProj;  // offset 0, 64 байта
     DirectX::XMFLOAT3 cameraPosition; // offset 64, 12 байт
     float debugMode;                  // offset 76: 0 — свет, 1 — нормали
+    DirectX::XMFLOAT3 toSun;
+    float sunIntensity;
+    DirectX::XMFLOAT3 sunColor;
+    float padding;
 };
 
 struct ObjectConstants // b1 — обновляется для каждого объекта
 {
-    DirectX::XMMATRIX world;     // offset 0, 64 байта
-    DirectX::XMFLOAT4 baseColor; // offset 64, 16 байт
-    float specularStrength;      // offset 80, 4 байта
-    float shininess;             // offset 84, 4 байта
-    float padding[2];            // offset 88..95, выравнивание HLSL
+    DirectX::XMMATRIX world;
+    DirectX::XMMATRIX worldInvTranspose;
+    DirectX::XMFLOAT4 baseColor;
+    float specularStrength;
+    float shininess;
+    float padding[2];
 };
-static_assert(sizeof(FrameConstants) == 80);
-static_assert(sizeof(ObjectConstants) == 96);
+static_assert(sizeof(FrameConstants) == 112);
+static_assert(sizeof(ObjectConstants) == 160);
 static_assert(offsetof(FrameConstants, cameraPosition) == 64);
 static_assert(offsetof(FrameConstants, debugMode) == 76);
-static_assert(offsetof(ObjectConstants, baseColor) == 64);
-static_assert(offsetof(ObjectConstants, specularStrength) == 80);
-static_assert(offsetof(ObjectConstants, shininess) == 84);
+static_assert(offsetof(FrameConstants, toSun) == 80);
+static_assert(offsetof(FrameConstants, sunIntensity) == 92);
+static_assert(offsetof(FrameConstants, sunColor) == 96);
+static_assert(offsetof(ObjectConstants, worldInvTranspose) == 64);
+static_assert(offsetof(ObjectConstants, baseColor) == 128);
+static_assert(offsetof(ObjectConstants, specularStrength) == 144);
+static_assert(offsetof(ObjectConstants, shininess) == 148);
 
 // Рендер-объект: меш + матрица мира + материал. Это минимальный «список сцены»:
 // на один меш могут ссылаться несколько рендер-объектов (разные трансформации
@@ -58,6 +73,8 @@ struct RenderObject
     const dsim::Mesh* mesh = nullptr;
     DirectX::XMMATRIX world = DirectX::XMMatrixIdentity();
     dsim::Material material;
+    // Сцена статична: рассчитываем один раз в BuildScene после задания world.
+    DirectX::XMMATRIX worldInvTranspose = DirectX::XMMatrixIdentity();
 };
 
 class Game : public dsim::App
@@ -94,8 +111,9 @@ private:
     // Текстуры принадлежат Game и переживают материалы в renderObjects_.
     dsim::gfx::Texture checkerTexture_;
     dsim::gfx::Texture stripesTexture_;
-    dsim::gfx::ConstantBuffer frameConstants_;  // b0: viewProj + debugMode
-    dsim::gfx::ConstantBuffer objectConstants_; // b1: world + baseColor
+    dsim::gfx::ConstantBuffer frameConstants_;  // b0: камера, режим и свет
+    dsim::gfx::ConstantBuffer objectConstants_; // b1: трансформация и материал
+    DirectionalLight sun_;
 
     // Два состояния растеризатора: залитое (с отбраковкой задних граней)
     // и wireframe. Переключение — F3.
