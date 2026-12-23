@@ -1,7 +1,7 @@
 #pragma once
 
 // Конкретное приложение симулятора.
-// Текстурированная сцена, две камеры, нормали (F2) и каркас (F3).
+// Текстурированная сцена, две камеры, нормали (F2), каркас (F3) и сравнение света (F4).
 
 #include <Engine/Assets/Mesh.h>
 #include <Engine/Assets/Material.h>
@@ -27,7 +27,8 @@ namespace game {
 struct DirectionalLight
 {
     DirectX::XMFLOAT3 toSun = { -0.4f, 1.0f, 0.6f };
-    float intensity = 0.8f;
+    // После деления на π в законе Ламберта получаем прежний множитель 0,8.
+    float intensity = 0.8f * DirectX::XM_PI;
     DirectX::XMFLOAT3 color = { 1.0f, 0.94f, 0.84f };
 };
 
@@ -40,7 +41,7 @@ struct FrameConstants // b0 — обновляется раз в кадр
     DirectX::XMFLOAT3 toSun;
     float sunIntensity;
     DirectX::XMFLOAT3 sunColor;
-    float padding;
+    float usePbr;
 };
 
 struct ObjectConstants // b1 — обновляется для каждого объекта
@@ -50,7 +51,8 @@ struct ObjectConstants // b1 — обновляется для каждого о
     DirectX::XMFLOAT4 baseColor;
     float specularStrength;
     float shininess;
-    float padding[2];
+    float metallic;
+    float roughness;
 };
 static_assert(sizeof(FrameConstants) == 112);
 static_assert(sizeof(ObjectConstants) == 160);
@@ -59,10 +61,13 @@ static_assert(offsetof(FrameConstants, debugMode) == 76);
 static_assert(offsetof(FrameConstants, toSun) == 80);
 static_assert(offsetof(FrameConstants, sunIntensity) == 92);
 static_assert(offsetof(FrameConstants, sunColor) == 96);
+static_assert(offsetof(FrameConstants, usePbr) == 108);
 static_assert(offsetof(ObjectConstants, worldInvTranspose) == 64);
 static_assert(offsetof(ObjectConstants, baseColor) == 128);
 static_assert(offsetof(ObjectConstants, specularStrength) == 144);
 static_assert(offsetof(ObjectConstants, shininess) == 148);
+static_assert(offsetof(ObjectConstants, metallic) == 152);
+static_assert(offsetof(ObjectConstants, roughness) == 156);
 
 // Рендер-объект: меш + матрица мира + материал. Это минимальный «список сцены»:
 // на один меш могут ссылаться несколько рендер-объектов (разные трансформации
@@ -133,6 +138,7 @@ private:
 
     bool wireframe_ = false;
     bool debugNormals_ = false;
+    bool usePbr_ = true;
     bool screenshotRequested_ = false; // тестовый флаг --screenshot (см. OnInit)
 
     // Счётчики FPS: заголовок обновляем раз в 0.5 секунды.

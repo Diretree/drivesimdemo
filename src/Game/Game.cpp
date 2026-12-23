@@ -51,10 +51,12 @@ bool Game::OnInit()
     // аргументы через App незачем):
     //   --normals    — сразу включить визуализацию нормалей (как F2);
     //   --wireframe  — сразу включить wireframe (как F3);
+    //   --blinn-phong — начать со старой модели освещения (как F4);
     //   --screenshot — слить GPU-кадр в frame.raw (тестовая утилита: см. ниже).
     const std::wstring commandLine = GetCommandLineW();
     debugNormals_ = commandLine.find(L"--normals") != std::wstring::npos;
     wireframe_ = commandLine.find(L"--wireframe") != std::wstring::npos;
+    usePbr_ = commandLine.find(L"--blinn-phong") == std::wstring::npos;
 
     // --screenshot: тестовая утилита для программной проверки рендера.
     // На первом кадре сливает back buffer в frame.raw (16-байтовый заголовок
@@ -63,7 +65,7 @@ bool Game::OnInit()
     screenshotRequested_ = commandLine.find(L"--screenshot") != std::wstring::npos;
 
     dsim::LogWrite(dsim::LogLevel::Info,
-                   "Game initialized (M4: linear lighting)");
+                   usePbr_ ? "Lighting: PBR" : "Lighting: Blinn-Phong");
 
     if (!InitGraphics()) {
         return false;
@@ -171,7 +173,8 @@ bool Game::BuildScene()
 
     renderObjects_.push_back({ ground,
         DirectX::XMMatrixScaling(40.0f, 1.0f, 40.0f),
-        { checkerTexture_, { 0.30f, 0.32f, 0.35f, 1.0f }, 0.0f, 16.0f } });
+        { checkerTexture_, { 0.30f, 0.32f, 0.35f, 1.0f }, 0.0f, 16.0f,
+          { .roughness = 0.95f } } });
 
     // --- 2. Кубы: ОДИН меш — НЕСКОЛЬКО рендер-объектов ---
     // Разные матрицы мира и материалы при одной геометрии. Это и есть разделение
@@ -197,16 +200,19 @@ bool Game::BuildScene()
     if (sphere == nullptr) {
         return false;
     }
+    // Жёлтый металл: базовый цвет задаёт оттенок отражения.
     renderObjects_.push_back({ sphere,
         MakeWorld({ 2.0f, 1.0f, 3.0f }, 2.0f),
-        { checkerTexture_, { 0.90f, 0.80f, 0.30f, 1.0f }, 0.9f, 16.0f } });
+        { checkerTexture_, { 0.90f, 0.80f, 0.30f, 1.0f }, 0.9f, 16.0f,
+          { .metallic = 1.0f, .roughness = 0.32f } } });
 
     // Тот же меш, растянутый по X. Полуоси 1.2, 0.65, 0.8; низ касается земли.
     // На наклонных участках по F2 хорошо видно действие матрицы нормалей.
     renderObjects_.push_back({ sphere,
         DirectX::XMMatrixScaling(2.4f, 1.3f, 1.6f) *
             DirectX::XMMatrixTranslation(-1.85f, 0.65f, 3.8f),
-        { stripesTexture_, { 0.15f, 0.70f, 0.78f, 1.0f }, 0.65f, 64.0f } });
+        { stripesTexture_, { 0.15f, 0.70f, 0.78f, 1.0f }, 0.65f, 64.0f,
+          { .roughness = 0.25f } } }); // глянцевый пластик
 
     // --- 4. Куб ИЗ ФАЙЛА: демонстрация конвейера .dsmesh ---
     // Сгенерировали -> сохранили на диск -> прочитали обратно -> в сцену.
@@ -268,6 +274,11 @@ void Game::HandleCameraInput(float deltaTime)
     }
     if (input_.IsKeyJustPressed(VK_F3)) {
         wireframe_ = !wireframe_;
+    }
+    if (input_.IsKeyJustPressed(VK_F4)) {
+        usePbr_ = !usePbr_;
+        dsim::LogWrite(dsim::LogLevel::Info,
+                       usePbr_ ? "Lighting: PBR" : "Lighting: Blinn-Phong");
     }
 
     // --- Мышь ---
@@ -336,11 +347,9 @@ void Game::OnUpdate(float deltaTime)
 
     if (fpsTimer_ >= 0.5f) {
         const double fps = static_cast<double>(frameCounter_) / fpsTimer_;
-        MainWindow().SetTitle(std::format(L"Driving Sim | {:.1f} FPS | {}",
-                                          fps,
-                                          freeCameraActive_
-                                              ? L"Free cam"
-                                              : L"Orbit cam"));
+        MainWindow().SetTitle(std::format(L"Driving Sim | {:.1f} FPS | {} | {}",
+                                          fps, freeCameraActive_ ? L"Free cam" : L"Orbit cam",
+                                          usePbr_ ? L"PBR" : L"Blinn-Phong"));
 
         fpsTimer_ = 0.0f;
         frameCounter_ = 0;
@@ -368,6 +377,7 @@ void Game::OnRender()
 
     frameConstants.cameraPosition = camera->GetPosition();
     frameConstants.debugMode = debugNormals_ ? 1.0f : 0.0f;
+    frameConstants.usePbr = usePbr_ ? 1.0f : 0.0f;
     // Нормализуем один раз на кадр: длина направления не влияет на яркость.
     DirectX::XMStoreFloat3(&frameConstants.toSun,
         DirectX::XMVector3Normalize(DirectX::XMLoadFloat3(&sun_.toSun)));
@@ -414,6 +424,8 @@ void Game::OnRender()
         objectConstants.baseColor = object.material.baseColor;
         objectConstants.specularStrength = object.material.specularStrength;
         objectConstants.shininess = object.material.shininess;
+        objectConstants.metallic = object.material.pbr.metallic;
+        objectConstants.roughness = object.material.pbr.roughness;
         objectConstants_.Update(&objectConstants, sizeof(objectConstants));
 
         // Геометрия меша: вершинный и индексный буферы.

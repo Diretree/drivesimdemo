@@ -4,6 +4,64 @@
 Texture2D albedoTexture : register(t0);
 SamplerState albedoSampler : register(s0);
 
+static const float kPi = 3.14159265f;
+// До появления окружения в M6 считаем, что со всех сторон приходит голубой свет.
+static const float3 kSkyLight = float3(0.15f, 0.19f, 0.26f);
+
+float DistributionGGX(float nDotH, float alphaSq)
+{
+    // D: доля микрограней, ориентированных для отражения света в камеру.
+    const float d = nDotH * nDotH * (alphaSq - 1.0f) + 1.0f;
+    return alphaSq / (kPi * d * d);
+}
+
+float SmithGGX(float nDotX, float alphaSq)
+{
+    // G1: видимость микрограней с одного направления (к камере или к свету).
+    return 2.0f * nDotX / (nDotX + sqrt(alphaSq + (1.0f - alphaSq) * nDotX * nDotX));
+}
+
+float3 FresnelSchlick(float vDotH, float3 f0)
+{
+    // При скользящем угле отражается почти весь падающий свет.
+    const float t = 1.0f - vDotH;
+    return f0 + (1.0f - f0) * (t * t * t * t * t);
+}
+
+float3 ShadePbr(float3 albedo, float nDotL, float nDotV, float nDotH, float vDotH)
+{
+    // При нормальном падении обычный пластик отражает около 4% света.
+    // У металла отражение окрашено, рассеянной составляющей нет.
+    const float metal = saturate(metallic);
+    const float3 f0 = lerp(0.04f.xxx, albedo, metal);
+    const float3 diffuseColor = albedo * (1.0f - metal);
+    // Грубая оценка отражения однородного неба, без карт окружения.
+    const float3 ambient = kSkyLight * (diffuseColor * (1.0f - f0) + f0);
+    if (nDotL <= 0.0f || nDotV <= 0.0f) {
+        return ambient;
+    }
+
+    // α = roughness². Нижний предел исключает сингулярность идеального зеркала.
+    const float r = clamp(roughness, 0.05f, 1.0f);
+    const float alpha = r * r;
+    const float alphaSq = alpha * alpha;
+    const float distribution = DistributionGGX(nDotH, alphaSq);
+    const float geometry = SmithGGX(nDotL, alphaSq) * SmithGGX(nDotV, alphaSq);
+    const float3 fresnel = FresnelSchlick(vDotH, f0);
+    // Прямой свет: отражённая доля F уже не участвует в диффузном рассеянии.
+    const float3 diffuse = (1.0f - fresnel) * diffuseColor / kPi;
+    const float3 specular = distribution * geometry * fresnel / (4.0f * nDotV * nDotL);
+    return ambient + (diffuse + specular) * sunColor * sunIntensity * nDotL;
+}
+
+float3 ShadeBlinnPhong(float3 albedo, float nDotL, float nDotH)
+{
+    const float specular = (nDotL > 0.0f) ? specularStrength * pow(nDotH, shininess) : 0.0f;
+    // Переводим интенсивность солнца в шкалу, в которой настраивали блики M3.
+    const float3 direct = sunColor * (sunIntensity / kPi) * (albedo * nDotL + specular);
+    return albedo * kSkyLight + direct;
+}
+
 float3 ToDisplay(float3 linearColor)
 {
     // Reinhard сжимает яркость каждого канала: [0, +∞) -> [0, 1).
@@ -24,7 +82,6 @@ float4 main(VertexOutput input) : SV_Target
         return float4(normal * 0.5f + 0.5f, 1.0f);
     }
 
-    const float ambient = 0.2f; // упрощённый окружающий свет
     const float nDotL = saturate(dot(normal, toSun));
     const float4 albedo = albedoTexture.Sample(albedoSampler, input.uv) * baseColor;
 
@@ -35,10 +92,13 @@ float4 main(VertexOutput input) : SV_Target
     const float3 viewDirection = toCamera * rsqrt(max(dot(toCamera, toCamera), 1e-8f));
     const float3 halfway = toSun + viewDirection;
     const float3 halfDirection = halfway * rsqrt(max(dot(halfway, halfway), 1e-8f));
-    const float specular = (nDotL > 0.0f)
-        ? specularStrength * pow(saturate(dot(normal, halfDirection)), shininess)
-        : 0.0f;
-    // Солнце окрашивает и рассеянный свет, и блик. Фоновый свет независим.
-    const float3 direct = sunColor * sunIntensity * (albedo.rgb * nDotL + specular);
-    return float4(ToDisplay(albedo.rgb * ambient + direct), albedo.a);
+    const float nDotH = saturate(dot(normal, halfDirection));
+    float3 lighting;
+    if (usePbr > 0.5f) {
+        lighting = ShadePbr(albedo.rgb, nDotL, saturate(dot(normal, viewDirection)),
+                            nDotH, saturate(dot(viewDirection, halfDirection)));
+    } else {
+        lighting = ShadeBlinnPhong(albedo.rgb, nDotL, nDotH);
+    }
+    return float4(ToDisplay(lighting), albedo.a);
 }

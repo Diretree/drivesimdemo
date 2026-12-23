@@ -9,7 +9,7 @@ cbuffer PerFrame : register(b0)
     float3 toSun;          // единичный вектор от поверхности к солнцу
     float sunIntensity;
     float3 sunColor;
-    float framePadding;
+    float usePbr;
 };
 
 cbuffer PerObject : register(b1)
@@ -19,7 +19,8 @@ cbuffer PerObject : register(b1)
     float4 baseColor;
     float specularStrength;
     float shininess;
-    float2 objectPadding;
+    float metallic;
+    float roughness;
 };
 
 // Растеризатор интерполирует мировую позицию, нормаль и UV для каждого пикселя.
