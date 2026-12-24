@@ -1,4 +1,4 @@
-// Приближённое безоблачное небо: художественный градиент, не физическая модель.
+// Приближённое безоблачное небо с угловыми зависимостями Рэлея и Ми.
 #include "mesh.hlsli"
 #include "sky.hlsli"
 
@@ -19,7 +19,7 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     const float4 world = mul(clip, invViewProj);
     const float3 direction = normalize(world.xyz / world.w - cameraPosition);
 
-    const float3 sky = SkyRadiance(direction.y, daylight, toSun.y);
+    const float3 sky = SkyRadiance(direction, daylight, toSun);
 
     // Угловой радиус диска около 0,27°; smoothstep сглаживает край.
     const float alignment = dot(direction, toSun);

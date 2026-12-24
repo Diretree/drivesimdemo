@@ -60,8 +60,12 @@ float3 AmbientFromSky(float3 normal)
 {
     // Цвета берутся из той же функции, что рисует небо. Направленная
     // полусферическая оценка не заменяет точное интегрирование всего неба.
-    const float3 horizon = SkyRadiance(0.0f, daylight, toSun.y);
-    const float3 zenith = SkyRadiance(1.0f, daylight, toSun.y);
+    // Усредняем горизонт в сторону солнца и в противоположную сторону.
+    const float2 horizontal = toSun.xz * rsqrt(max(dot(toSun.xz, toSun.xz), 1e-6f));
+    const float3 horizonDirection = float3(horizontal.x, 0.0f, horizontal.y);
+    const float3 horizon = 0.5f * (SkyRadiance(horizonDirection, daylight, toSun) +
+                                   SkyRadiance(-horizonDirection, daylight, toSun));
+    const float3 zenith = SkyRadiance(float3(0.0f, 1.0f, 0.0f), daylight, toSun);
     // 0,4 — художественная сила фонового освещения; солнце учитывается отдельно.
     const float3 fromSky = 0.4f * lerp(horizon, zenith, 0.5f);
     // Земля отражает слабый свет снизу, а не светит так же ярко, как небо.
