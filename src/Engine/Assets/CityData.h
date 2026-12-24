@@ -1,0 +1,81 @@
+#pragma once
+
+// Загрузчик данных квартала: assets/city/block.json (формат dsim-city-block v1).
+//
+// Файл готовит tools/osm_to_block.py из данных OpenStreetMap (лицензия ODbL):
+// здания (кольца footprint + высоты), зелёные зоны, бульвар Кулибина, дорожки,
+// скамейки. Все координаты — в метрах локальной системы квартала:
+// x = восток, z = север, y = вверх, начало — центр квартала (meta.origin).
+//
+// Загрузчик только разбирает данные в простые структуры (без GPU). Генерацию
+// геометрии делают MeshFactory (CreatePrism / CreateRibbon / CreateFlatPolygon),
+// а раскладку в сцену — игра (Game::BuildCityScene).
+//
+// Поля trees в формате пока нет в данных (деревьев в OSM на участке не
+// обнаружено) — структуру не заводим; появится в данных — добавим.
+
+#include <DirectXMath.h>
+
+#include <string>
+#include <vector>
+
+namespace dsim {
+
+// Здание: кольцо footprint в плоскости XZ (незамкнутое: последняя точка
+// не дублирует первую; в XMFLOAT2 поле .x — восток, .y — север) и высота
+// в метрах. height <= 0 — высота не задана в OSM: использовать
+// CityBlock::defaultBuildingHeight.
+struct CityBuilding
+{
+    std::vector<DirectX::XMFLOAT2> footprint;
+    float height = 0.0f;
+    std::string kind; // тип здания из OSM: apartments, retail, ...
+};
+
+// Зелёная зона: парк или эстрада — плоский полигон в XZ-плоскости.
+struct CityGreenArea
+{
+    std::vector<DirectX::XMFLOAT2> polygon;
+    std::string kind; // park, bandstand
+};
+
+// Линия: бульвар или дорожка — ломаная в XZ-плоскости.
+struct CityPolyline
+{
+    std::vector<DirectX::XMFLOAT2> points;
+    std::string kind; // residential, footway, ...
+};
+
+// Скамейка: точка на бульваре (модель расставляет игра).
+struct CityBench
+{
+    float x = 0.0f;
+    float z = 0.0f;
+};
+
+// Все данные одного квартала + meta из файла.
+struct CityBlock
+{
+    std::vector<CityBuilding> buildings;
+    std::vector<CityGreenArea> greenAreas;
+    std::vector<CityPolyline> boulevards;
+    std::vector<CityPolyline> paths;
+    std::vector<CityBench> benches;
+
+    // Высота для зданий без высоты в OSM (meta.defaultBuildingHeight).
+    float defaultBuildingHeight = 15.0f;
+
+    // Габариты данных квартала (meta.bounds): minX, minZ, maxX, maxZ в метрах.
+    DirectX::XMFLOAT4 bounds { 0.0f, 0.0f, 0.0f, 0.0f };
+
+    // Атрибуция «© OpenStreetMap contributors» — обязательное условие лицензии
+    // ODbL (см. docs/ARCHITECTURE.md, решение #13). Хранится в meta файла.
+    std::string copyright;
+};
+
+// Читает block.json с диска. При ошибке возвращает false и пишет причину
+// в лог (файл не найден, неверный JSON, отсутствие обязательных полей).
+// Исключения JSON-парсера ловятся внутри: вызывающий код их не получает.
+[[nodiscard]] bool LoadCityBlock(const std::wstring& path, CityBlock& out);
+
+} // namespace dsim

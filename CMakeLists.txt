@@ -19,6 +19,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_executable(dsim
     src/main.cpp
 
+    src/Engine/Assets/CityData.cpp
     src/Engine/Assets/Mesh.cpp
     src/Engine/Assets/MeshFactory.cpp
     src/Engine/Assets/MeshIO.cpp
@@ -43,6 +44,10 @@ add_executable(dsim
 # Исходники Engine/ и Game/ включаются как <Engine/Core/App.h>, <Game/Game.h>
 target_include_directories(dsim PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_include_directories(dsim PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
+# nlohmann/json подключается как <nlohmann/json.hpp> (single-header, MIT,
+# third_party/nlohmann): корень include-пути — third_party, чтобы префикс
+# каталога библиотеки остался в пути.
+target_include_directories(dsim PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 
 # ---------------------------------------------------------------------------
 # Dear ImGui v1.93.1 (third_party/imgui, лицензия MIT) — отладочный UI

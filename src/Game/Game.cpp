@@ -111,10 +111,18 @@ bool Game::OnInit()
         return false;
     }
 
-    // Начальные позиции камер: орбитальная вращается вокруг центра сцены,
-    // свободная стартует перед сценой и смотрит от -Z к +Z (yaw = 0).
-    orbitCamera_.SetTarget({ 0.0f, 1.0f, 0.0f });
-    freeCamera_.SetPosition({ 0.0f, 2.0f, -10.0f });
+    // Начальные позиции камер. Демо-сцена: орбитальная вращается вокруг
+    // центра сцены, свободная стартует перед ней и смотрит от -Z к +Z.
+    // Город: орбитальная — сверху над центром квартала, свободная — у южной
+    // границы квартала на высоте 25 м, смотрит на север вдоль бульвара.
+    if (cityLoaded_) {
+        orbitCamera_.SetTarget({ 0.0f, 0.0f, 0.0f });
+        orbitCamera_.SetDistance(700.0f);
+        freeCamera_.SetPosition({ 0.0f, 25.0f, -420.0f });
+    } else {
+        orbitCamera_.SetTarget({ 0.0f, 1.0f, 0.0f });
+        freeCamera_.SetPosition({ 0.0f, 2.0f, -10.0f });
+    }
 
     return true;
 }
@@ -356,18 +364,207 @@ void Game::RenderShadowMap(const FrameConstants& frameConstants)
 
 bool Game::BuildScene()
 {
-    ID3D11Device* device = device_.D3DDevice();
+    // M8: сначала пробуем квартал города — данные OpenStreetMap в
+    // assets/city/block.json (готовит tools/osm_to_block.py, лицензия ODbL).
+    // Если файла нет или он битый — откатываемся на демо-сцену: приложение
+    // остаётся запускаемым даже без данных города.
+    const std::wstring cityPath = ExeDirectory() + L"assets\\city\\block.json";
+    dsim::CityBlock block;
+    bool built = false;
+    if (dsim::LoadCityBlock(cityPath, block)) {
+        cityLoaded_ = true;
+        cityCopyright_ = block.copyright;
+        built = BuildCityScene(block);
+    } else {
+        built = BuildDemoScene();
+    }
+    if (!built) {
+        return false;
+    }
 
-    // Хелпер: загрузить меш на GPU, запомнить в meshes_, вернуть указатель.
-    // Владение — за meshes_; рендер-объекты хранят невладеющие указатели.
-    auto addMesh = [this, device](std::unique_ptr<dsim::Mesh> mesh) -> const dsim::Mesh* {
-        if (mesh == nullptr || !mesh->Upload(device)) {
-            return nullptr;
+    if (cityLoaded_) {
+        // Клип-диапазон под масштаб города: дальность 3600 м (квартал ~1.1 км
+        // плюс запас орбиты), ближняя плоскость 1.0 м. Буфер глубины — D24
+        // (Device.cpp): с большой дальностью точность падает квадратично
+        // с расстоянием, поэтому городские поверхности разнесены по высоте
+        // (константы kGroundY..kBoulevardY в BuildCityScene) — см. комментарии
+        // там же.
+        orbitCamera_.SetClipRange(1.0f, 3600.0f);
+        freeCamera_.SetClipRange(1.0f, 3600.0f);
+    }
+
+    for (RenderObject& object : renderObjects_) {
+        // При нулевом масштабе обратной матрицы нет: не отправляем NaN на GPU.
+        const float determinant = DirectX::XMVectorGetX(DirectX::XMMatrixDeterminant(object.world));
+        if (determinant == 0.0f || !std::isfinite(determinant)) {
+            dsim::LogWrite(dsim::LogLevel::Error, "Scene: invalid world transform");
+            return false;
         }
-        meshes_.push_back(std::move(mesh));
-        return meshes_.back().get();
-    };
+        object.worldInvTranspose = DirectX::XMMatrixTranspose(
+            DirectX::XMMatrixInverse(nullptr, object.world));
+    }
 
+    dsim::LogWrite(dsim::LogLevel::Info,
+                   std::format("Scene built: {} meshes, {} render objects",
+                               meshes_.size(), renderObjects_.size()));
+    return true;
+}
+
+const dsim::Mesh* Game::AddMesh(std::unique_ptr<dsim::Mesh> mesh)
+{
+    // Хелпер для BuildCityScene/BuildDemoScene: загрузить меш на GPU,
+    // запомнить в meshes_, вернуть указатель. Владение — за meshes_;
+    // рендер-объекты хранят невладеющие указатели.
+    if (mesh == nullptr || !mesh->Upload(device_.D3DDevice())) {
+        return nullptr;
+    }
+    meshes_.push_back(std::move(mesh));
+    return meshes_.back().get();
+}
+
+bool Game::BuildCityScene(const dsim::CityBlock& block)
+{
+    // Высотная раскладка городских поверхностей (метры). Поверхности намеренно
+    // разделены по вертикали: буфер глубины D24, дальняя плоскость 3600 м —
+    // на дальнем конце квартала (~1.2 км) точность глубины ~0.09 м, и лежащие
+    // в одной плоскости поверхности мерцали бы (z-fighting). Запас >= 0.15 м
+    // между соседними слоями выбран с учётом этого.
+    constexpr float kGroundY = 0.0f;
+    constexpr float kParkY = 0.30f;
+    constexpr float kBandstandY = 0.60f;
+    constexpr float kPathY = 0.45f;
+    constexpr float kBoulevardY = 0.75f;
+
+    // Габариты квартала из meta.bounds: minX, minZ, maxX, maxZ (метры).
+    const float minX = block.bounds.x;
+    const float minZ = block.bounds.y;
+    const float maxX = block.bounds.z;
+    const float maxZ = block.bounds.w;
+    const float width = maxX - minX;
+    const float depth = maxZ - minZ;
+    const float centerX = (minX + maxX) * 0.5f;
+    const float centerZ = (minZ + maxZ) * 0.5f;
+
+    // --- 1. Земля: плоскость, растянутая на габариты квартала ---
+    // UV масштабируем на ширину/глубину в клетках по 8 м: клетка шахматной
+    // текстуры сохраняет тот же физический размер, что и у городских примитивов
+    // (kUvScale = 0.125 в MeshFactory).
+    auto groundMesh = dsim::MeshFactory::CreatePlane();
+    constexpr float kUvCellMeters = 8.0f;
+    for (auto& vertex : groundMesh->GetVertices()) {
+        vertex.uv.x *= width / kUvCellMeters;
+        vertex.uv.y *= depth / kUvCellMeters;
+    }
+    const dsim::Mesh* ground = AddMesh(std::move(groundMesh));
+    if (ground == nullptr) {
+        return false;
+    }
+    renderObjects_.push_back({ ground,
+        DirectX::XMMatrixScaling(width, 1.0f, depth) *
+            DirectX::XMMatrixTranslation(centerX, kGroundY, centerZ),
+        { checkerTexture_, { 0.22f, 0.23f, 0.25f, 1.0f }, 0.0f, 16.0f,
+          { .roughness = 0.95f } } });
+
+    // --- 2. Зелёные зоны: парки и эстрада (плоские полигоны) ---
+    for (const dsim::CityGreenArea& area : block.greenAreas) {
+        const bool bandstand = area.kind == "bandstand";
+        auto mesh = dsim::MeshFactory::CreateFlatPolygon(
+            area.polygon, bandstand ? kBandstandY : kParkY);
+        const dsim::Mesh* polygon = AddMesh(std::move(mesh));
+        if (polygon == nullptr) {
+            dsim::LogWrite(dsim::LogLevel::Warn,
+                           "City: green area mesh failed, skipped");
+            continue;
+        }
+        // Трава против дерева эстрады.
+        const DirectX::XMFLOAT4 color = bandstand
+            ? DirectX::XMFLOAT4{ 0.52f, 0.40f, 0.28f, 1.0f }
+            : DirectX::XMFLOAT4{ 0.24f, 0.44f, 0.20f, 1.0f };
+        renderObjects_.push_back({ polygon, DirectX::XMMatrixIdentity(),
+            { checkerTexture_, color, 0.0f, 8.0f, { .roughness = 0.90f } } });
+    }
+
+    // --- 3. Дорожки: узкие ленты (тротуары, пешеходные зоны, ступени) ---
+    constexpr float kPathWidth = 3.0f;
+    for (const dsim::CityPolyline& path : block.paths) {
+        auto mesh = dsim::MeshFactory::CreateRibbon(path.points, kPathWidth, kPathY);
+        const dsim::Mesh* ribbon = AddMesh(std::move(mesh));
+        if (ribbon == nullptr) {
+            dsim::LogWrite(dsim::LogLevel::Warn, "City: path mesh failed, skipped");
+            continue;
+        }
+        renderObjects_.push_back({ ribbon, DirectX::XMMatrixIdentity(),
+            { checkerTexture_, { 0.45f, 0.45f, 0.46f, 1.0f }, 0.0f, 4.0f,
+              { .roughness = 0.90f } } });
+    }
+
+    // --- 4. Бульвар: широкая лента вдоль ломаной из OSM ---
+    constexpr float kBoulevardWidth = 24.0f;
+    for (const dsim::CityPolyline& boulevard : block.boulevards) {
+        auto mesh = dsim::MeshFactory::CreateRibbon(boulevard.points,
+                                                    kBoulevardWidth, kBoulevardY);
+        const dsim::Mesh* ribbon = AddMesh(std::move(mesh));
+        if (ribbon == nullptr) {
+            dsim::LogWrite(dsim::LogLevel::Warn,
+                           "City: boulevard mesh failed, skipped");
+            continue;
+        }
+        // Светлая брусчатка.
+        renderObjects_.push_back({ ribbon, DirectX::XMMatrixIdentity(),
+            { checkerTexture_, { 0.55f, 0.52f, 0.47f, 1.0f }, 0.0f, 8.0f,
+              { .roughness = 0.85f } } });
+    }
+
+    // --- 5. Здания: призмы из колец footprint (выдавливание) ---
+    // Геометрия уже в мировых координатах квартала: матрица мира — единичная.
+    // Здания без высоты в OSM получают высоту по умолчанию из meta (15 м).
+    uint32_t buildingIndex = 0;
+    for (const dsim::CityBuilding& building : block.buildings) {
+        const float height = building.height > 0.0f
+            ? building.height : block.defaultBuildingHeight;
+        auto mesh = dsim::MeshFactory::CreatePrism(building.footprint, height);
+        const dsim::Mesh* prism = AddMesh(std::move(mesh));
+        if (prism == nullptr) {
+            dsim::LogWrite(dsim::LogLevel::Warn,
+                           std::format("City: building #{} mesh failed, skipped",
+                                       buildingIndex));
+            ++buildingIndex;
+            continue;
+        }
+        // Блук-аут-оттенок: лёгкое различие, чтобы соседние здания
+        // читались даже без материалов и текстур фасадов.
+        const float tint = 0.55f + 0.08f * static_cast<float>(buildingIndex % 3);
+        renderObjects_.push_back({ prism, DirectX::XMMatrixIdentity(),
+            { checkerTexture_, { tint, tint * 0.97f, tint * 0.93f, 1.0f },
+              0.0f, 8.0f, { .roughness = 0.85f } } });
+        ++buildingIndex;
+    }
+
+    // --- 6. Скамейки: кубы на бульваре ---
+    // Ориентация осевая: в данных нет yaw — для блук-аута приемлемо.
+    const dsim::Mesh* benchMesh = AddMesh(dsim::MeshFactory::CreateCube());
+    if (benchMesh == nullptr) {
+        return false;
+    }
+    for (const dsim::CityBench& bench : block.benches) {
+        // Сиденье 1.8 × 0.5 м, высота 0.6 м; стоит поверх бульвара.
+        const auto world = DirectX::XMMatrixScaling(1.8f, 0.6f, 0.5f) *
+            DirectX::XMMatrixTranslation(bench.x, kBoulevardY + 0.3f, bench.z);
+        renderObjects_.push_back({ benchMesh, world,
+            { checkerTexture_, { 0.45f, 0.30f, 0.18f, 1.0f }, 0.0f, 4.0f,
+              { .roughness = 0.80f } } });
+    }
+
+    dsim::LogWrite(dsim::LogLevel::Info, std::format(
+        "City blockout: {} buildings, {} green areas, {} boulevards, "
+        "{} paths, {} benches",
+        block.buildings.size(), block.greenAreas.size(),
+        block.boulevards.size(), block.paths.size(), block.benches.size()));
+    return true;
+}
+
+bool Game::BuildDemoScene()
+{
     // --- 1. Земля: пять повторений исходной площадки 40×40 по каждой оси ---
     // Увеличиваем UV вместе с площадкой, чтобы клетки сохранили свой размер.
     constexpr float kGroundRepeats = 5.0f;
@@ -377,7 +574,7 @@ bool Game::BuildScene()
         vertex.uv.x *= kGroundRepeats;
         vertex.uv.y *= kGroundRepeats;
     }
-    const dsim::Mesh* ground = addMesh(std::move(groundMesh));
+    const dsim::Mesh* ground = AddMesh(std::move(groundMesh));
     if (ground == nullptr) {
         return false;
     }
@@ -391,7 +588,7 @@ bool Game::BuildScene()
     // Разные матрицы мира и материалы при одной геометрии. Это и есть разделение
     // «Mesh = геометрия в видеопамяти (гружается один раз)» и
     // «RenderObject = экземпляр в сцене (трансформация + материал)».
-    const dsim::Mesh* cube = addMesh(dsim::MeshFactory::CreateCube());
+    const dsim::Mesh* cube = AddMesh(dsim::MeshFactory::CreateCube());
     if (cube == nullptr) {
         return false;
     }
@@ -409,7 +606,7 @@ bool Game::BuildScene()
           { .roughness = 0.16f } } });
 
     // --- 3. Сфера (радиус 0.5 -> масштаб 2.0 -> радиус 1.0) ---
-    const dsim::Mesh* sphere = addMesh(dsim::MeshFactory::CreateSphere());
+    const dsim::Mesh* sphere = AddMesh(dsim::MeshFactory::CreateSphere());
     if (sphere == nullptr) {
         return false;
     }
@@ -440,7 +637,7 @@ bool Game::BuildScene()
     if (factoryCube != nullptr && dsim::MeshIO::Save(cubePath, *factoryCube)) {
         std::unique_ptr<dsim::Mesh> fileCube = dsim::MeshIO::Load(cubePath);
         if (fileCube != nullptr) {
-            const dsim::Mesh* loaded = addMesh(std::move(fileCube));
+            const dsim::Mesh* loaded = AddMesh(std::move(fileCube));
             if (loaded != nullptr) {
                 renderObjects_.push_back({ loaded,
                     MakeWorld({ -3.0f, 0.5f, -3.0f }, 1.0f),
@@ -487,20 +684,6 @@ bool Game::BuildScene()
         }
     }
 
-    for (RenderObject& object : renderObjects_) {
-        // При нулевом масштабе обратной матрицы нет: не отправляем NaN на GPU.
-        const float determinant = DirectX::XMVectorGetX(DirectX::XMMatrixDeterminant(object.world));
-        if (determinant == 0.0f || !std::isfinite(determinant)) {
-            dsim::LogWrite(dsim::LogLevel::Error, "Scene: invalid world transform");
-            return false;
-        }
-        object.worldInvTranspose = DirectX::XMMatrixTranspose(
-            DirectX::XMMatrixInverse(nullptr, object.world));
-    }
-
-    dsim::LogWrite(dsim::LogLevel::Info,
-                   std::format("Scene built: {} meshes, {} render objects",
-                               meshes_.size(), renderObjects_.size()));
     return true;
 }
 
@@ -631,7 +814,11 @@ void Game::HandleCameraInput(float deltaTime)
         direction.z /= length;
     }
 
-    const float speed = input_.IsKeyDown(VK_SHIFT) ? kSprintSpeed : kMoveSpeed;
+    // Городской масштаб: скорость умножаем, чтобы квартал (~1.1 км)
+    // можно было обойти за разумное время, а не минуты.
+    const float cityScale = cityLoaded_ ? 8.0f : 1.0f;
+    const float speed = (input_.IsKeyDown(VK_SHIFT) ? kSprintSpeed : kMoveSpeed) *
+                        cityScale;
     freeCamera_.Move(direction, speed * deltaTime);
 }
 
@@ -921,6 +1108,24 @@ void Game::DrawDebugUI()
             ImGui::Checkbox("Wireframe (F3)", &wireframe_);
             ImGui::Checkbox("Shadow map (F5)", &debugShadow_);
             ImGui::Checkbox("G-buffer (F12)", &debugGeometry_);
+
+            // Атрибуция ODbL — обязательное условие использования данных
+            // OpenStreetMap (см. docs/ARCHITECTURE.md, решение #13). Знак ©
+            // в встроенном шрифте ImGui отсутствует — печатаем "(C)".
+            if (cityLoaded_) {
+                ImGui::SeparatorText("City block");
+                ImGui::TextWrapped("Block: Togliatti, Autorizavodsky district. "
+                                   "Geometry: OpenStreetMap (ODbL).");
+                std::string attribution = cityCopyright_;
+                for (size_t pos = attribution.find("\xC2\xA9");
+                     pos != std::string::npos;
+                     pos = attribution.find("\xC2\xA9", pos)) {
+                    attribution.replace(pos, 2, "(C)");
+                }
+                if (!attribution.empty()) {
+                    ImGui::TextWrapped("%s", attribution.c_str());
+                }
+            }
             ImGui::End();
         }
     }

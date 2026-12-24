@@ -39,8 +39,11 @@ public:
     [[nodiscard]] DirectX::XMFLOAT3 GetPosition() const override;
 
 private:
-    static constexpr float kMinDistance = 0.5f;
-    static constexpr float kMaxDistance = 200.0f;
+    // Минимум задан ближней плоскостью камер: в городском режиме near = 1.0 м
+    // (см. Game::BuildScene), иначе при максимальном зуме цель ушла бы за
+    // ближнюю отсечку. Максимум — под габариты квартала (~1.1 км).
+    static constexpr float kMinDistance = 1.5f;
+    static constexpr float kMaxDistance = 2500.0f;
 
     // Пик ~85°: на ±90° направление взгляда параллельно вектору up,
     // и XMMatrixLookAtLH вырождается (деление на нулевую длину).

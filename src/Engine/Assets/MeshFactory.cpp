@@ -44,6 +44,64 @@ constexpr CubeFace kCubeFaces[6] = {
         { 0.5f, -0.5f, 0.5f },  { -0.5f, -0.5f, 0.5f } } },
 };
 
+// --- Хелперы городских примитивов (M8) ---
+
+// Знаковая площадь кольца в плоскости (x, z): в XMFLOAT2 поле .x — восток,
+// .y — север. > 0 — обход против часовой на чертеже «x вправо, z вверх».
+//
+// Зачем нужно: для нормали крыши +Y и нормалей стен наружу кольцо должно
+// обходиться «по часовой» на этом чертеже (площадь < 0). Вывод — из правила
+// правой руки: у треугольника (p0, p1, p2) y-составляющая нормали
+// (p1-p0)×(p2-p0) равна МИНУС знаковой площади треугольника в плоскости
+// (x, z). Проверено на квадрате (0,0)->(0,1)->(1,1)->(1,0): площадь -2,
+// веер от центроида даёт нормаль +Y, стены — наружу.
+float SignedRingArea(const std::vector<DirectX::XMFLOAT2>& ring)
+{
+    float area = 0.0f;
+    const size_t n = ring.size();
+    for (size_t i = 0; i < n; ++i) {
+        const DirectX::XMFLOAT2& a = ring[i];
+        const DirectX::XMFLOAT2& b = ring[(i + 1) % n];
+        area += a.x * b.y - b.x * a.y;
+    }
+    return area * 0.5f;
+}
+
+// Удаляет подряд идущие дубликаты точек; у колец (dropWrapDuplicate) —
+// ещё и последнюю, если она совпадает с первой. Дубликаты дают нулевые
+// рёбра: деление на нулевую длину в нормалях и NaN в вершинах.
+std::vector<DirectX::XMFLOAT2> DedupRing(
+    const std::vector<DirectX::XMFLOAT2>& ring, bool dropWrapDuplicate)
+{
+    std::vector<DirectX::XMFLOAT2> result;
+    result.reserve(ring.size());
+    for (const auto& point : ring) {
+        if (result.empty() ||
+            point.x != result.back().x || point.y != result.back().y) {
+            result.push_back(point);
+        }
+    }
+    if (dropWrapDuplicate && result.size() >= 2 &&
+        result.front().x == result.back().x &&
+        result.front().y == result.back().y) {
+        result.pop_back();
+    }
+    return result;
+}
+
+// Добавить вершину в меш — общая операция всех городских примитивов.
+void PushCityVertex(std::vector<MeshVertex>& vertices,
+                    const DirectX::XMFLOAT3& position,
+                    const DirectX::XMFLOAT3& normal,
+                    const DirectX::XMFLOAT2& uv)
+{
+    MeshVertex vertex {};
+    vertex.position = position;
+    vertex.normal = normal;
+    vertex.uv = uv;
+    vertices.push_back(vertex);
+}
+
 } // namespace
 
 std::unique_ptr<Mesh> MeshFactory::CreateCube()
@@ -184,6 +242,269 @@ std::unique_ptr<Mesh> MeshFactory::CreateSphere(uint32_t sectorCount,
             indices.push_back(v11);
             indices.push_back(v01);
         }
+    }
+
+    return mesh;
+}
+
+std::unique_ptr<Mesh> MeshFactory::CreatePrism(
+    const std::vector<DirectX::XMFLOAT2>& ring, float height)
+{
+    if (ring.size() < 3 || !(height > 0.0f)) {
+        return nullptr;
+    }
+
+    // Порядок кольца: убираем дубликаты, разворачиваем при положительной
+    // площади (см. SignedRingArea). Тогда крыша получит нормаль +Y,
+    // стены — наружу.
+    std::vector<DirectX::XMFLOAT2> oriented = DedupRing(ring, true);
+    if (oriented.size() < 3) {
+        return nullptr;
+    }
+    if (SignedRingArea(oriented) > 0.0f) {
+        std::reverse(oriented.begin(), oriented.end());
+    }
+    if (SignedRingArea(oriented) == 0.0f) {
+        return nullptr; // вырожденное кольцо: все точки на одной линии
+    }
+
+    const size_t n = oriented.size();
+
+    // Центроид кольца — вершина вееров крыши и основания.
+    float centerX = 0.0f;
+    float centerZ = 0.0f;
+    for (const auto& point : oriented) {
+        centerX += point.x;
+        centerZ += point.y;
+    }
+    centerX /= static_cast<float>(n);
+    centerZ /= static_cast<float>(n);
+
+    auto mesh = std::make_unique<Mesh>();
+    auto& vertices = mesh->GetVertices();
+    auto& indices = mesh->GetIndices();
+
+    // 8 метров на повтор текстуры — единый масштаб городских поверхностей
+    // (земля, парки, бульвар, здания):checker-клетка одного физического
+    // размера везде, независимо от габаритов объекта.
+    constexpr float kUvScale = 0.125f;
+    const DirectX::XMFLOAT3 upNormal { 0.0f, 1.0f, 0.0f };
+    const DirectX::XMFLOAT3 downNormal { 0.0f, -1.0f, 0.0f };
+
+    // --- Стены: по 4 вершины на ребро (у каждого ребра своя нормаль и UV) ---
+    float alongU = 0.0f; // накопленная длина рёбер вдоль периметра, метры
+    for (size_t i = 0; i < n; ++i) {
+        const DirectX::XMFLOAT2& a = oriented[i];
+        const DirectX::XMFLOAT2& b = oriented[(i + 1) % n];
+        const float dx = b.x - a.x;
+        const float dz = b.y - a.y;
+        const float edgeLength = std::sqrt(dx * dx + dz * dz);
+
+        // Наружная нормаль: cross(ребро, up) = (-dz, 0, dx) / |ребро|.
+        // Для кольца с площадью < 0 это направление наружу (проверено
+        // на квадрате (0,0)->(0,1)->(1,1)->(1,0): ребро x=0 даёт -X).
+        const DirectX::XMFLOAT3 normal { -dz / edgeLength, 0.0f,
+                                         dx / edgeLength };
+
+        const uint32_t base = static_cast<uint32_t>(vertices.size());
+        const float u0 = alongU * kUvScale;
+        const float u1 = (alongU + edgeLength) * kUvScale;
+        const float vTop = height * kUvScale;
+        // Квад (a0, b0, b1, a1): низ от a к b, верх обратно. Треугольники
+        // (a0,b0,b1) и (a0,b1,a1) — нормаль наружу (правило правой руки).
+        PushCityVertex(vertices, { a.x, 0.0f, a.y }, normal, { u0, 0.0f });
+        PushCityVertex(vertices, { b.x, 0.0f, b.y }, normal, { u1, 0.0f });
+        PushCityVertex(vertices, { b.x, height, b.y }, normal, { u1, vTop });
+        PushCityVertex(vertices, { a.x, height, a.y }, normal, { u0, vTop });
+        indices.insert(indices.end(), { base, base + 1, base + 2,
+                                        base, base + 2, base + 3 });
+        alongU += edgeLength;
+    }
+
+    // --- Крыша: веер от центроида, нормаль +Y ---
+    const uint32_t roofCenter = static_cast<uint32_t>(vertices.size());
+    PushCityVertex(vertices, { centerX, height, centerZ }, upNormal,
+                   { centerX * kUvScale, centerZ * kUvScale });
+    for (const auto& point : oriented) {
+        PushCityVertex(vertices, { point.x, height, point.y }, upNormal,
+                       { point.x * kUvScale, point.y * kUvScale });
+    }
+    for (size_t i = 0; i < n; ++i) {
+        const size_t next = (i + 1) % n;
+        // Веер (c, p_i, p_{i+1}) в порядке кольца (площадь < 0) даёт +Y.
+        indices.push_back(roofCenter);
+        indices.push_back(static_cast<uint32_t>(roofCenter + 1 + i));
+        indices.push_back(static_cast<uint32_t>(roofCenter + 1 + next));
+    }
+
+    // --- Основание: веер в обратном порядке, нормаль -Y ---
+    const uint32_t floorCenter = static_cast<uint32_t>(vertices.size());
+    PushCityVertex(vertices, { centerX, 0.0f, centerZ }, downNormal,
+                   { centerX * kUvScale, centerZ * kUvScale });
+    for (const auto& point : oriented) {
+        PushCityVertex(vertices, { point.x, 0.0f, point.y }, downNormal,
+                       { point.x * kUvScale, point.y * kUvScale });
+    }
+    for (size_t i = 0; i < n; ++i) {
+        const size_t next = (i + 1) % n;
+        indices.push_back(floorCenter);
+        indices.push_back(static_cast<uint32_t>(floorCenter + 1 + next));
+        indices.push_back(static_cast<uint32_t>(floorCenter + 1 + i));
+    }
+
+    return mesh;
+}
+
+std::unique_ptr<Mesh> MeshFactory::CreateRibbon(
+    const std::vector<DirectX::XMFLOAT2>& points, float width, float y)
+{
+    if (points.size() < 2 || !(width > 0.0f)) {
+        return nullptr;
+    }
+
+    // Убираем подряд идущие дубликаты: вырожденный сегмент дал бы NaN
+    // в касательной.
+    std::vector<DirectX::XMFLOAT2> path;
+    path.reserve(points.size());
+    for (const auto& point : points) {
+        if (path.empty() || point.x != path.back().x ||
+            point.y != path.back().y) {
+            path.push_back(point);
+        }
+    }
+    if (path.size() < 2) {
+        return nullptr;
+    }
+
+    const size_t n = path.size();
+
+    // Касательная в точке — среднее направлений соседних сегментов
+    // («митер» без удлинения: для плавных дуг бульвара достаточно;
+    // на резких углах >90° лента может подщемиться — приемлемо для
+    // блук-аута). На концах — направление единственного соседнего сегмента.
+    std::vector<DirectX::XMFLOAT2> tangents(n);
+    for (size_t i = 0; i < n; ++i) {
+        DirectX::XMFLOAT2 tangent { 0.0f, 0.0f };
+        if (i > 0) {
+            tangent.x += path[i].x - path[i - 1].x;
+            tangent.y += path[i].y - path[i - 1].y;
+        }
+        if (i + 1 < n) {
+            tangent.x += path[i + 1].x - path[i].x;
+            tangent.y += path[i + 1].y - path[i].y;
+        }
+        const float length = std::sqrt(tangent.x * tangent.x +
+                                       tangent.y * tangent.y);
+        if (length > 0.0f) {
+            tangent.x /= length;
+            tangent.y /= length;
+        } else {
+            // Разворот на 180° (путь идёт назад сам в себя): продолжаем
+            // по направлению предыдущей касательной.
+            tangent = i > 0 ? tangents[i - 1]
+                            : DirectX::XMFLOAT2 { 1.0f, 0.0f };
+        }
+        tangents[i] = tangent;
+    }
+
+    auto mesh = std::make_unique<Mesh>();
+    auto& vertices = mesh->GetVertices();
+    auto& indices = mesh->GetIndices();
+
+    constexpr float kUvScale = 0.125f; // 8 метров на повтор вдоль длины
+    const DirectX::XMFLOAT3 normal { 0.0f, 1.0f, 0.0f };
+    const float halfWidth = width * 0.5f;
+
+    // Два ряда вершин: левый (путь + perp*width/2) и правый (путь - ...),
+    // где perp = (-t.y, t.x) — касательная, повёрнутая на 90°.
+    float alongU = 0.0f;
+    uint32_t previousLeft = 0;
+    uint32_t previousRight = 0;
+    for (size_t i = 0; i < n; ++i) {
+        if (i > 0) {
+            const float dx = path[i].x - path[i - 1].x;
+            const float dz = path[i].y - path[i - 1].y;
+            alongU += std::sqrt(dx * dx + dz * dz);
+        }
+        const DirectX::XMFLOAT2& tangent = tangents[i];
+        const DirectX::XMFLOAT2 perpendicular { -tangent.y, tangent.x };
+        const DirectX::XMFLOAT2 left {
+            path[i].x + perpendicular.x * halfWidth,
+            path[i].y + perpendicular.y * halfWidth };
+        const DirectX::XMFLOAT2 right {
+            path[i].x - perpendicular.x * halfWidth,
+            path[i].y - perpendicular.y * halfWidth };
+
+        const uint32_t base = static_cast<uint32_t>(vertices.size());
+        const float u = alongU * kUvScale;
+        PushCityVertex(vertices, { left.x, y, left.y }, normal, { u, 0.0f });
+        PushCityVertex(vertices, { right.x, y, right.y }, normal, { u, 1.0f });
+
+        if (i > 0) {
+            // Квад между рядами. Треугольники (l0, r1, r0) и (l0, l1, r1)
+            // дают нормаль +Y: проверено на ленте вдоль +x — знаковая
+            // площадь обоих треугольников в плоскости (x, z) отрицательна.
+            indices.push_back(previousLeft);
+            indices.push_back(base + 1);
+            indices.push_back(previousRight);
+            indices.push_back(previousLeft);
+            indices.push_back(base);
+            indices.push_back(base + 1);
+        }
+        previousLeft = base;
+        previousRight = base + 1;
+    }
+
+    return mesh;
+}
+
+std::unique_ptr<Mesh> MeshFactory::CreateFlatPolygon(
+    const std::vector<DirectX::XMFLOAT2>& ring, float y)
+{
+    if (ring.size() < 3) {
+        return nullptr;
+    }
+    std::vector<DirectX::XMFLOAT2> oriented = DedupRing(ring, true);
+    if (oriented.size() < 3) {
+        return nullptr;
+    }
+    if (SignedRingArea(oriented) > 0.0f) {
+        std::reverse(oriented.begin(), oriented.end());
+    }
+    if (SignedRingArea(oriented) == 0.0f) {
+        return nullptr;
+    }
+
+    // Тот же веер от центроида, что и крыша в CreatePrism: нормаль +Y.
+    const size_t n = oriented.size();
+    float centerX = 0.0f;
+    float centerZ = 0.0f;
+    for (const auto& point : oriented) {
+        centerX += point.x;
+        centerZ += point.y;
+    }
+    centerX /= static_cast<float>(n);
+    centerZ /= static_cast<float>(n);
+
+    auto mesh = std::make_unique<Mesh>();
+    auto& vertices = mesh->GetVertices();
+    auto& indices = mesh->GetIndices();
+
+    constexpr float kUvScale = 0.125f; // 8 метров на повтор текстуры
+    const DirectX::XMFLOAT3 normal { 0.0f, 1.0f, 0.0f };
+
+    const uint32_t centerIndex = static_cast<uint32_t>(vertices.size());
+    PushCityVertex(vertices, { centerX, y, centerZ }, normal,
+                   { centerX * kUvScale, centerZ * kUvScale });
+    for (const auto& point : oriented) {
+        PushCityVertex(vertices, { point.x, y, point.y }, normal,
+                       { point.x * kUvScale, point.y * kUvScale });
+    }
+    for (size_t i = 0; i < n; ++i) {
+        const size_t next = (i + 1) % n;
+        indices.push_back(centerIndex);
+        indices.push_back(static_cast<uint32_t>(centerIndex + 1 + i));
+        indices.push_back(static_cast<uint32_t>(centerIndex + 1 + next));
     }
 
     return mesh;

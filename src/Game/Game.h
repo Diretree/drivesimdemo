@@ -3,6 +3,7 @@
 // Конкретное приложение симулятора.
 // Текстурированная сцена, две камеры, нормали (F2), каркас (F3) и сравнение света (F4).
 
+#include <Engine/Assets/CityData.h>
 #include <Engine/Assets/Mesh.h>
 #include <Engine/Assets/Material.h>
 #include <Engine/Core/App.h>
@@ -19,6 +20,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace game {
@@ -120,8 +122,19 @@ private:
     // состояния растеризатора.
     bool InitGraphics();
 
-    // Строит сцену: земля, кубы, сфера, куб из файла .dsmesh.
+    // Строит сцену: квартал города из данных OSM (M8) либо демо-сцену,
+    // если файл данных недоступен (fallback — приложение остаётся рабочим).
     bool BuildScene();
+    // Блук-аут квартала из CityBlock: земля, зелёные зоны, бульвар,
+    // дорожки, здания-призмы, скамейки. Геометрия уже в мировых координатах
+    // квартала (метры), поэтому матрицы мира — единичные (кроме скамеек).
+    bool BuildCityScene(const dsim::CityBlock& block);
+    // Демо-сцена M2–M7: земля 200×200, кубы, сферы, куб из файла .dsmesh.
+    bool BuildDemoScene();
+    // Загружает меш на GPU, запоминает в meshes_, возвращает указатель.
+    // Владение за meshes_; рендер-объекты хранят невладеющие указатели.
+    // nullptr — меш пуст или не залился (вызывающий решает: фатально ли это).
+    const dsim::Mesh* AddMesh(std::unique_ptr<dsim::Mesh> mesh);
     bool InitShadowMap();
     void RenderShadowMap(const FrameConstants& frameConstants);
     void DrawScene();
@@ -205,6 +218,10 @@ private:
     bool bloomEnabled_ = true;
     bool fxaaEnabled_ = true;
     bool shadowsEnabled_ = true;
+    // Квартал города загружен (M8): влияет на стартовые позиции/клип-диапазон
+    // камер и на скорость свободной камеры. Атрибуция ODbL для панели ImGui.
+    bool cityLoaded_ = false;
+    std::string cityCopyright_;
     bool screenshotRequested_ = false; // тестовый флаг --screenshot (см. OnInit)
     bool debugUiVisible_ = true;       // отладочная панель ImGui (клавиша `)
 
