@@ -47,7 +47,7 @@ public:
 
     // Начать кадр: установить render target, viewport, очистить буфер.
     void BeginFrame(const float clearColor[4], bool hdrScene);
-    // Помимо цвета сцены записывать нормали в отдельный render target.
+    // Помимо цвета сцены записывать нормали и параметры материала.
     void BeginGeometry();
     // Переключиться с HDR-текстуры на backbuffer для полноэкранного прохода.
     void BeginPostProcess();
@@ -82,6 +82,7 @@ public:
     [[nodiscard]] ID3D11ShaderResourceView* GeometryDepthView() const { return depthReadView_.Get(); }
     [[nodiscard]] ID3D11ShaderResourceView* SsaoView() const { return ssaoView_.Get(); }
     [[nodiscard]] ID3D11ShaderResourceView* AmbientView() const { return ambientView_.Get(); }
+    [[nodiscard]] ID3D11ShaderResourceView* MaterialDataView(uint32_t index) const { return materialViews_[index].Get(); }
 
 private:
     bool CreateDevice();
@@ -93,6 +94,7 @@ private:
     void CreateDepthBuffer();
     void CreateNormalBuffer();
     void CreateAmbientBuffer();
+    void CreateMaterialBuffers();
     void CreateSsaoBuffer();
     void CreateDepthStencilState();
 
@@ -122,6 +124,10 @@ private:
     ComPtr<ID3D11Texture2D> ambientBuffer_;
     ComPtr<ID3D11RenderTargetView> ambientTarget_;
     ComPtr<ID3D11ShaderResourceView> ambientView_;
+    // Два буфера: линейный albedo и параметры metallic/roughness/Blinn–Phong.
+    std::array<ComPtr<ID3D11Texture2D>, 2> materialBuffers_;
+    std::array<ComPtr<ID3D11RenderTargetView>, 2> materialTargets_;
+    std::array<ComPtr<ID3D11ShaderResourceView>, 2> materialViews_;
     ComPtr<ID3D11Texture2D> ssaoBuffer_;
     ComPtr<ID3D11RenderTargetView> ssaoTarget_;
     ComPtr<ID3D11ShaderResourceView> ssaoView_;

@@ -135,6 +135,8 @@ struct FragmentOutput
     float4 color : SV_Target0;  // линейный HDR-цвет
     float4 normal : SV_Target1; // мировая нормаль и признак поверхности
     float4 ambient : SV_Target2; // отдельно окружающий свет до SSAO
+    float4 albedo : SV_Target3; // базовый цвет в линейном пространстве
+    float4 material : SV_Target4; // metallic, roughness, сила и резкость блика
 };
 
 FragmentOutput main(VertexOutput input)
@@ -144,13 +146,15 @@ FragmentOutput main(VertexOutput input)
     FragmentOutput output;
     output.normal = float4(normal, 1.0f);
     output.ambient = 0.0f;
+    const float4 albedo = albedoTexture.Sample(albedoSampler, input.uv) * baseColor;
+    output.albedo = albedo;
+    output.material = float4(metallic, roughness, specularStrength, shininess);
     if (debugMode > 0.5f) {
         output.color = float4(normal * 0.5f + 0.5f, 1.0f);
         return output;
     }
 
     const float nDotL = saturate(dot(normal, toSun));
-    const float4 albedo = albedoTexture.Sample(albedoSampler, input.uv) * baseColor;
 
     // H — половинный вектор между направлением на свет и на камеру.
     // Защита от нулевой длины нужна, если векторы противоположны или камера

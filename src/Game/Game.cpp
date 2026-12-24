@@ -706,6 +706,8 @@ void Game::DrawGeometryDebug()
     ID3D11DeviceContext* context = device_.Context();
     ID3D11ShaderResourceView* views[] = { device_.GeometryNormalView(), device_.GeometryDepthView() };
     context->PSSetShaderResources(4, 2, views);
+    ID3D11ShaderResourceView* materialViews[] = { device_.MaterialDataView(0), device_.MaterialDataView(1) };
+    context->PSSetShaderResources(8, 2, materialViews);
     ID3D11Buffer* frame = frameConstants_.Get();
     context->PSSetConstantBuffers(0, 1, &frame);
     context->IASetInputLayout(nullptr);
