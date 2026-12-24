@@ -67,6 +67,7 @@ bool Game::OnInit()
     //   --wireframe  — сразу включить wireframe (как F3);
     //   --blinn-phong — начать со старой модели освещения (как F4);
     //   --shadow-map — начать с карты глубины (как F5);
+    //   --geometry-buffer — показать нормали и глубину (как F12);
     //   --no-shadows — контрольный кадр без затенения;
     //   --screenshot — слить GPU-кадр в frame.raw (тестовая утилита: см. ниже).
     const std::wstring commandLine = GetCommandLineW();
@@ -74,6 +75,7 @@ bool Game::OnInit()
     wireframe_ = commandLine.find(L"--wireframe") != std::wstring::npos;
     usePbr_ = commandLine.find(L"--blinn-phong") == std::wstring::npos;
     debugShadow_ = commandLine.find(L"--shadow-map") != std::wstring::npos;
+    debugGeometry_ = commandLine.find(L"--geometry-buffer") != std::wstring::npos;
     shadowsEnabled_ = commandLine.find(L"--no-shadows") == std::wstring::npos;
 
     // --screenshot: тестовая утилита для программной проверки рендера.
@@ -127,6 +129,9 @@ bool Game::InitGraphics()
     }
     if (!bloomExtractShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\bloom-extract.frag.cso") ||
         !bloomBlurShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\bloom-blur.frag.cso")) {
+        return false;
+    }
+    if (!geometryDebugPixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\geometry-debug.frag.cso")) {
         return false;
     }
     if (!shadowVertexShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\shadow.vert.cso") ||
@@ -479,6 +484,9 @@ void Game::HandleCameraInput(float deltaTime)
     if (input_.IsKeyJustPressed(VK_F11)) {
         fxaaEnabled_ = !fxaaEnabled_;
     }
+    if (input_.IsKeyJustPressed(VK_F12)) {
+        debugGeometry_ = !debugGeometry_;
+    }
     // Удержание F6/F7 опускает/поднимает солнце; азимут остаётся постоянным.
     if (input_.IsKeyDown(VK_F6)) {
         sunElevation_ -= kSunSpeed * deltaTime;
@@ -638,11 +646,16 @@ void Game::OnRender()
         DrawShadowDebug();
     } else {
         DrawSky();
+        device_.BeginGeometry();
         DrawScene();
-        if (bloomEnabled_ && !debugNormals_) {
-            DrawBloom();
+        if (debugGeometry_) {
+            DrawGeometryDebug();
+        } else {
+            if (bloomEnabled_ && !debugNormals_) {
+                DrawBloom();
+            }
+            DrawPostProcess();
         }
-        DrawPostProcess();
     }
 
     // Снимок GPU-кадра до Present, включая режим F5.
@@ -654,6 +667,24 @@ void Game::OnRender()
             "Screenshot {} -> {}", ok ? "saved" : "FAILED", dsim::ToUtf8(path)));
     }
     device_.EndFrame();
+}
+
+void Game::DrawGeometryDebug()
+{
+    // Отвязываем DSV/RTV сцены, прежде чем читать те же текстуры как SRV.
+    device_.BeginPostProcess();
+    ID3D11DeviceContext* context = device_.Context();
+    ID3D11ShaderResourceView* views[] = { device_.GeometryNormalView(), device_.GeometryDepthView() };
+    context->PSSetShaderResources(4, 2, views);
+    ID3D11Buffer* frame = frameConstants_.Get();
+    context->PSSetConstantBuffers(0, 1, &frame);
+    context->IASetInputLayout(nullptr);
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    context->VSSetShader(shadowDebugVertexShader_.Get(), nullptr, 0);
+    context->PSSetShader(geometryDebugPixelShader_.Get(), nullptr, 0);
+    context->RSSetState(rasterizerSolid_.Get());
+    context->OMSetDepthStencilState(debugDepthState_.Get(), 0);
+    context->Draw(3, 0);
 }
 
 void Game::DrawBloom()

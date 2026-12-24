@@ -126,6 +126,7 @@ private:
     void DrawPostProcess();
     void DrawBloom();
     void DrawShadowDebug();
+    void DrawGeometryDebug();
 
     // Читает ввод и двигает активную камеру (F1 — режим, F2/F3 — отладка).
     void HandleCameraInput(float deltaTime);
@@ -147,6 +148,7 @@ private:
     dsim::gfx::VertexShader shadowVertexShader_;
     dsim::gfx::VertexShader shadowDebugVertexShader_;
     dsim::gfx::PixelShader shadowDebugPixelShader_;
+    dsim::gfx::PixelShader geometryDebugPixelShader_;
     dsim::gfx::InputLayout inputLayout_;
     // Текстуры принадлежат Game и переживают материалы в renderObjects_.
     dsim::gfx::Texture checkerTexture_;
@@ -184,6 +186,7 @@ private:
     bool debugNormals_ = false;
     bool usePbr_ = true;
     bool debugShadow_ = false;
+    bool debugGeometry_ = false;
     bool cloudsEnabled_ = true;
     bool useAces_ = false;
     bool bloomEnabled_ = true;

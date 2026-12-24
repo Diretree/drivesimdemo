@@ -42,6 +42,7 @@ bool Device::Init(const DeviceConfig& config)
     CreateBloomBuffers();
     CreatePostSampler();
     CreateDepthBuffer();
+    CreateNormalBuffer();
     CreateDepthStencilState();
     return true;
 }
@@ -235,20 +236,18 @@ void Device::CreatePostSampler()
 
 void Device::CreateDepthBuffer()
 {
-    // D24S8: 24 бита глубины + 8 бит stencil. Stencil пока не используется,
-    // но это стандартный формат (дешевле отдельных D32F + S8, совместим со
-    // всем). Глубина НЕлинейна: точность выше около камеры — поэтому near
-    // не стоит делать слишком маленьким (Z-fighting, см. теория M2).
+    // Одна текстура с типом памяти R24G8_TYPELESS. Разные представления
+    // позволяют использовать её как depth/stencil и затем читать глубину.
     D3D11_TEXTURE2D_DESC desc {};
     desc.Width = width_;
     desc.Height = height_;
     desc.MipLevels = 1;
     desc.ArraySize = 1;
-    desc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+    desc.Format = DXGI_FORMAT_R24G8_TYPELESS;
     desc.SampleDesc.Count = 1;      // без MSAA (как и backbuffer)
     desc.SampleDesc.Quality = 0;
     desc.Usage = D3D11_USAGE_DEFAULT;
-    desc.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+    desc.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
     desc.CPUAccessFlags = 0;
     desc.MiscFlags = 0;
 
@@ -257,9 +256,44 @@ void Device::CreateDepthBuffer()
     depthStencilBuffer_.Attach(rawTexture);
 
     ID3D11DepthStencilView* rawDepthStencilView = nullptr;
-    DSIM_REQUIRE(device_->CreateDepthStencilView(depthStencilBuffer_.Get(),
-                                                 /*pDesc=*/nullptr, &rawDepthStencilView));
+    D3D11_DEPTH_STENCIL_VIEW_DESC depthDesc {};
+    depthDesc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+    depthDesc.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
+    DSIM_REQUIRE(device_->CreateDepthStencilView(depthStencilBuffer_.Get(), &depthDesc,
+                                                 &rawDepthStencilView));
     depthStencilView_.Attach(rawDepthStencilView);
+
+    D3D11_SHADER_RESOURCE_VIEW_DESC readDesc {};
+    readDesc.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
+    readDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+    readDesc.Texture2D.MipLevels = 1;
+    ID3D11ShaderResourceView* readView = nullptr;
+    DSIM_REQUIRE(device_->CreateShaderResourceView(depthStencilBuffer_.Get(), &readDesc, &readView));
+    depthReadView_.Attach(readView);
+}
+
+void Device::CreateNormalBuffer()
+{
+    // RGBA16F хранит отрицательные и положительные компоненты мировой нормали.
+    // Альфа = 0 обозначает фон, альфа = 1 — поверхность сцены.
+    D3D11_TEXTURE2D_DESC desc {};
+    desc.Width = width_;
+    desc.Height = height_;
+    desc.MipLevels = 1;
+    desc.ArraySize = 1;
+    desc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+    desc.SampleDesc.Count = 1;
+    desc.Usage = D3D11_USAGE_DEFAULT;
+    desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    ID3D11Texture2D* texture = nullptr;
+    DSIM_REQUIRE(device_->CreateTexture2D(&desc, nullptr, &texture));
+    normalBuffer_.Attach(texture);
+    ID3D11RenderTargetView* target = nullptr;
+    DSIM_REQUIRE(device_->CreateRenderTargetView(texture, nullptr, &target));
+    normalTarget_.Attach(target);
+    ID3D11ShaderResourceView* view = nullptr;
+    DSIM_REQUIRE(device_->CreateShaderResourceView(texture, nullptr, &view));
+    normalView_.Attach(view);
 }
 
 void Device::CreateDepthStencilState()
@@ -287,8 +321,8 @@ void Device::CreateDepthStencilState()
 void Device::BeginFrame(const float clearColor[4], bool hdrScene)
 {
     // Текстуру нельзя одновременно читать как SRV и писать в неё как RTV.
-    ID3D11ShaderResourceView* empty[] = { nullptr, nullptr };
-    context_->PSSetShaderResources(2, 2, empty);
+    ID3D11ShaderResourceView* empty[] = { nullptr, nullptr, nullptr, nullptr };
+    context_->PSSetShaderResources(2, 4, empty);
     ID3D11RenderTargetView* target = hdrScene ? hdrSceneTarget_.Get() : renderTargetView_.Get();
     ID3D11RenderTargetView* renderTargets[] = { target };
     context_->OMSetRenderTargets(1, renderTargets, depthStencilView_.Get());
@@ -313,9 +347,18 @@ void Device::BeginFrame(const float clearColor[4], bool hdrScene)
     //    Глубина очищается ЕДИНИЦЕЙ (максимальное удаление): тогда любой
     //    объект пройдёт depth test (LESS_EQUAL) на первом же кадре.
     context_->ClearRenderTargetView(target, clearColor);
+    const float noNormal[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    context_->ClearRenderTargetView(normalTarget_.Get(), noNormal);
     context_->ClearDepthStencilView(depthStencilView_.Get(),
                                     D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL,
                                     /*Depth=*/1.0f, /*Stencil=*/0);
+}
+
+void Device::BeginGeometry()
+{
+    // MRT: пиксельный шейдер выводит цвет в target 0, нормаль — в target 1.
+    ID3D11RenderTargetView* targets[] = { hdrSceneTarget_.Get(), normalTarget_.Get() };
+    context_->OMSetRenderTargets(2, targets, depthStencilView_.Get());
 }
 
 void Device::BeginPostProcess()
@@ -427,8 +470,8 @@ void Device::Resize(uint32_t width, uint32_t height)
 
     // Отвязываем представления перед освобождением и пересозданием буферов.
     context_->OMSetRenderTargets(0, nullptr, nullptr);
-    ID3D11ShaderResourceView* empty[] = { nullptr, nullptr };
-    context_->PSSetShaderResources(2, 2, empty);
+    ID3D11ShaderResourceView* empty[] = { nullptr, nullptr, nullptr, nullptr };
+    context_->PSSetShaderResources(2, 4, empty);
     renderTargetView_.Reset();
     hdrSceneView_.Reset();
     hdrSceneTarget_.Reset();
@@ -441,7 +484,11 @@ void Device::Resize(uint32_t width, uint32_t height)
 
     // DSV тоже освобождаем: depth-текстура пересоздаётся под новый размер.
     depthStencilView_.Reset();
+    depthReadView_.Reset();
     depthStencilBuffer_.Reset();
+    normalView_.Reset();
+    normalTarget_.Reset();
+    normalBuffer_.Reset();
 
     // BufferCount = 0 — сохранить текущее количество буферов.
     DSIM_REQUIRE(swapChain_->ResizeBuffers(
@@ -453,6 +500,7 @@ void Device::Resize(uint32_t width, uint32_t height)
     CreateHdrScene();
     CreateBloomBuffers();
     CreateDepthBuffer();
+    CreateNormalBuffer();
 
     LogWrite(LogLevel::Info, std::format("Swap chain resized: {}x{}", width_, height_));
 }
@@ -462,7 +510,11 @@ void Device::Shutdown()
     // Освобождение в обратном порядке создания. ComPtr сам вызовет Release().
     depthStencilState_.Reset();
     depthStencilView_.Reset();
+    depthReadView_.Reset();
     depthStencilBuffer_.Reset();
+    normalView_.Reset();
+    normalTarget_.Reset();
+    normalBuffer_.Reset();
     hdrSceneView_.Reset();
     hdrSceneTarget_.Reset();
     hdrScene_.Reset();

@@ -47,6 +47,8 @@ public:
 
     // Начать кадр: установить render target, viewport, очистить буфер.
     void BeginFrame(const float clearColor[4], bool hdrScene);
+    // Помимо цвета сцены записывать нормали в отдельный render target.
+    void BeginGeometry();
     // Переключиться с HDR-текстуры на backbuffer для полноэкранного прохода.
     void BeginPostProcess();
     // Установить один из двух HDR-буферов половинного разрешения.
@@ -75,6 +77,8 @@ public:
     [[nodiscard]] ID3D11ShaderResourceView* HdrSceneView() const { return hdrSceneView_.Get(); }
     [[nodiscard]] ID3D11ShaderResourceView* BloomView(uint32_t index) const { return bloomViews_[index].Get(); }
     [[nodiscard]] ID3D11SamplerState* PostSampler() const { return postSampler_.Get(); }
+    [[nodiscard]] ID3D11ShaderResourceView* GeometryNormalView() const { return normalView_.Get(); }
+    [[nodiscard]] ID3D11ShaderResourceView* GeometryDepthView() const { return depthReadView_.Get(); }
 
 private:
     bool CreateDevice();
@@ -84,6 +88,7 @@ private:
     void CreateBloomBuffers();
     void CreatePostSampler();
     void CreateDepthBuffer();
+    void CreateNormalBuffer();
     void CreateDepthStencilState();
 
     DXGI_SWAP_CHAIN_DESC1 BuildSwapChainDesc() const;
@@ -105,6 +110,10 @@ private:
     // Пересоздаётся в Resize() вместе с render target'ом.
     ComPtr<ID3D11Texture2D> depthStencilBuffer_;
     ComPtr<ID3D11DepthStencilView> depthStencilView_;
+    ComPtr<ID3D11ShaderResourceView> depthReadView_;
+    ComPtr<ID3D11Texture2D> normalBuffer_;
+    ComPtr<ID3D11RenderTargetView> normalTarget_;
+    ComPtr<ID3D11ShaderResourceView> normalView_;
 
     // Состояние depth-stencil (M2): включает depth test (DepthEnable=TRUE).
     // Создаётся ОДИН раз (от размера буфера не зависит), биндится каждый кадр

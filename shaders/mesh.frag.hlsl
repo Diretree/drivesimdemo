@@ -129,13 +129,21 @@ float3 ShadeBlinnPhong(float3 albedo, float nDotL, float nDotH, float visibility
     return albedo * ambientLight + direct * visibility;
 }
 
-// SV_Target — линейный HDR-буфер; преобразование цвета происходит позже.
-float4 main(VertexOutput input) : SV_Target
+struct FragmentOutput
+{
+    float4 color : SV_Target0;  // линейный HDR-цвет
+    float4 normal : SV_Target1; // мировая нормаль и признак поверхности
+};
+
+FragmentOutput main(VertexOutput input)
 {
     // Интерполяция меняет длину нормали, поэтому нормализуем её на пиксель.
     const float3 normal = normalize(input.normal);
+    FragmentOutput output;
+    output.normal = float4(normal, 1.0f);
     if (debugMode > 0.5f) {
-        return float4(normal * 0.5f + 0.5f, 1.0f);
+        output.color = float4(normal * 0.5f + 0.5f, 1.0f);
+        return output;
     }
 
     const float nDotL = saturate(dot(normal, toSun));
@@ -161,5 +169,6 @@ float4 main(VertexOutput input) : SV_Target
     } else {
         lighting = ShadeBlinnPhong(albedo.rgb, nDotL, nDotH, visibility, ambientLight);
     }
-    return float4(lighting, albedo.a);
+    output.color = float4(lighting, albedo.a);
+    return output;
 }
