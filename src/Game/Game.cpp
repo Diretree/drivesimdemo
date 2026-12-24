@@ -911,7 +911,15 @@ void Game::OnRender()
     frameConstants.shadowTexel = shadowsEnabled_ ? 1.0f / dsim::kShadowSize : 0.0f;
     if (shadowsEnabled_ || debugShadow_) {
         frameConstants.cascadeEnds = dsim::kCascadeEnds;
-        frameConstants.lightViewProj = dsim::BuildShadowMatrices(view, projection, frameConstants.toSun);
+        // Город: теневой объём продлеваем в сторону солнца сильнее демо-сцены —
+        // здания до 48 м тянут тень примерно на 35 м при солнце ~54°. Иначе
+        // при движении камеры тени высоких зданий «появляются и исчезают» на
+        // границе объёма (обоснование — в комментарии к casterMargin в
+        // ShadowCascades.h). При очень низком солнце тень может обрезаться —
+        // уточним в задаче «Освещение города».
+        const float casterMargin = cityLoaded_ ? 96.0f : 24.0f;
+        frameConstants.lightViewProj = dsim::BuildShadowMatrices(
+            view, projection, frameConstants.toSun, casterMargin);
         RenderShadowMap(frameConstants);
     }
     // Возвращаем камеру после прохода со стороны солнца.

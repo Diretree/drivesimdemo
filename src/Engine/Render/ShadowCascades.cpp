@@ -6,7 +6,8 @@ namespace dsim {
 
 ShadowMatrices BuildShadowMatrices(const DirectX::XMMATRIX& view,
                                    const DirectX::XMMATRIX& projection,
-                                   const DirectX::XMFLOAT3& toSun)
+                                   const DirectX::XMFLOAT3& toSun,
+                                   float casterMargin)
 {
     using namespace DirectX;
     // Оси света фиксированы в мире. При солнце в зените берём запасную ось up.
@@ -33,11 +34,11 @@ ShadowMatrices BuildShadowMatrices(const DirectX::XMMATRIX& view,
         const float y = std::round(XMVectorGetY(center) / step) * step;
         const float z = XMVectorGetZ(center);
         // В сторону солнца оставляем место для объектов за границей видимого
-        // объёма, которые ещё могут бросать тень на площадку.
-        constexpr float kCasterMargin = 24.0f;
+        // объёма, которые ещё могут бросать тень на площадку (casterMargin —
+        // обоснование в комментарии к объявлению).
         matrices[i] = lightView * XMMatrixOrthographicOffCenterLH(
             x - radius, x + radius, y - radius, y + radius,
-            z - radius - kCasterMargin, z + radius);
+            z - radius - casterMargin, z + radius);
     }
     return matrices;
 }

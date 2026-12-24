@@ -102,6 +102,121 @@ void PushCityVertex(std::vector<MeshVertex>& vertices,
     vertices.push_back(vertex);
 }
 
+// Векторное произведение (z-компонента) для треугольника (o, a, b) в плоскости
+// (x, z): > 0 — поворот влево (против часовой), < 0 — вправо. Знак определяет,
+// выпуклая ли вершина 'a' относительно направления обхода кольца.
+float Cross2D(const DirectX::XMFLOAT2& o, const DirectX::XMFLOAT2& a,
+              const DirectX::XMFLOAT2& b)
+{
+    return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+}
+
+// Лежит ли точка p внутри треугольника (a, b, c)? Точка на границе считается
+// лежащей внутри (консервативно: такой вершина не образует «ухо»).
+bool PointInTriangle(const DirectX::XMFLOAT2& p,
+                     const DirectX::XMFLOAT2& a,
+                     const DirectX::XMFLOAT2& b,
+                     const DirectX::XMFLOAT2& c)
+{
+    const float d1 = Cross2D(a, b, p);
+    const float d2 = Cross2D(b, c, p);
+    const float d3 = Cross2D(c, a, p);
+    const bool hasNegative = d1 < 0.0f || d2 < 0.0f || d3 < 0.0f;
+    const bool hasPositive = d1 > 0.0f || d2 > 0.0f || d3 > 0.0f;
+    // Все три произведения одного знака (или среди них нули) — точка внутри.
+    return !(hasNegative && hasPositive);
+}
+
+// Триангуляция простого полигона «отрезанием ушей» (ear clipping). Возвращает
+// список индексов вершин: каждый треугольник — три последующих элемента,
+// индексы относятся к входному кольцу. Порядок обхода сохраняется, поэтому
+// нормаль получаемых треугольников совпадает с направлением веера в порядке
+// кольца (у крышки при площади кольца < 0 это +Y).
+//
+// Зачем не веер от центроида (прежний вариант): у невыпуклых полигонов
+// (дома с дворами, Г/П-образные — 54 из 114 в block.json) веерные треугольники
+// выходят за контур: над крышей повисают «козырьки» — треугольники, которых в
+// здании нет, и они бросают ложные тени.
+//
+// Метод: «ухо» — треугольник (prev, curr, next) выпуклой вершины, внутри
+// которого нет ни одной другой вершины полигона. Отрезаем ухо (удаляем curr)
+// и повторяем, пока не останется три вершины. Худший случай O(n^3), но
+// контуры малы (до 25 вершин в данных) — быстрее веера не станет заметно.
+//
+// Требования: кольцо простое (без самопересечений — проверено на данных
+// block.json) и невырожденное. Если ухо не найдено (такого кольца быть не
+// должно), возвращает пустой вектор — вызывающий сторона решает, чем заменить.
+std::vector<uint32_t> TriangulateRing(
+    const std::vector<DirectX::XMFLOAT2>& ring)
+{
+    std::vector<uint32_t> triangles;
+    const size_t n = ring.size();
+    if (n < 3) {
+        return triangles;
+    }
+
+    // Знак выпуклости: при площади кольца < 0 (обход «по часовой» на чертеже
+    // x-вправо/z-вверх) выпуклая вершина даёт правый поворот (cross < 0),
+    // при площади > 0 — левый. Умножение на areaSign сводит оба случая.
+    const float areaSign = SignedRingArea(ring) < 0.0f ? -1.0f : 1.0f;
+
+    // Рабочий список индексов вершин кольца; уши отрезаем удалением из него.
+    std::vector<uint32_t> polygon;
+    polygon.reserve(n);
+    for (uint32_t i = 0; i < n; ++i) {
+        polygon.push_back(i);
+    }
+
+    while (polygon.size() > 3) {
+        bool earFound = false;
+        const size_t m = polygon.size();
+        for (size_t i = 0; i < m && !earFound; ++i) {
+            const size_t prevIndex = (i + m - 1) % m;
+            const size_t nextIndex = (i + 1) % m;
+            const DirectX::XMFLOAT2& prev = ring[polygon[prevIndex]];
+            const DirectX::XMFLOAT2& curr = ring[polygon[i]];
+            const DirectX::XMFLOAT2& next = ring[polygon[nextIndex]];
+
+            // Выпуклая вершина (знак с учётом обхода кольца) — кандидат в ухо.
+            if (Cross2D(prev, curr, next) * areaSign <= 0.0f) {
+                continue;
+            }
+            // Ухо: внутри треугольника кандидата нет других вершин полигона.
+            bool containsVertex = false;
+            for (size_t j = 0; j < m; ++j) {
+                if (j == prevIndex || j == i || j == nextIndex) {
+                    continue;
+                }
+                if (PointInTriangle(ring[polygon[j]], prev, curr, next)) {
+                    containsVertex = true;
+                    break;
+                }
+            }
+            if (containsVertex) {
+                continue;
+            }
+
+            // Отрезаем ухо: треугольник в порядке кольца, вершину curr — нет.
+            triangles.push_back(polygon[prevIndex]);
+            triangles.push_back(polygon[i]);
+            triangles.push_back(polygon[nextIndex]);
+            polygon.erase(polygon.begin() + static_cast<std::ptrdiff_t>(i));
+            earFound = true;
+        }
+        if (!earFound) {
+            // Ушей нет: самопересечения или вырожденное кольцо — триангулировать
+            // нечего (на валидных данных не случается).
+            return {};
+        }
+    }
+
+    // Последние три вершины — финальный треугольник.
+    triangles.push_back(polygon[0]);
+    triangles.push_back(polygon[1]);
+    triangles.push_back(polygon[2]);
+    return triangles;
+}
+
 } // namespace
 
 std::unique_ptr<Mesh> MeshFactory::CreateCube()
@@ -270,15 +385,23 @@ std::unique_ptr<Mesh> MeshFactory::CreatePrism(
 
     const size_t n = oriented.size();
 
-    // Центроид кольца — вершина вееров крыши и основания.
-    float centerX = 0.0f;
-    float centerZ = 0.0f;
-    for (const auto& point : oriented) {
-        centerX += point.x;
-        centerZ += point.y;
-    }
-    centerX /= static_cast<float>(n);
-    centerZ /= static_cast<float>(n);
+    // Триангуляция контура крыши и основания «отрезанием ушей» (см.
+    // TriangulateRing): корректна и для невыпуклых колец. Пустой вектор —
+    // вырожденное/самопересекающееся кольцо; тогда падаем на веер от центроида.
+    const std::vector<uint32_t> capTriangles = TriangulateRing(oriented);
+
+    // Центроид кольца нужен только для запасного веера от центроида
+    // (вырожденные/самопересекающиеся контуры; см. TriangulateRing).
+    const DirectX::XMFLOAT2 centroid = [&oriented, n]() {
+        float cx = 0.0f;
+        float cz = 0.0f;
+        for (const auto& point : oriented) {
+            cx += point.x;
+            cz += point.y;
+        }
+        return DirectX::XMFLOAT2 { cx / static_cast<float>(n),
+                                   cz / static_cast<float>(n) };
+    }();
 
     auto mesh = std::make_unique<Mesh>();
     auto& vertices = mesh->GetVertices();
@@ -321,35 +444,56 @@ std::unique_ptr<Mesh> MeshFactory::CreatePrism(
         alongU += edgeLength;
     }
 
-    // --- Крыша: веер от центроида, нормаль +Y ---
-    const uint32_t roofCenter = static_cast<uint32_t>(vertices.size());
-    PushCityVertex(vertices, { centerX, height, centerZ }, upNormal,
-                   { centerX * kUvScale, centerZ * kUvScale });
+    // --- Крыша: триангулированный контур, нормаль +Y ---
+    // Вершины кольца добавляются один раз — их используют и треугольники
+    // «ушей», и запасной веер.
+    const uint32_t roofBase = static_cast<uint32_t>(vertices.size());
     for (const auto& point : oriented) {
         PushCityVertex(vertices, { point.x, height, point.y }, upNormal,
                        { point.x * kUvScale, point.y * kUvScale });
     }
-    for (size_t i = 0; i < n; ++i) {
-        const size_t next = (i + 1) % n;
-        // Веер (c, p_i, p_{i+1}) в порядке кольца (площадь < 0) даёт +Y.
-        indices.push_back(roofCenter);
-        indices.push_back(static_cast<uint32_t>(roofCenter + 1 + i));
-        indices.push_back(static_cast<uint32_t>(roofCenter + 1 + next));
+    if (!capTriangles.empty()) {
+        // Порядок кольца сохранён → нормаль +Y (то же соглашение, что у веера).
+        for (const uint32_t index : capTriangles) {
+            indices.push_back(roofBase + index);
+        }
+    } else {
+        // Запасной веер от центроида для вырожденных/самопересекающихся колец
+        // (на валидных данных не случается). У невыпуклого контура веер вышел
+        // бы за здание — известный артефакт, но меш остаётся валидным.
+        const uint32_t roofCenter = static_cast<uint32_t>(vertices.size());
+        PushCityVertex(vertices, { centroid.x, height, centroid.y }, upNormal,
+                       { centroid.x * kUvScale, centroid.y * kUvScale });
+        for (size_t i = 0; i < n; ++i) {
+            const size_t next = (i + 1) % n;
+            indices.push_back(roofCenter);
+            indices.push_back(roofBase + static_cast<uint32_t>(i));
+            indices.push_back(roofBase + static_cast<uint32_t>(next));
+        }
     }
 
-    // --- Основание: веер в обратном порядке, нормаль -Y ---
-    const uint32_t floorCenter = static_cast<uint32_t>(vertices.size());
-    PushCityVertex(vertices, { centerX, 0.0f, centerZ }, downNormal,
-                   { centerX * kUvScale, centerZ * kUvScale });
+    // --- Основание: та же триангуляция в обратном порядке, нормаль -Y ---
+    const uint32_t floorBase = static_cast<uint32_t>(vertices.size());
     for (const auto& point : oriented) {
         PushCityVertex(vertices, { point.x, 0.0f, point.y }, downNormal,
                        { point.x * kUvScale, point.y * kUvScale });
     }
-    for (size_t i = 0; i < n; ++i) {
-        const size_t next = (i + 1) % n;
-        indices.push_back(floorCenter);
-        indices.push_back(static_cast<uint32_t>(floorCenter + 1 + next));
-        indices.push_back(static_cast<uint32_t>(floorCenter + 1 + i));
+    if (!capTriangles.empty()) {
+        for (size_t t = 0; t < capTriangles.size(); t += 3) {
+            indices.push_back(floorBase + capTriangles[t]);
+            indices.push_back(floorBase + capTriangles[t + 2]);
+            indices.push_back(floorBase + capTriangles[t + 1]);
+        }
+    } else {
+        const uint32_t floorCenter = static_cast<uint32_t>(vertices.size());
+        PushCityVertex(vertices, { centroid.x, 0.0f, centroid.y }, downNormal,
+                       { centroid.x * kUvScale, centroid.y * kUvScale });
+        for (size_t i = 0; i < n; ++i) {
+            const size_t next = (i + 1) % n;
+            indices.push_back(floorCenter);
+            indices.push_back(floorBase + static_cast<uint32_t>(next));
+            indices.push_back(floorBase + static_cast<uint32_t>(i));
+        }
     }
 
     return mesh;
@@ -475,16 +619,11 @@ std::unique_ptr<Mesh> MeshFactory::CreateFlatPolygon(
         return nullptr;
     }
 
-    // Тот же веер от центроида, что и крыша в CreatePrism: нормаль +Y.
+    // Та же триангуляция «отрезанием ушей», что и у крыши в CreatePrism:
+    // полигон парка/эстрады может быть невыпуклым, веер от центроида
+    // вышел бы за контур.
     const size_t n = oriented.size();
-    float centerX = 0.0f;
-    float centerZ = 0.0f;
-    for (const auto& point : oriented) {
-        centerX += point.x;
-        centerZ += point.y;
-    }
-    centerX /= static_cast<float>(n);
-    centerZ /= static_cast<float>(n);
+    const std::vector<uint32_t> capTriangles = TriangulateRing(oriented);
 
     auto mesh = std::make_unique<Mesh>();
     auto& vertices = mesh->GetVertices();
@@ -493,18 +632,36 @@ std::unique_ptr<Mesh> MeshFactory::CreateFlatPolygon(
     constexpr float kUvScale = 0.125f; // 8 метров на повтор текстуры
     const DirectX::XMFLOAT3 normal { 0.0f, 1.0f, 0.0f };
 
-    const uint32_t centerIndex = static_cast<uint32_t>(vertices.size());
-    PushCityVertex(vertices, { centerX, y, centerZ }, normal,
-                   { centerX * kUvScale, centerZ * kUvScale });
+    const uint32_t base = static_cast<uint32_t>(vertices.size());
     for (const auto& point : oriented) {
         PushCityVertex(vertices, { point.x, y, point.y }, normal,
                        { point.x * kUvScale, point.y * kUvScale });
     }
+    if (!capTriangles.empty()) {
+        // Порядок кольца сохранён → нормаль +Y.
+        for (const uint32_t index : capTriangles) {
+            indices.push_back(base + index);
+        }
+        return mesh;
+    }
+
+    // Запасной веер от центроида (вырожденное/самопересекающееся кольцо).
+    float centerX = 0.0f;
+    float centerZ = 0.0f;
+    for (const auto& point : oriented) {
+        centerX += point.x;
+        centerZ += point.y;
+    }
+    centerX /= static_cast<float>(n);
+    centerZ /= static_cast<float>(n);
+    const uint32_t centerIndex = static_cast<uint32_t>(vertices.size());
+    PushCityVertex(vertices, { centerX, y, centerZ }, normal,
+                   { centerX * kUvScale, centerZ * kUvScale });
     for (size_t i = 0; i < n; ++i) {
         const size_t next = (i + 1) % n;
         indices.push_back(centerIndex);
-        indices.push_back(static_cast<uint32_t>(centerIndex + 1 + i));
-        indices.push_back(static_cast<uint32_t>(centerIndex + 1 + next));
+        indices.push_back(base + static_cast<uint32_t>(i));
+        indices.push_back(base + static_cast<uint32_t>(next));
     }
 
     return mesh;
