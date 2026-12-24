@@ -123,6 +123,9 @@ bool Game::InitGraphics()
     if (!pixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\mesh.frag.cso")) {
         return false;
     }
+    if (!lightingPixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\lighting.frag.cso")) {
+        return false;
+    }
     if (!skyPixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\sky.frag.cso")) {
         return false;
     }
@@ -663,6 +666,7 @@ void Game::OnRender()
             if (ssaoEnabled_ && !debugNormals_) {
                 DrawSsao();
             }
+            DrawLighting();
             if (bloomEnabled_ && !debugNormals_) {
                 DrawBloom();
             }
@@ -679,6 +683,27 @@ void Game::OnRender()
             "Screenshot {} -> {}", ok ? "saved" : "FAILED", dsim::ToUtf8(path)));
     }
     device_.EndFrame();
+}
+
+void Game::DrawLighting()
+{
+    device_.BeginLighting();
+    ID3D11DeviceContext* context = device_.Context();
+    ID3D11ShaderResourceView* geometry[] = { device_.GeometryNormalView(), device_.GeometryDepthView() };
+    ID3D11ShaderResourceView* materials[] = { device_.MaterialDataView(0), device_.MaterialDataView(1) };
+    context->PSSetShaderResources(4, 2, geometry);
+    context->PSSetShaderResources(8, 2, materials);
+    ID3D11Buffer* frame = frameConstants_.Get();
+    context->PSSetConstantBuffers(0, 1, &frame);
+    ID3D11SamplerState* shadowSampler = shadowSampler_.Get();
+    context->PSSetSamplers(1, 1, &shadowSampler);
+    context->IASetInputLayout(nullptr);
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    context->VSSetShader(shadowDebugVertexShader_.Get(), nullptr, 0);
+    context->PSSetShader(lightingPixelShader_.Get(), nullptr, 0);
+    context->RSSetState(rasterizerSolid_.Get());
+    context->OMSetDepthStencilState(debugDepthState_.Get(), 0);
+    context->Draw(3, 0);
 }
 
 void Game::DrawSsao()

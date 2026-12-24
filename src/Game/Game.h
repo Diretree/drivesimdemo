@@ -125,6 +125,7 @@ private:
     bool InitShadowMap();
     void RenderShadowMap(const FrameConstants& frameConstants);
     void DrawScene();
+    void DrawLighting();
     void DrawSky();
     void DrawPostProcess();
     void DrawBloom();
@@ -145,6 +146,7 @@ private:
     dsim::gfx::Device device_;
     dsim::gfx::VertexShader vertexShader_;
     dsim::gfx::PixelShader pixelShader_;
+    dsim::gfx::PixelShader lightingPixelShader_;
     dsim::gfx::PixelShader skyPixelShader_;
     dsim::gfx::PixelShader postPixelShader_;
     dsim::gfx::PixelShader bloomExtractShader_;

@@ -49,6 +49,8 @@ public:
     void BeginFrame(const float clearColor[4], bool hdrScene);
     // Помимо цвета сцены записывать нормали и параметры материала.
     void BeginGeometry();
+    // Рассчитать освещение по готовым буферам геометрии.
+    void BeginLighting();
     // Переключиться с HDR-текстуры на backbuffer для полноэкранного прохода.
     void BeginPostProcess();
     // Установить один из двух HDR-буферов половинного разрешения.

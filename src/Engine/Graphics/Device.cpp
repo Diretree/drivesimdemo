@@ -436,10 +436,21 @@ void Device::BeginFrame(const float clearColor[4], bool hdrScene)
 
 void Device::BeginGeometry()
 {
-    // MRT: цвет, нормаль, фоновый свет, albedo и параметры материала.
-    ID3D11RenderTargetView* targets[] = { hdrSceneTarget_.Get(), normalTarget_.Get(), ambientTarget_.Get(),
-                                          materialTargets_[0].Get(), materialTargets_[1].Get() };
+    // G-buffer: albedo, нормаль и параметры материала. Глубина — отдельно.
+    ID3D11RenderTargetView* targets[] = { materialTargets_[0].Get(), normalTarget_.Get(), materialTargets_[1].Get() };
     context_->OMSetRenderTargets(ARRAYSIZE(targets), targets, depthStencilView_.Get());
+}
+
+void Device::BeginLighting()
+{
+    // Переключение отвязывает буферы геометрии и DSV перед их чтением.
+    ID3D11RenderTargetView* targets[] = { hdrSceneTarget_.Get(), ambientTarget_.Get() };
+    context_->OMSetRenderTargets(ARRAYSIZE(targets), targets, nullptr);
+    D3D11_VIEWPORT viewport {};
+    viewport.Width = static_cast<float>(width_);
+    viewport.Height = static_cast<float>(height_);
+    viewport.MaxDepth = 1.0f;
+    context_->RSSetViewports(1, &viewport);
 }
 
 void Device::BeginPostProcess()
