@@ -1,5 +1,6 @@
 // Приближённое безоблачное небо: художественный градиент, не физическая модель.
 #include "mesh.hlsli"
+#include "sky.hlsli"
 
 float3 ToDisplay(float3 linearColor)
 {
@@ -18,18 +19,7 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     const float4 world = mul(clip, invViewProj);
     const float3 direction = normalize(world.xyz / world.w - cameraPosition);
 
-    // Цвета заданы в линейном пространстве: светлый горизонт и голубой зенит.
-    const float3 horizon = float3(0.52f, 0.65f, 0.80f);
-    const float3 zenith = float3(0.07f, 0.22f, 0.52f);
-    const float elevation = saturate(direction.y);
-    const float3 daySky = lerp(horizon, zenith, pow(elevation, 0.45f));
-    const float3 nightSky = lerp(float3(0.025f, 0.035f, 0.065f),
-                                 float3(0.004f, 0.009f, 0.025f), elevation);
-    // Закатная полоса появляется около горизонта, когда солнце низко.
-    const float sunset = 1.0f - smoothstep(0.0f, 0.35f, abs(toSun.y));
-    const float horizonBand = pow(1.0f - elevation, 4.0f);
-    const float3 sky = lerp(nightSky, daySky, daylight) +
-        float3(0.30f, 0.09f, 0.015f) * sunset * daylight * horizonBand;
+    const float3 sky = SkyRadiance(direction.y, daylight, toSun.y);
 
     // Угловой радиус диска около 0,27°; smoothstep сглаживает край.
     const float alignment = dot(direction, toSun);

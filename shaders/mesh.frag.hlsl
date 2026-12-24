@@ -1,5 +1,6 @@
 // Освещение считаем в линейном пространстве до вывода в RGBA8.
 #include "mesh.hlsli"
+#include "sky.hlsli"
 
 Texture2D albedoTexture : register(t0);
 SamplerState albedoSampler : register(s0);
@@ -55,6 +56,19 @@ float SunVisibility(float3 worldPosition, float viewDepth)
 
 static const float kPi = 3.14159265f;
 
+float3 AmbientFromSky(float3 normal)
+{
+    // Цвета берутся из той же функции, что рисует небо. Направленная
+    // полусферическая оценка не заменяет точное интегрирование всего неба.
+    const float3 horizon = SkyRadiance(0.0f, daylight, toSun.y);
+    const float3 zenith = SkyRadiance(1.0f, daylight, toSun.y);
+    // 0,4 — художественная сила фонового освещения; солнце учитывается отдельно.
+    const float3 fromSky = 0.4f * lerp(horizon, zenith, 0.5f);
+    // Земля отражает слабый свет снизу, а не светит так же ярко, как небо.
+    const float3 fromGround = skyAmbient * 0.3f;
+    return lerp(fromGround, fromSky, saturate(normal.y * 0.5f + 0.5f));
+}
+
 float DistributionGGX(float nDotH, float alphaSq)
 {
     // D: доля микрограней, ориентированных для отражения света в камеру.
@@ -75,15 +89,16 @@ float3 FresnelSchlick(float vDotH, float3 f0)
     return f0 + (1.0f - f0) * (t * t * t * t * t);
 }
 
-float3 ShadePbr(float3 albedo, float nDotL, float nDotV, float nDotH, float vDotH, float visibility)
+float3 ShadePbr(float3 albedo, float nDotL, float nDotV, float nDotH, float vDotH,
+                float visibility, float3 ambientLight)
 {
     // При нормальном падении обычный пластик отражает около 4% света.
     // У металла отражение окрашено, рассеянной составляющей нет.
     const float metal = saturate(metallic);
     const float3 f0 = lerp(0.04f.xxx, albedo, metal);
     const float3 diffuseColor = albedo * (1.0f - metal);
-    // Грубая оценка отражения однородного неба, без карт окружения.
-    const float3 ambient = skyAmbient * (diffuseColor * (1.0f - f0) + f0);
+    // Приближение фонового света, без отражений окружающих объектов.
+    const float3 ambient = ambientLight * (diffuseColor * (1.0f - f0) + f0);
     if (nDotL <= 0.0f || nDotV <= 0.0f) {
         return ambient;
     }
@@ -101,12 +116,13 @@ float3 ShadePbr(float3 albedo, float nDotL, float nDotV, float nDotH, float vDot
     return ambient + (diffuse + specular) * sunColor * sunIntensity * nDotL * visibility;
 }
 
-float3 ShadeBlinnPhong(float3 albedo, float nDotL, float nDotH, float visibility)
+float3 ShadeBlinnPhong(float3 albedo, float nDotL, float nDotH, float visibility,
+                       float3 ambientLight)
 {
     const float specular = (nDotL > 0.0f) ? specularStrength * pow(nDotH, shininess) : 0.0f;
     // Переводим интенсивность солнца в шкалу, в которой настраивали блики M3.
     const float3 direct = sunColor * (sunIntensity / kPi) * (albedo * nDotL + specular);
-    return albedo * skyAmbient + direct * visibility;
+    return albedo * ambientLight + direct * visibility;
 }
 
 float3 ToDisplay(float3 linearColor)
@@ -144,12 +160,13 @@ float4 main(VertexOutput input) : SV_Target
     // камеры. Из матрицы viewProj для неё нужен только четвёртый столбец.
     const float viewDepth = mul(float4(input.worldPosition, 1.0f), viewProj).w;
     const float visibility = nDotL > 0.0f ? SunVisibility(input.worldPosition, viewDepth) : 1.0f;
+    const float3 ambientLight = AmbientFromSky(normal);
     float3 lighting;
     if (usePbr > 0.5f) {
         lighting = ShadePbr(albedo.rgb, nDotL, saturate(dot(normal, viewDirection)),
-                            nDotH, saturate(dot(viewDirection, halfDirection)), visibility);
+                            nDotH, saturate(dot(viewDirection, halfDirection)), visibility, ambientLight);
     } else {
-        lighting = ShadeBlinnPhong(albedo.rgb, nDotL, nDotH, visibility);
+        lighting = ShadeBlinnPhong(albedo.rgb, nDotL, nDotH, visibility, ambientLight);
     }
     return float4(ToDisplay(lighting), albedo.a);
 }

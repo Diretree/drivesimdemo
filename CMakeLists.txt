@@ -103,7 +103,8 @@ foreach(shader_name ${SHADER_NAMES})
         # /E main — имя шейдерной функции-входа.
         COMMAND ${FXC_EXE} /nologo /Zi /E main /T ${shader_profile}
                 /Fo ${shader_blob} ${SHADER_SRC_DIR}/${shader_name}.hlsl
-        DEPENDS ${SHADER_SRC_DIR}/${shader_name}.hlsl ${SHADER_SRC_DIR}/mesh.hlsli
+        DEPENDS ${SHADER_SRC_DIR}/${shader_name}.hlsl
+                ${SHADER_SRC_DIR}/mesh.hlsli ${SHADER_SRC_DIR}/sky.hlsli
         COMMENT "fxc: ${shader_name}.hlsl -> ${shader_name}.cso"
         VERBATIM)
     list(APPEND SHADER_BLOBS ${shader_blob})
