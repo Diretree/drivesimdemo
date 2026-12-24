@@ -18,6 +18,8 @@ cbuffer PerFrame : register(b0)
     float4x4 invViewProj;
     float3 skyAmbient;
     float daylight;
+    float cloudsEnabled;
+    float3 skyPadding;
 };
 
 cbuffer PerObject : register(b1)

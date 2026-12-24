@@ -49,6 +49,8 @@ struct FrameConstants // b0 — обновляется раз в кадр
     DirectX::XMMATRIX invViewProj;
     DirectX::XMFLOAT3 skyAmbient;
     float daylight;
+    float cloudsEnabled;
+    float skyPadding[3];
 };
 
 struct ObjectConstants // b1 — обновляется для каждого объекта
@@ -61,7 +63,7 @@ struct ObjectConstants // b1 — обновляется для каждого о
     float metallic;
     float roughness;
 };
-static_assert(sizeof(FrameConstants) == 400);
+static_assert(sizeof(FrameConstants) == 416);
 static_assert(sizeof(ObjectConstants) == 160);
 static_assert(offsetof(FrameConstants, cameraPosition) == 64);
 static_assert(offsetof(FrameConstants, debugMode) == 76);
@@ -75,6 +77,7 @@ static_assert(offsetof(FrameConstants, shadowTexel) == 316);
 static_assert(offsetof(FrameConstants, invViewProj) == 320);
 static_assert(offsetof(FrameConstants, skyAmbient) == 384);
 static_assert(offsetof(FrameConstants, daylight) == 396);
+static_assert(offsetof(FrameConstants, cloudsEnabled) == 400);
 static_assert(offsetof(ObjectConstants, worldInvTranspose) == 64);
 static_assert(offsetof(ObjectConstants, baseColor) == 128);
 static_assert(offsetof(ObjectConstants, specularStrength) == 144);
@@ -171,6 +174,7 @@ private:
     bool debugNormals_ = false;
     bool usePbr_ = true;
     bool debugShadow_ = false;
+    bool cloudsEnabled_ = true;
     bool shadowsEnabled_ = true;
     bool screenshotRequested_ = false; // тестовый флаг --screenshot (см. OnInit)
 

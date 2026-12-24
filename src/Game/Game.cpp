@@ -460,6 +460,9 @@ void Game::HandleCameraInput(float deltaTime)
     if (input_.IsKeyJustPressed(VK_F5)) {
         debugShadow_ = !debugShadow_;
     }
+    if (input_.IsKeyJustPressed(VK_F8)) {
+        cloudsEnabled_ = !cloudsEnabled_;
+    }
     // Удержание F6/F7 опускает/поднимает солнце; азимут остаётся постоянным.
     if (input_.IsKeyDown(VK_F6)) {
         sunElevation_ -= kSunSpeed * deltaTime;
@@ -582,6 +585,7 @@ void Game::OnRender()
     const float directLight = std::clamp(frameConstants.toSun.y / 0.12f, 0.0f, 1.0f);
     const float sunset = 1.0f - std::clamp(frameConstants.toSun.y / 0.35f, 0.0f, 1.0f);
     frameConstants.daylight = daylight;
+    frameConstants.cloudsEnabled = cloudsEnabled_ ? 1.0f : 0.0f;
     frameConstants.sunColor = {
         sun_.color.x,
         sun_.color.y * (1.0f - 0.28f * sunset),

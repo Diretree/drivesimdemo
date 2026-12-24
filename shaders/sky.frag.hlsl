@@ -12,6 +12,23 @@ float3 ToDisplay(float3 linearColor)
         : 1.055f * pow(mapped, 1.0f / 2.4f) - 0.055f;
 }
 
+// Плавный value noise: случайное значение в узлах сетки интерполируется
+// между ними. Несколько масштабов дают облакам крупную форму и мелкие края.
+float Hash(float2 cell)
+{
+    return frac(sin(dot(cell, float2(127.1f, 311.7f))) * 43758.5453f);
+}
+
+float CloudNoise(float2 samplePosition)
+{
+    const float2 cell = floor(samplePosition);
+    const float2 f = frac(samplePosition);
+    const float2 blend = f * f * (3.0f - 2.0f * f);
+    const float a = lerp(Hash(cell), Hash(cell + float2(1.0f, 0.0f)), blend.x);
+    const float b = lerp(Hash(cell + float2(0.0f, 1.0f)), Hash(cell + 1.0f), blend.x);
+    return lerp(a, b, blend.y);
+}
+
 float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
 {
     // UV -> clip на дальней плоскости -> мировая точка на луче.
@@ -27,5 +44,22 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     // Широкое, слабое свечение — художественная приближённая дымка.
     const float glow = pow(saturate(alignment), 128.0f) * 0.22f;
     const float3 sun = sunColor * sunIntensity * (sunDisk * 12.0f + glow);
-    return float4(ToDisplay(sky + sun), 1.0f);
+    float3 color = sky + sun;
+
+    if (cloudsEnabled > 0.5f && direction.y > 0.0f) {
+        // Проекция на условную плоскость над зрителем. Добавка в знаменателе
+        // предотвращает бесконечные координаты и мерцание около горизонта.
+        const float2 samplePosition = direction.xz / (direction.y + 0.25f) * 2.5f;
+        const float noise = 0.60f * CloudNoise(samplePosition) +
+                            0.30f * CloudNoise(samplePosition * 2.0f) +
+                            0.10f * CloudNoise(samplePosition * 4.0f);
+        // Низкие облака постепенно исчезают у горизонта.
+        const float opacity = smoothstep(0.48f, 0.66f, noise) *
+                              smoothstep(0.02f, 0.20f, direction.y) * 0.85f;
+        const float3 cloudColor = lerp(float3(0.025f, 0.035f, 0.055f),
+                                       float3(1.0f, 1.05f, 1.10f), daylight);
+        // Плотные облака частично закрывают диск солнца.
+        color = lerp(color, cloudColor, opacity);
+    }
+    return float4(ToDisplay(color), 1.0f);
 }
