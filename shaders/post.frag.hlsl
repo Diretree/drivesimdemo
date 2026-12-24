@@ -4,6 +4,7 @@
 Texture2D<float4> hdrScene : register(t2);
 Texture2D<float4> bloomTexture : register(t3);
 SamplerState postSampler : register(s2);
+Texture2D<float> ssaoTexture : register(t6);
 
 float3 AcesFitted(float3 x)
 {
@@ -17,7 +18,9 @@ float3 ToDisplay(float3 sceneColor, float2 uv)
 {
     // Свечение добавляется в линейном пространстве до тонмаппинга.
     const float3 bloom = bloomEnabled > 0.5f ? bloomTexture.SampleLevel(postSampler, uv, 0).rgb : 0.0f;
-    const float3 radiance = max(sceneColor + bloom * 0.25f, 0.0f);
+    // Пока нет отдельного deferred-освещения: затемняем готовый цвет целиком.
+    const float ao = ssaoEnabled > 0.5f ? ssaoTexture.SampleLevel(postSampler, uv, 0) : 1.0f;
+    const float3 radiance = max(sceneColor * ao + bloom * 0.25f, 0.0f);
     const float3 mapped = useAces > 0.5f
         ? AcesFitted(radiance)
         : saturate(radiance / (1.0f + radiance));

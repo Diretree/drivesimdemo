@@ -68,6 +68,7 @@ bool Game::OnInit()
     //   --blinn-phong — начать со старой модели освещения (как F4);
     //   --shadow-map — начать с карты глубины (как F5);
     //   --geometry-buffer — показать нормали и глубину (как F12);
+    //   --no-ssao — начать с выключенным затенением (как O);
     //   --no-shadows — контрольный кадр без затенения;
     //   --screenshot — слить GPU-кадр в frame.raw (тестовая утилита: см. ниже).
     const std::wstring commandLine = GetCommandLineW();
@@ -76,6 +77,7 @@ bool Game::OnInit()
     usePbr_ = commandLine.find(L"--blinn-phong") == std::wstring::npos;
     debugShadow_ = commandLine.find(L"--shadow-map") != std::wstring::npos;
     debugGeometry_ = commandLine.find(L"--geometry-buffer") != std::wstring::npos;
+    ssaoEnabled_ = commandLine.find(L"--no-ssao") == std::wstring::npos;
     shadowsEnabled_ = commandLine.find(L"--no-shadows") == std::wstring::npos;
 
     // --screenshot: тестовая утилита для программной проверки рендера.
@@ -132,6 +134,9 @@ bool Game::InitGraphics()
         return false;
     }
     if (!geometryDebugPixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\geometry-debug.frag.cso")) {
+        return false;
+    }
+    if (!ssaoPixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\ssao.frag.cso")) {
         return false;
     }
     if (!shadowVertexShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\shadow.vert.cso") ||
@@ -487,6 +492,9 @@ void Game::HandleCameraInput(float deltaTime)
     if (input_.IsKeyJustPressed(VK_F12)) {
         debugGeometry_ = !debugGeometry_;
     }
+    if (input_.IsKeyJustPressed('O')) {
+        ssaoEnabled_ = !ssaoEnabled_;
+    }
     // Удержание F6/F7 опускает/поднимает солнце; азимут остаётся постоянным.
     if (input_.IsKeyDown(VK_F6)) {
         sunElevation_ -= kSunSpeed * deltaTime;
@@ -614,6 +622,7 @@ void Game::OnRender()
     frameConstants.useAces = useAces_ ? 1.0f : 0.0f;
     frameConstants.bloomEnabled = bloomEnabled_ ? 1.0f : 0.0f;
     frameConstants.fxaaEnabled = fxaaEnabled_ ? 1.0f : 0.0f;
+    frameConstants.ssaoEnabled = ssaoEnabled_ && !debugNormals_ ? 1.0f : 0.0f;
     frameConstants.sunColor = {
         sun_.color.x,
         sun_.color.y * (1.0f - 0.28f * sunset),
@@ -651,6 +660,9 @@ void Game::OnRender()
         if (debugGeometry_) {
             DrawGeometryDebug();
         } else {
+            if (ssaoEnabled_ && !debugNormals_) {
+                DrawSsao();
+            }
             if (bloomEnabled_ && !debugNormals_) {
                 DrawBloom();
             }
@@ -667,6 +679,24 @@ void Game::OnRender()
             "Screenshot {} -> {}", ok ? "saved" : "FAILED", dsim::ToUtf8(path)));
     }
     device_.EndFrame();
+}
+
+void Game::DrawSsao()
+{
+    // RTV/DSV сцены отвязываются до чтения нормалей и глубины.
+    device_.BeginSsaoPass();
+    ID3D11DeviceContext* context = device_.Context();
+    ID3D11ShaderResourceView* views[] = { device_.GeometryNormalView(), device_.GeometryDepthView() };
+    context->PSSetShaderResources(4, 2, views);
+    ID3D11Buffer* frame = frameConstants_.Get();
+    context->PSSetConstantBuffers(0, 1, &frame);
+    context->IASetInputLayout(nullptr);
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    context->VSSetShader(shadowDebugVertexShader_.Get(), nullptr, 0);
+    context->PSSetShader(ssaoPixelShader_.Get(), nullptr, 0);
+    context->RSSetState(rasterizerSolid_.Get());
+    context->OMSetDepthStencilState(debugDepthState_.Get(), 0);
+    context->Draw(3, 0);
 }
 
 void Game::DrawGeometryDebug()
@@ -722,6 +752,8 @@ void Game::DrawPostProcess()
     ID3D11ShaderResourceView* bloom = bloomEnabled_ && !debugNormals_
         ? device_.BloomView(1) : nullptr;
     context->PSSetShaderResources(3, 1, &bloom);
+    ID3D11ShaderResourceView* ssao = ssaoEnabled_ && !debugNormals_ ? device_.SsaoView() : nullptr;
+    context->PSSetShaderResources(6, 1, &ssao);
     ID3D11SamplerState* sampler = device_.PostSampler();
     context->PSSetSamplers(2, 1, &sampler);
     ID3D11Buffer* frame = frameConstants_.Get();

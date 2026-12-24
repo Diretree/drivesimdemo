@@ -22,6 +22,8 @@ cbuffer PerFrame : register(b0)
     float useAces;
     float bloomEnabled;
     float fxaaEnabled;
+    float ssaoEnabled;
+    float3 ssaoPadding;
 };
 
 cbuffer PerObject : register(b1)

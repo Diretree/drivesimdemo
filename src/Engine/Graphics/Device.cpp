@@ -43,6 +43,7 @@ bool Device::Init(const DeviceConfig& config)
     CreatePostSampler();
     CreateDepthBuffer();
     CreateNormalBuffer();
+    CreateSsaoBuffer();
     CreateDepthStencilState();
     return true;
 }
@@ -296,6 +297,29 @@ void Device::CreateNormalBuffer()
     normalView_.Attach(view);
 }
 
+void Device::CreateSsaoBuffer()
+{
+    // Один канал: 1 — освещено, 0 — полностью перекрыто.
+    D3D11_TEXTURE2D_DESC desc {};
+    desc.Width = (width_ + 1) / 2;
+    desc.Height = (height_ + 1) / 2;
+    desc.MipLevels = 1;
+    desc.ArraySize = 1;
+    desc.Format = DXGI_FORMAT_R8_UNORM;
+    desc.SampleDesc.Count = 1;
+    desc.Usage = D3D11_USAGE_DEFAULT;
+    desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    ID3D11Texture2D* texture = nullptr;
+    DSIM_REQUIRE(device_->CreateTexture2D(&desc, nullptr, &texture));
+    ssaoBuffer_.Attach(texture);
+    ID3D11RenderTargetView* target = nullptr;
+    DSIM_REQUIRE(device_->CreateRenderTargetView(texture, nullptr, &target));
+    ssaoTarget_.Attach(target);
+    ID3D11ShaderResourceView* view = nullptr;
+    DSIM_REQUIRE(device_->CreateShaderResourceView(texture, nullptr, &view));
+    ssaoView_.Attach(view);
+}
+
 void Device::CreateDepthStencilState()
 {
     // Состояние depth-stencil ВКЛЮЧАЕТ depth test. Это отдельный объект от
@@ -321,8 +345,8 @@ void Device::CreateDepthStencilState()
 void Device::BeginFrame(const float clearColor[4], bool hdrScene)
 {
     // Текстуру нельзя одновременно читать как SRV и писать в неё как RTV.
-    ID3D11ShaderResourceView* empty[] = { nullptr, nullptr, nullptr, nullptr };
-    context_->PSSetShaderResources(2, 4, empty);
+    ID3D11ShaderResourceView* empty[] = { nullptr, nullptr, nullptr, nullptr, nullptr };
+    context_->PSSetShaderResources(2, 5, empty);
     ID3D11RenderTargetView* target = hdrScene ? hdrSceneTarget_.Get() : renderTargetView_.Get();
     ID3D11RenderTargetView* renderTargets[] = { target };
     context_->OMSetRenderTargets(1, renderTargets, depthStencilView_.Get());
@@ -379,6 +403,20 @@ void Device::BeginBloomPass(uint32_t index)
     ID3D11ShaderResourceView* empty = nullptr;
     context_->PSSetShaderResources(3, 1, &empty);
     ID3D11RenderTargetView* target = bloomTargets_[index].Get();
+    context_->OMSetRenderTargets(1, &target, nullptr);
+    D3D11_VIEWPORT viewport {};
+    viewport.Width = static_cast<float>((width_ + 1) / 2);
+    viewport.Height = static_cast<float>((height_ + 1) / 2);
+    viewport.MaxDepth = 1.0f;
+    context_->RSSetViewports(1, &viewport);
+}
+
+void Device::BeginSsaoPass()
+{
+    // AO предыдущего кадра больше не читается — теперь можно записать новый.
+    ID3D11ShaderResourceView* empty = nullptr;
+    context_->PSSetShaderResources(6, 1, &empty);
+    ID3D11RenderTargetView* target = ssaoTarget_.Get();
     context_->OMSetRenderTargets(1, &target, nullptr);
     D3D11_VIEWPORT viewport {};
     viewport.Width = static_cast<float>((width_ + 1) / 2);
@@ -470,8 +508,8 @@ void Device::Resize(uint32_t width, uint32_t height)
 
     // Отвязываем представления перед освобождением и пересозданием буферов.
     context_->OMSetRenderTargets(0, nullptr, nullptr);
-    ID3D11ShaderResourceView* empty[] = { nullptr, nullptr, nullptr, nullptr };
-    context_->PSSetShaderResources(2, 4, empty);
+    ID3D11ShaderResourceView* empty[] = { nullptr, nullptr, nullptr, nullptr, nullptr };
+    context_->PSSetShaderResources(2, 5, empty);
     renderTargetView_.Reset();
     hdrSceneView_.Reset();
     hdrSceneTarget_.Reset();
@@ -489,6 +527,9 @@ void Device::Resize(uint32_t width, uint32_t height)
     normalView_.Reset();
     normalTarget_.Reset();
     normalBuffer_.Reset();
+    ssaoView_.Reset();
+    ssaoTarget_.Reset();
+    ssaoBuffer_.Reset();
 
     // BufferCount = 0 — сохранить текущее количество буферов.
     DSIM_REQUIRE(swapChain_->ResizeBuffers(
@@ -501,6 +542,7 @@ void Device::Resize(uint32_t width, uint32_t height)
     CreateBloomBuffers();
     CreateDepthBuffer();
     CreateNormalBuffer();
+    CreateSsaoBuffer();
 
     LogWrite(LogLevel::Info, std::format("Swap chain resized: {}x{}", width_, height_));
 }
@@ -515,6 +557,9 @@ void Device::Shutdown()
     normalView_.Reset();
     normalTarget_.Reset();
     normalBuffer_.Reset();
+    ssaoView_.Reset();
+    ssaoTarget_.Reset();
+    ssaoBuffer_.Reset();
     hdrSceneView_.Reset();
     hdrSceneTarget_.Reset();
     hdrScene_.Reset();

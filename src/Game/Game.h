@@ -53,6 +53,8 @@ struct FrameConstants // b0 — обновляется раз в кадр
     float useAces;
     float bloomEnabled;
     float fxaaEnabled;
+    float ssaoEnabled;
+    float ssaoPadding[3];
 };
 
 struct ObjectConstants // b1 — обновляется для каждого объекта
@@ -65,7 +67,7 @@ struct ObjectConstants // b1 — обновляется для каждого о
     float metallic;
     float roughness;
 };
-static_assert(sizeof(FrameConstants) == 416);
+static_assert(sizeof(FrameConstants) == 432);
 static_assert(sizeof(ObjectConstants) == 160);
 static_assert(offsetof(FrameConstants, cameraPosition) == 64);
 static_assert(offsetof(FrameConstants, debugMode) == 76);
@@ -83,6 +85,7 @@ static_assert(offsetof(FrameConstants, cloudsEnabled) == 400);
 static_assert(offsetof(FrameConstants, useAces) == 404);
 static_assert(offsetof(FrameConstants, bloomEnabled) == 408);
 static_assert(offsetof(FrameConstants, fxaaEnabled) == 412);
+static_assert(offsetof(FrameConstants, ssaoEnabled) == 416);
 static_assert(offsetof(ObjectConstants, worldInvTranspose) == 64);
 static_assert(offsetof(ObjectConstants, baseColor) == 128);
 static_assert(offsetof(ObjectConstants, specularStrength) == 144);
@@ -125,6 +128,7 @@ private:
     void DrawSky();
     void DrawPostProcess();
     void DrawBloom();
+    void DrawSsao();
     void DrawShadowDebug();
     void DrawGeometryDebug();
 
@@ -149,6 +153,7 @@ private:
     dsim::gfx::VertexShader shadowDebugVertexShader_;
     dsim::gfx::PixelShader shadowDebugPixelShader_;
     dsim::gfx::PixelShader geometryDebugPixelShader_;
+    dsim::gfx::PixelShader ssaoPixelShader_;
     dsim::gfx::InputLayout inputLayout_;
     // Текстуры принадлежат Game и переживают материалы в renderObjects_.
     dsim::gfx::Texture checkerTexture_;
@@ -187,6 +192,7 @@ private:
     bool usePbr_ = true;
     bool debugShadow_ = false;
     bool debugGeometry_ = false;
+    bool ssaoEnabled_ = true;
     bool cloudsEnabled_ = true;
     bool useAces_ = false;
     bool bloomEnabled_ = true;

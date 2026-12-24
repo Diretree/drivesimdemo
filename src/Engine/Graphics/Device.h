@@ -53,6 +53,7 @@ public:
     void BeginPostProcess();
     // Установить один из двух HDR-буферов половинного разрешения.
     void BeginBloomPass(uint32_t index);
+    void BeginSsaoPass();
 
     // Закончить кадр: показать его на экране (swap chain Present).
     void EndFrame();
@@ -79,6 +80,7 @@ public:
     [[nodiscard]] ID3D11SamplerState* PostSampler() const { return postSampler_.Get(); }
     [[nodiscard]] ID3D11ShaderResourceView* GeometryNormalView() const { return normalView_.Get(); }
     [[nodiscard]] ID3D11ShaderResourceView* GeometryDepthView() const { return depthReadView_.Get(); }
+    [[nodiscard]] ID3D11ShaderResourceView* SsaoView() const { return ssaoView_.Get(); }
 
 private:
     bool CreateDevice();
@@ -89,6 +91,7 @@ private:
     void CreatePostSampler();
     void CreateDepthBuffer();
     void CreateNormalBuffer();
+    void CreateSsaoBuffer();
     void CreateDepthStencilState();
 
     DXGI_SWAP_CHAIN_DESC1 BuildSwapChainDesc() const;
@@ -114,6 +117,9 @@ private:
     ComPtr<ID3D11Texture2D> normalBuffer_;
     ComPtr<ID3D11RenderTargetView> normalTarget_;
     ComPtr<ID3D11ShaderResourceView> normalView_;
+    ComPtr<ID3D11Texture2D> ssaoBuffer_;
+    ComPtr<ID3D11RenderTargetView> ssaoTarget_;
+    ComPtr<ID3D11ShaderResourceView> ssaoView_;
 
     // Состояние depth-stencil (M2): включает depth test (DepthEnable=TRUE).
     // Создаётся ОДИН раз (от размера буфера не зависит), биндится каждый кадр
