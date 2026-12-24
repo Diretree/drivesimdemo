@@ -37,7 +37,7 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     const float viewDepth = mul(float4(center, 1.0f), viewProj).w;
     // Близкие поверхности занимают больше пикселей; ограничиваем радиус,
     // чтобы стоимость и артефакты на краях экрана оставались умеренными.
-    const float screenRadius = clamp(float(height) * 0.75f / max(viewDepth, 0.1f), 3.0f, 40.0f);
+    const float screenRadius = clamp(float(height) * 0.35f / max(viewDepth, 0.1f), 2.0f, 20.0f);
     float occlusion = 0.0f;
     [unroll]
     for (int ring = 1; ring <= 2; ++ring) {
@@ -54,15 +54,15 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
             const float3 delta = WorldPosition(sampleUv, depthBuffer.Load(int3(samplePixel, 0))) - center;
             const float distanceToSample = length(delta);
             // Считаем только соседей над поверхностью. 0,04 м — запас от
-            // самозатенения, 1,5 м — максимальный радиус влияния в мире.
-            if (distanceToSample > 0.04f && distanceToSample < 1.5f) {
+            // самозатенения, 0,6 м — максимальный радиус влияния в мире.
+            if (distanceToSample > 0.04f && distanceToSample < 0.6f) {
                 const float above = max(dot(normal, delta) - 0.04f, 0.0f) / distanceToSample;
-                const float falloff = 1.0f - distanceToSample / 1.5f;
+                const float falloff = 1.0f - distanceToSample / 0.6f;
                 occlusion += above * falloff;
             }
         }
     }
-    // 16 возможных проб; коэффициент 3 усиливает слабые локальные контакты.
-    const float visibility = 1.0f - saturate(occlusion * (3.0f / 16.0f));
+    // 16 возможных проб; умеренная сила вместо широкой «второй тени».
+    const float visibility = 1.0f - saturate(occlusion * (1.5f / 16.0f));
     return float4(visibility.xxx, 1.0f);
 }

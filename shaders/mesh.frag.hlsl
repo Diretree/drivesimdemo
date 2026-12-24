@@ -94,7 +94,7 @@ float3 FresnelSchlick(float vDotH, float3 f0)
 }
 
 float3 ShadePbr(float3 albedo, float nDotL, float nDotV, float nDotH, float vDotH,
-                float visibility, float3 ambientLight)
+                float visibility, float3 ambientLight, out float3 ambient)
 {
     // При нормальном падении обычный пластик отражает около 4% света.
     // У металла отражение окрашено, рассеянной составляющей нет.
@@ -102,7 +102,7 @@ float3 ShadePbr(float3 albedo, float nDotL, float nDotV, float nDotH, float vDot
     const float3 f0 = lerp(0.04f.xxx, albedo, metal);
     const float3 diffuseColor = albedo * (1.0f - metal);
     // Приближение фонового света, без отражений окружающих объектов.
-    const float3 ambient = ambientLight * (diffuseColor * (1.0f - f0) + f0);
+    ambient = ambientLight * (diffuseColor * (1.0f - f0) + f0);
     if (nDotL <= 0.0f || nDotV <= 0.0f) {
         return ambient;
     }
@@ -121,18 +121,20 @@ float3 ShadePbr(float3 albedo, float nDotL, float nDotV, float nDotH, float vDot
 }
 
 float3 ShadeBlinnPhong(float3 albedo, float nDotL, float nDotH, float visibility,
-                       float3 ambientLight)
+                       float3 ambientLight, out float3 ambient)
 {
     const float specular = (nDotL > 0.0f) ? specularStrength * pow(nDotH, shininess) : 0.0f;
     // Переводим интенсивность солнца в шкалу, в которой настраивали блики M3.
     const float3 direct = sunColor * (sunIntensity / kPi) * (albedo * nDotL + specular);
-    return albedo * ambientLight + direct * visibility;
+    ambient = albedo * ambientLight;
+    return ambient + direct * visibility;
 }
 
 struct FragmentOutput
 {
     float4 color : SV_Target0;  // линейный HDR-цвет
     float4 normal : SV_Target1; // мировая нормаль и признак поверхности
+    float4 ambient : SV_Target2; // отдельно окружающий свет до SSAO
 };
 
 FragmentOutput main(VertexOutput input)
@@ -141,6 +143,7 @@ FragmentOutput main(VertexOutput input)
     const float3 normal = normalize(input.normal);
     FragmentOutput output;
     output.normal = float4(normal, 1.0f);
+    output.ambient = 0.0f;
     if (debugMode > 0.5f) {
         output.color = float4(normal * 0.5f + 0.5f, 1.0f);
         return output;
@@ -163,12 +166,14 @@ FragmentOutput main(VertexOutput input)
     const float visibility = nDotL > 0.0f ? SunVisibility(input.worldPosition, viewDepth) : 1.0f;
     const float3 ambientLight = AmbientFromSky(normal);
     float3 lighting;
+    float3 ambient;
     if (usePbr > 0.5f) {
         lighting = ShadePbr(albedo.rgb, nDotL, saturate(dot(normal, viewDirection)),
-                            nDotH, saturate(dot(viewDirection, halfDirection)), visibility, ambientLight);
+                            nDotH, saturate(dot(viewDirection, halfDirection)), visibility, ambientLight, ambient);
     } else {
-        lighting = ShadeBlinnPhong(albedo.rgb, nDotL, nDotH, visibility, ambientLight);
+        lighting = ShadeBlinnPhong(albedo.rgb, nDotL, nDotH, visibility, ambientLight, ambient);
     }
     output.color = float4(lighting, albedo.a);
+    output.ambient = float4(ambient, 1.0f);
     return output;
 }

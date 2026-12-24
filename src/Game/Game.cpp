@@ -754,6 +754,8 @@ void Game::DrawPostProcess()
     context->PSSetShaderResources(3, 1, &bloom);
     ID3D11ShaderResourceView* ssao = ssaoEnabled_ && !debugNormals_ ? device_.SsaoView() : nullptr;
     context->PSSetShaderResources(6, 1, &ssao);
+    ID3D11ShaderResourceView* ambient = ssaoEnabled_ && !debugNormals_ ? device_.AmbientView() : nullptr;
+    context->PSSetShaderResources(7, 1, &ambient);
     ID3D11SamplerState* sampler = device_.PostSampler();
     context->PSSetSamplers(2, 1, &sampler);
     ID3D11Buffer* frame = frameConstants_.Get();

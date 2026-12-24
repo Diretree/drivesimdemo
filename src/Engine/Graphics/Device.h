@@ -81,6 +81,7 @@ public:
     [[nodiscard]] ID3D11ShaderResourceView* GeometryNormalView() const { return normalView_.Get(); }
     [[nodiscard]] ID3D11ShaderResourceView* GeometryDepthView() const { return depthReadView_.Get(); }
     [[nodiscard]] ID3D11ShaderResourceView* SsaoView() const { return ssaoView_.Get(); }
+    [[nodiscard]] ID3D11ShaderResourceView* AmbientView() const { return ambientView_.Get(); }
 
 private:
     bool CreateDevice();
@@ -91,6 +92,7 @@ private:
     void CreatePostSampler();
     void CreateDepthBuffer();
     void CreateNormalBuffer();
+    void CreateAmbientBuffer();
     void CreateSsaoBuffer();
     void CreateDepthStencilState();
 
@@ -117,6 +119,9 @@ private:
     ComPtr<ID3D11Texture2D> normalBuffer_;
     ComPtr<ID3D11RenderTargetView> normalTarget_;
     ComPtr<ID3D11ShaderResourceView> normalView_;
+    ComPtr<ID3D11Texture2D> ambientBuffer_;
+    ComPtr<ID3D11RenderTargetView> ambientTarget_;
+    ComPtr<ID3D11ShaderResourceView> ambientView_;
     ComPtr<ID3D11Texture2D> ssaoBuffer_;
     ComPtr<ID3D11RenderTargetView> ssaoTarget_;
     ComPtr<ID3D11ShaderResourceView> ssaoView_;
