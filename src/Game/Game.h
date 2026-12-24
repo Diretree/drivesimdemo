@@ -52,7 +52,7 @@ struct FrameConstants // b0 — обновляется раз в кадр
     float cloudsEnabled;
     float useAces;
     float bloomEnabled;
-    float skyPadding;
+    float fxaaEnabled;
 };
 
 struct ObjectConstants // b1 — обновляется для каждого объекта
@@ -82,6 +82,7 @@ static_assert(offsetof(FrameConstants, daylight) == 396);
 static_assert(offsetof(FrameConstants, cloudsEnabled) == 400);
 static_assert(offsetof(FrameConstants, useAces) == 404);
 static_assert(offsetof(FrameConstants, bloomEnabled) == 408);
+static_assert(offsetof(FrameConstants, fxaaEnabled) == 412);
 static_assert(offsetof(ObjectConstants, worldInvTranspose) == 64);
 static_assert(offsetof(ObjectConstants, baseColor) == 128);
 static_assert(offsetof(ObjectConstants, specularStrength) == 144);
@@ -186,6 +187,7 @@ private:
     bool cloudsEnabled_ = true;
     bool useAces_ = false;
     bool bloomEnabled_ = true;
+    bool fxaaEnabled_ = true;
     bool shadowsEnabled_ = true;
     bool screenshotRequested_ = false; // тестовый флаг --screenshot (см. OnInit)
 

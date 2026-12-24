@@ -21,7 +21,7 @@ cbuffer PerFrame : register(b0)
     float cloudsEnabled;
     float useAces;
     float bloomEnabled;
-    float skyPadding;
+    float fxaaEnabled;
 };
 
 cbuffer PerObject : register(b1)

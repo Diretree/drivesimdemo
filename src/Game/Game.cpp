@@ -476,6 +476,9 @@ void Game::HandleCameraInput(float deltaTime)
     if (input_.IsKeyJustPressed(VK_F10)) {
         bloomEnabled_ = !bloomEnabled_;
     }
+    if (input_.IsKeyJustPressed(VK_F11)) {
+        fxaaEnabled_ = !fxaaEnabled_;
+    }
     // Удержание F6/F7 опускает/поднимает солнце; азимут остаётся постоянным.
     if (input_.IsKeyDown(VK_F6)) {
         sunElevation_ -= kSunSpeed * deltaTime;
@@ -602,6 +605,7 @@ void Game::OnRender()
     frameConstants.cloudsEnabled = cloudsEnabled_ ? 1.0f : 0.0f;
     frameConstants.useAces = useAces_ ? 1.0f : 0.0f;
     frameConstants.bloomEnabled = bloomEnabled_ ? 1.0f : 0.0f;
+    frameConstants.fxaaEnabled = fxaaEnabled_ ? 1.0f : 0.0f;
     frameConstants.sunColor = {
         sun_.color.x,
         sun_.color.y * (1.0f - 0.28f * sunset),
