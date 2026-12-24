@@ -118,6 +118,7 @@ private:
     void RenderShadowMap(const FrameConstants& frameConstants);
     void DrawScene();
     void DrawSky();
+    void DrawPostProcess();
     void DrawShadowDebug();
 
     // Читает ввод и двигает активную камеру (F1 — режим, F2/F3 — отладка).
@@ -134,6 +135,7 @@ private:
     dsim::gfx::VertexShader vertexShader_;
     dsim::gfx::PixelShader pixelShader_;
     dsim::gfx::PixelShader skyPixelShader_;
+    dsim::gfx::PixelShader postPixelShader_;
     dsim::gfx::VertexShader shadowVertexShader_;
     dsim::gfx::VertexShader shadowDebugVertexShader_;
     dsim::gfx::PixelShader shadowDebugPixelShader_;

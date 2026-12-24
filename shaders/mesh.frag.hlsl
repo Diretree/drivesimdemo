@@ -129,18 +129,7 @@ float3 ShadeBlinnPhong(float3 albedo, float nDotL, float nDotH, float visibility
     return albedo * ambientLight + direct * visibility;
 }
 
-float3 ToDisplay(float3 linearColor)
-{
-    // Reinhard сжимает яркость каждого канала: [0, +∞) -> [0, 1).
-    const float3 radiance = max(linearColor, 0.0f);
-    const float3 mapped = saturate(radiance / (1.0f + radiance));
-    // Передаточная функция sRGB (IEC 61966-2-1): линейный участок возле нуля.
-    return (mapped <= 0.0031308f)
-        ? 12.92f * mapped
-        : 1.055f * pow(mapped, 1.0f / 2.4f) - 0.055f;
-}
-
-// SV_Target — выход в render target (backbuffer swap chain'а).
+// SV_Target — линейный HDR-буфер; преобразование цвета происходит позже.
 float4 main(VertexOutput input) : SV_Target
 {
     // Интерполяция меняет длину нормали, поэтому нормализуем её на пиксель.
@@ -172,5 +161,5 @@ float4 main(VertexOutput input) : SV_Target
     } else {
         lighting = ShadeBlinnPhong(albedo.rgb, nDotL, nDotH, visibility, ambientLight);
     }
-    return float4(ToDisplay(lighting), albedo.a);
+    return float4(lighting, albedo.a);
 }

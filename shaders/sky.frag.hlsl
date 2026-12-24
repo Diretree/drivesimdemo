@@ -61,5 +61,7 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
         // Плотные облака частично закрывают диск солнца.
         color = lerp(color, cloudColor, opacity);
     }
-    return float4(ToDisplay(color), 1.0f);
+    // В F2 постпроцесс выводит компоненты нормалей напрямую; кодируем небо
+    // здесь, чтобы диагностический фон сохранил обычный вид.
+    return float4(debugMode > 0.5f ? ToDisplay(color) : color, 1.0f);
 }

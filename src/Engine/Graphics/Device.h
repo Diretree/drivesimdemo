@@ -45,7 +45,9 @@ public:
     void Shutdown();
 
     // Начать кадр: установить render target, viewport, очистить буфер.
-    void BeginFrame(const float clearColor[4]);
+    void BeginFrame(const float clearColor[4], bool hdrScene);
+    // Переключиться с HDR-текстуры на backbuffer для полноэкранного прохода.
+    void BeginPostProcess();
 
     // Закончить кадр: показать его на экране (swap chain Present).
     void EndFrame();
@@ -67,11 +69,13 @@ public:
     // На M2 будет заменён полноценными классами Graphics (Mesh, Renderer).
     [[nodiscard]] ID3D11Device* D3DDevice() const { return device_.Get(); }
     [[nodiscard]] ID3D11DeviceContext* Context() const { return context_.Get(); }
+    [[nodiscard]] ID3D11ShaderResourceView* HdrSceneView() const { return hdrSceneView_.Get(); }
 
 private:
     bool CreateDevice();
     bool CreateSwapChain();
     void CreateRenderTargetView();
+    void CreateHdrScene();
     void CreateDepthBuffer();
     void CreateDepthStencilState();
 
@@ -81,6 +85,9 @@ private:
     ComPtr<ID3D11DeviceContext> context_;
     ComPtr<IDXGISwapChain1> swapChain_;
     ComPtr<ID3D11RenderTargetView> renderTargetView_;
+    ComPtr<ID3D11Texture2D> hdrScene_;
+    ComPtr<ID3D11RenderTargetView> hdrSceneTarget_;
+    ComPtr<ID3D11ShaderResourceView> hdrSceneView_;
 
     // Depth-stencil буфер (M2): текстура D24S8 того же размера, что и
     // backbuffer, + DSV для OMSetRenderTargets/ClearDepthStencilView.

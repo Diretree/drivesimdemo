@@ -38,6 +38,7 @@ bool Device::Init(const DeviceConfig& config)
         return false;
     }
     CreateRenderTargetView();
+    CreateHdrScene();
     CreateDepthBuffer();
     CreateDepthStencilState();
     return true;
@@ -170,6 +171,29 @@ void Device::CreateRenderTargetView()
     renderTargetView_.Attach(rawRenderTargetView);
 }
 
+void Device::CreateHdrScene()
+{
+    // RGBA16F сохраняет значения света больше 1 до тонмаппинга.
+    D3D11_TEXTURE2D_DESC desc {};
+    desc.Width = width_;
+    desc.Height = height_;
+    desc.MipLevels = 1;
+    desc.ArraySize = 1;
+    desc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+    desc.SampleDesc.Count = 1;
+    desc.Usage = D3D11_USAGE_DEFAULT;
+    desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    ID3D11Texture2D* texture = nullptr;
+    DSIM_REQUIRE(device_->CreateTexture2D(&desc, nullptr, &texture));
+    hdrScene_.Attach(texture);
+    ID3D11RenderTargetView* target = nullptr;
+    DSIM_REQUIRE(device_->CreateRenderTargetView(texture, nullptr, &target));
+    hdrSceneTarget_.Attach(target);
+    ID3D11ShaderResourceView* view = nullptr;
+    DSIM_REQUIRE(device_->CreateShaderResourceView(texture, nullptr, &view));
+    hdrSceneView_.Attach(view);
+}
+
 void Device::CreateDepthBuffer()
 {
     // D24S8: 24 бита глубины + 8 бит stencil. Stencil пока не используется,
@@ -221,10 +245,13 @@ void Device::CreateDepthStencilState()
     depthStencilState_.Attach(rawState);
 }
 
-void Device::BeginFrame(const float clearColor[4])
+void Device::BeginFrame(const float clearColor[4], bool hdrScene)
 {
-    // 1. Назначаем render target и depth-stencil view (M2: depth buffer есть).
-    ID3D11RenderTargetView* renderTargets[] = { renderTargetView_.Get() };
+    // Текстуру нельзя одновременно читать как SRV и писать в неё как RTV.
+    ID3D11ShaderResourceView* empty = nullptr;
+    context_->PSSetShaderResources(2, 1, &empty);
+    ID3D11RenderTargetView* target = hdrScene ? hdrSceneTarget_.Get() : renderTargetView_.Get();
+    ID3D11RenderTargetView* renderTargets[] = { target };
     context_->OMSetRenderTargets(1, renderTargets, depthStencilView_.Get());
 
     // Depth test включается ОТДЕЛЬНЫМ состоянием (не растеризатором!):
@@ -246,10 +273,17 @@ void Device::BeginFrame(const float clearColor[4])
     // 3. Очищаем backbuffer (фон кадра) и depth buffer.
     //    Глубина очищается ЕДИНИЦЕЙ (максимальное удаление): тогда любой
     //    объект пройдёт depth test (LESS_EQUAL) на первом же кадре.
-    context_->ClearRenderTargetView(renderTargetView_.Get(), clearColor);
+    context_->ClearRenderTargetView(target, clearColor);
     context_->ClearDepthStencilView(depthStencilView_.Get(),
                                     D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL,
                                     /*Depth=*/1.0f, /*Stencil=*/0);
+}
+
+void Device::BeginPostProcess()
+{
+    // Привязка backbuffer отвязывает HDR-RTV. Глубина на этом проходе не нужна.
+    ID3D11RenderTargetView* target = renderTargetView_.Get();
+    context_->OMSetRenderTargets(1, &target, nullptr);
 }
 
 void Device::EndFrame()
@@ -333,8 +367,14 @@ void Device::Resize(uint32_t width, uint32_t height)
         return;
     }
 
-    // RTV ссылается на старый backbuffer — освобождаем ДО ResizeBuffers.
+    // Отвязываем представления перед освобождением и пересозданием буферов.
+    context_->OMSetRenderTargets(0, nullptr, nullptr);
+    ID3D11ShaderResourceView* empty = nullptr;
+    context_->PSSetShaderResources(2, 1, &empty);
     renderTargetView_.Reset();
+    hdrSceneView_.Reset();
+    hdrSceneTarget_.Reset();
+    hdrScene_.Reset();
 
     // DSV тоже освобождаем: depth-текстура пересоздаётся под новый размер.
     depthStencilView_.Reset();
@@ -347,6 +387,7 @@ void Device::Resize(uint32_t width, uint32_t height)
     width_ = width;
     height_ = height;
     CreateRenderTargetView();
+    CreateHdrScene();
     CreateDepthBuffer();
 
     LogWrite(LogLevel::Info, std::format("Swap chain resized: {}x{}", width_, height_));
@@ -358,6 +399,9 @@ void Device::Shutdown()
     depthStencilState_.Reset();
     depthStencilView_.Reset();
     depthStencilBuffer_.Reset();
+    hdrSceneView_.Reset();
+    hdrSceneTarget_.Reset();
+    hdrScene_.Reset();
     renderTargetView_.Reset();
     swapChain_.Reset();
     context_.Reset();

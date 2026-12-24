@@ -122,6 +122,9 @@ bool Game::InitGraphics()
     if (!skyPixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\sky.frag.cso")) {
         return false;
     }
+    if (!postPixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\post.frag.cso")) {
+        return false;
+    }
     if (!shadowVertexShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\shadow.vert.cso") ||
         !shadowDebugVertexShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\shadow-debug.vert.cso") ||
         !shadowDebugPixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\shadow-debug.frag.cso") ||
@@ -607,9 +610,9 @@ void Game::OnRender()
     // Возвращаем камеру после прохода со стороны солнца.
     frameConstants_.Update(&frameConstants, sizeof(frameConstants));
 
-    // Фон очищается напрямую в UNORM, поэтому его цвет уже задан для вывода.
+    // F5 рисуется напрямую в backbuffer; основная сцена — сначала в HDR.
     const float clearColor[4] = { 0.06f, 0.08f, 0.11f, 1.0f };
-    device_.BeginFrame(clearColor);
+    device_.BeginFrame(clearColor, !debugShadow_);
 
     // BeginFrame уже отвязал DSV карты: можно читать её в обоих режимах.
     ID3D11ShaderResourceView* shadow = shadowResourceView_.Get();
@@ -619,6 +622,7 @@ void Game::OnRender()
     } else {
         DrawSky();
         DrawScene();
+        DrawPostProcess();
     }
 
     // Снимок GPU-кадра до Present, включая режим F5.
@@ -630,6 +634,23 @@ void Game::OnRender()
             "Screenshot {} -> {}", ok ? "saved" : "FAILED", dsim::ToUtf8(path)));
     }
     device_.EndFrame();
+}
+
+void Game::DrawPostProcess()
+{
+    device_.BeginPostProcess();
+    ID3D11DeviceContext* context = device_.Context();
+    ID3D11ShaderResourceView* scene = device_.HdrSceneView();
+    context->PSSetShaderResources(2, 1, &scene);
+    ID3D11Buffer* frame = frameConstants_.Get();
+    context->PSSetConstantBuffers(0, 1, &frame);
+    context->IASetInputLayout(nullptr);
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    context->VSSetShader(shadowDebugVertexShader_.Get(), nullptr, 0);
+    context->PSSetShader(postPixelShader_.Get(), nullptr, 0);
+    context->RSSetState(rasterizerSolid_.Get());
+    context->OMSetDepthStencilState(debugDepthState_.Get(), 0);
+    context->Draw(3, 0);
 }
 
 void Game::DrawSky()
