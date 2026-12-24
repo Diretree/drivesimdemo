@@ -294,7 +294,7 @@ _Итог M6: солнце перемещается вручную по F6/F7; �
 - [ ] Переход на deferred-рендеринг: G-buffer (albedo, normal, depth, motion — при необходимости)
 - [ ] Lighting pass по G-buffer'у (forward для неба/прозрачного, deferred для непрозрачного)
 - [ ] Bloom: bright pass → downsample chain → upsample blur → composite
-- [ ] Тонмаппинг: ACES (примерно) / Reinhard, переключатель
+- [x] Тонмаппинг: ACES (приближённая кривая) / Reinhard, переключение F9
 - [ ] SSAO или HBAO (нужны depth + normal из G-buffer)
 - [ ] FXAA (быстро) → TAA (сложнее, stretch goal этого milestone)
 - [ ] Отладочный UI: переключение каждого эффекта (клавиши или ImGui-заглушка)

@@ -466,6 +466,9 @@ void Game::HandleCameraInput(float deltaTime)
     if (input_.IsKeyJustPressed(VK_F8)) {
         cloudsEnabled_ = !cloudsEnabled_;
     }
+    if (input_.IsKeyJustPressed(VK_F9)) {
+        useAces_ = !useAces_;
+    }
     // Удержание F6/F7 опускает/поднимает солнце; азимут остаётся постоянным.
     if (input_.IsKeyDown(VK_F6)) {
         sunElevation_ -= kSunSpeed * deltaTime;
@@ -541,9 +544,10 @@ void Game::OnUpdate(float deltaTime)
 
     if (fpsTimer_ >= 0.5f) {
         const double fps = static_cast<double>(frameCounter_) / fpsTimer_;
-        MainWindow().SetTitle(std::format(L"Driving Sim | {:.1f} FPS | {} | {}{}",
+        MainWindow().SetTitle(std::format(L"Driving Sim | {:.1f} FPS | {} | {} | {}{}",
                                           fps, freeCameraActive_ ? L"Free cam" : L"Orbit cam",
                                           usePbr_ ? L"PBR" : L"Blinn-Phong",
+                                          useAces_ ? L"ACES" : L"Reinhard",
                                           debugShadow_ ? L" | Shadow map" : L""));
 
         fpsTimer_ = 0.0f;
@@ -589,6 +593,7 @@ void Game::OnRender()
     const float sunset = 1.0f - std::clamp(frameConstants.toSun.y / 0.35f, 0.0f, 1.0f);
     frameConstants.daylight = daylight;
     frameConstants.cloudsEnabled = cloudsEnabled_ ? 1.0f : 0.0f;
+    frameConstants.useAces = useAces_ ? 1.0f : 0.0f;
     frameConstants.sunColor = {
         sun_.color.x,
         sun_.color.y * (1.0f - 0.28f * sunset),

@@ -3,6 +3,14 @@
 
 Texture2D<float4> hdrScene : register(t2);
 
+float3 AcesFitted(float3 x)
+{
+    // Быстрая аппроксимация кривой ACES Filmic (Krzysztof Narkowicz, 2016).
+    // Это не полный цветовой конвейер стандарта ACES.
+    return saturate((x * (2.51f * x + 0.03f)) /
+                    (x * (2.43f * x + 0.59f) + 0.14f));
+}
+
 float4 main(float4 position : SV_Position) : SV_Target
 {
     const float4 scene = hdrScene.Load(int3(uint2(position.xy), 0));
@@ -11,7 +19,9 @@ float4 main(float4 position : SV_Position) : SV_Target
         return scene;
     }
     const float3 radiance = max(scene.rgb, 0.0f);
-    const float3 mapped = saturate(radiance / (1.0f + radiance));
+    const float3 mapped = useAces > 0.5f
+        ? AcesFitted(radiance)
+        : saturate(radiance / (1.0f + radiance));
     const float3 srgb = (mapped <= 0.0031308f)
         ? 12.92f * mapped
         : 1.055f * pow(mapped, 1.0f / 2.4f) - 0.055f;
