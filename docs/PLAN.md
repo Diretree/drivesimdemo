@@ -293,7 +293,10 @@ _Итог M6: солнце перемещается вручную по F6/F7; �
       Reinhard + sRGB; буфер пересоздаётся при изменении размеров окна
 - [ ] Переход на deferred-рендеринг: G-buffer (albedo, normal, depth, motion — при необходимости)
 - [ ] Lighting pass по G-buffer'у (forward для неба/прозрачного, deferred для непрозрачного)
-- [ ] Bloom: bright pass → downsample chain → upsample blur → composite
+- [x] Базовый bloom: выделение ярких участков, уменьшение вдвое, размытие
+      и добавление к HDR-кадру; включение и выключение по F10
+- [ ] При необходимости улучшить bloom: цепочка нескольких разрешений
+      (сейчас используется только одно уменьшенное разрешение)
 - [x] Тонмаппинг: ACES (приближённая кривая) / Reinhard, переключение F9
 - [ ] SSAO или HBAO (нужны depth + normal из G-buffer)
 - [ ] FXAA (быстро) → TAA (сложнее, stretch goal этого milestone)

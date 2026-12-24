@@ -51,7 +51,8 @@ struct FrameConstants // b0 — обновляется раз в кадр
     float daylight;
     float cloudsEnabled;
     float useAces;
-    float skyPadding[2];
+    float bloomEnabled;
+    float skyPadding;
 };
 
 struct ObjectConstants // b1 — обновляется для каждого объекта
@@ -80,6 +81,7 @@ static_assert(offsetof(FrameConstants, skyAmbient) == 384);
 static_assert(offsetof(FrameConstants, daylight) == 396);
 static_assert(offsetof(FrameConstants, cloudsEnabled) == 400);
 static_assert(offsetof(FrameConstants, useAces) == 404);
+static_assert(offsetof(FrameConstants, bloomEnabled) == 408);
 static_assert(offsetof(ObjectConstants, worldInvTranspose) == 64);
 static_assert(offsetof(ObjectConstants, baseColor) == 128);
 static_assert(offsetof(ObjectConstants, specularStrength) == 144);
@@ -121,6 +123,7 @@ private:
     void DrawScene();
     void DrawSky();
     void DrawPostProcess();
+    void DrawBloom();
     void DrawShadowDebug();
 
     // Читает ввод и двигает активную камеру (F1 — режим, F2/F3 — отладка).
@@ -138,6 +141,8 @@ private:
     dsim::gfx::PixelShader pixelShader_;
     dsim::gfx::PixelShader skyPixelShader_;
     dsim::gfx::PixelShader postPixelShader_;
+    dsim::gfx::PixelShader bloomExtractShader_;
+    dsim::gfx::PixelShader bloomBlurShader_;
     dsim::gfx::VertexShader shadowVertexShader_;
     dsim::gfx::VertexShader shadowDebugVertexShader_;
     dsim::gfx::PixelShader shadowDebugPixelShader_;
@@ -180,6 +185,7 @@ private:
     bool debugShadow_ = false;
     bool cloudsEnabled_ = true;
     bool useAces_ = false;
+    bool bloomEnabled_ = true;
     bool shadowsEnabled_ = true;
     bool screenshotRequested_ = false; // тестовый флаг --screenshot (см. OnInit)
 

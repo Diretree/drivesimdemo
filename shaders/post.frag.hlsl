@@ -2,6 +2,8 @@
 #include "mesh.hlsli"
 
 Texture2D<float4> hdrScene : register(t2);
+Texture2D<float4> bloomTexture : register(t3);
+SamplerState postSampler : register(s2);
 
 float3 AcesFitted(float3 x)
 {
@@ -11,14 +13,16 @@ float3 AcesFitted(float3 x)
                     (x * (2.43f * x + 0.59f) + 0.14f));
 }
 
-float4 main(float4 position : SV_Position) : SV_Target
+float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
 {
     const float4 scene = hdrScene.Load(int3(uint2(position.xy), 0));
     // F2 показывает компоненты нормали напрямую, без преобразования цвета.
     if (debugMode > 0.5f) {
         return scene;
     }
-    const float3 radiance = max(scene.rgb, 0.0f);
+    // Свечение добавляется в линейном пространстве до тонмаппинга.
+    const float3 bloom = bloomEnabled > 0.5f ? bloomTexture.SampleLevel(postSampler, uv, 0).rgb : 0.0f;
+    const float3 radiance = max(scene.rgb + bloom * 0.25f, 0.0f);
     const float3 mapped = useAces > 0.5f
         ? AcesFitted(radiance)
         : saturate(radiance / (1.0f + radiance));

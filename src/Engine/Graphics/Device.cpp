@@ -39,6 +39,8 @@ bool Device::Init(const DeviceConfig& config)
     }
     CreateRenderTargetView();
     CreateHdrScene();
+    CreateBloomBuffers();
+    CreatePostSampler();
     CreateDepthBuffer();
     CreateDepthStencilState();
     return true;
@@ -194,6 +196,43 @@ void Device::CreateHdrScene()
     hdrSceneView_.Attach(view);
 }
 
+void Device::CreateBloomBuffers()
+{
+    // Два буфера для последовательных проходов: яркие пиксели и размытие.
+    // Деление с округлением вверх сохраняет даже окно размером в один пиксель.
+    D3D11_TEXTURE2D_DESC desc {};
+    desc.Width = (width_ + 1) / 2;
+    desc.Height = (height_ + 1) / 2;
+    desc.MipLevels = 1;
+    desc.ArraySize = 1;
+    desc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+    desc.SampleDesc.Count = 1;
+    desc.Usage = D3D11_USAGE_DEFAULT;
+    desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    for (size_t i = 0; i < bloomTextures_.size(); ++i) {
+        ID3D11Texture2D* texture = nullptr;
+        DSIM_REQUIRE(device_->CreateTexture2D(&desc, nullptr, &texture));
+        bloomTextures_[i].Attach(texture);
+        ID3D11RenderTargetView* target = nullptr;
+        DSIM_REQUIRE(device_->CreateRenderTargetView(texture, nullptr, &target));
+        bloomTargets_[i].Attach(target);
+        ID3D11ShaderResourceView* view = nullptr;
+        DSIM_REQUIRE(device_->CreateShaderResourceView(texture, nullptr, &view));
+        bloomViews_[i].Attach(view);
+    }
+}
+
+void Device::CreatePostSampler()
+{
+    D3D11_SAMPLER_DESC desc {};
+    desc.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+    desc.AddressU = desc.AddressV = desc.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+    desc.MaxLOD = D3D11_FLOAT32_MAX;
+    ID3D11SamplerState* sampler = nullptr;
+    DSIM_REQUIRE(device_->CreateSamplerState(&desc, &sampler));
+    postSampler_.Attach(sampler);
+}
+
 void Device::CreateDepthBuffer()
 {
     // D24S8: 24 бита глубины + 8 бит stencil. Stencil пока не используется,
@@ -248,8 +287,8 @@ void Device::CreateDepthStencilState()
 void Device::BeginFrame(const float clearColor[4], bool hdrScene)
 {
     // Текстуру нельзя одновременно читать как SRV и писать в неё как RTV.
-    ID3D11ShaderResourceView* empty = nullptr;
-    context_->PSSetShaderResources(2, 1, &empty);
+    ID3D11ShaderResourceView* empty[] = { nullptr, nullptr };
+    context_->PSSetShaderResources(2, 2, empty);
     ID3D11RenderTargetView* target = hdrScene ? hdrSceneTarget_.Get() : renderTargetView_.Get();
     ID3D11RenderTargetView* renderTargets[] = { target };
     context_->OMSetRenderTargets(1, renderTargets, depthStencilView_.Get());
@@ -284,6 +323,25 @@ void Device::BeginPostProcess()
     // Привязка backbuffer отвязывает HDR-RTV. Глубина на этом проходе не нужна.
     ID3D11RenderTargetView* target = renderTargetView_.Get();
     context_->OMSetRenderTargets(1, &target, nullptr);
+    D3D11_VIEWPORT viewport {};
+    viewport.Width = static_cast<float>(width_);
+    viewport.Height = static_cast<float>(height_);
+    viewport.MaxDepth = 1.0f;
+    context_->RSSetViewports(1, &viewport);
+}
+
+void Device::BeginBloomPass(uint32_t index)
+{
+    // Перед записью отвязываем SRV предыдущего прохода.
+    ID3D11ShaderResourceView* empty = nullptr;
+    context_->PSSetShaderResources(3, 1, &empty);
+    ID3D11RenderTargetView* target = bloomTargets_[index].Get();
+    context_->OMSetRenderTargets(1, &target, nullptr);
+    D3D11_VIEWPORT viewport {};
+    viewport.Width = static_cast<float>((width_ + 1) / 2);
+    viewport.Height = static_cast<float>((height_ + 1) / 2);
+    viewport.MaxDepth = 1.0f;
+    context_->RSSetViewports(1, &viewport);
 }
 
 void Device::EndFrame()
@@ -369,12 +427,17 @@ void Device::Resize(uint32_t width, uint32_t height)
 
     // Отвязываем представления перед освобождением и пересозданием буферов.
     context_->OMSetRenderTargets(0, nullptr, nullptr);
-    ID3D11ShaderResourceView* empty = nullptr;
-    context_->PSSetShaderResources(2, 1, &empty);
+    ID3D11ShaderResourceView* empty[] = { nullptr, nullptr };
+    context_->PSSetShaderResources(2, 2, empty);
     renderTargetView_.Reset();
     hdrSceneView_.Reset();
     hdrSceneTarget_.Reset();
     hdrScene_.Reset();
+    for (size_t i = 0; i < bloomTextures_.size(); ++i) {
+        bloomViews_[i].Reset();
+        bloomTargets_[i].Reset();
+        bloomTextures_[i].Reset();
+    }
 
     // DSV тоже освобождаем: depth-текстура пересоздаётся под новый размер.
     depthStencilView_.Reset();
@@ -388,6 +451,7 @@ void Device::Resize(uint32_t width, uint32_t height)
     height_ = height;
     CreateRenderTargetView();
     CreateHdrScene();
+    CreateBloomBuffers();
     CreateDepthBuffer();
 
     LogWrite(LogLevel::Info, std::format("Swap chain resized: {}x{}", width_, height_));
@@ -402,6 +466,12 @@ void Device::Shutdown()
     hdrSceneView_.Reset();
     hdrSceneTarget_.Reset();
     hdrScene_.Reset();
+    for (size_t i = 0; i < bloomTextures_.size(); ++i) {
+        bloomViews_[i].Reset();
+        bloomTargets_[i].Reset();
+        bloomTextures_[i].Reset();
+    }
+    postSampler_.Reset();
     renderTargetView_.Reset();
     swapChain_.Reset();
     context_.Reset();

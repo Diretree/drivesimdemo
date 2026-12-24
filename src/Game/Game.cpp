@@ -125,6 +125,10 @@ bool Game::InitGraphics()
     if (!postPixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\post.frag.cso")) {
         return false;
     }
+    if (!bloomExtractShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\bloom-extract.frag.cso") ||
+        !bloomBlurShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\bloom-blur.frag.cso")) {
+        return false;
+    }
     if (!shadowVertexShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\shadow.vert.cso") ||
         !shadowDebugVertexShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\shadow-debug.vert.cso") ||
         !shadowDebugPixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\shadow-debug.frag.cso") ||
@@ -469,6 +473,9 @@ void Game::HandleCameraInput(float deltaTime)
     if (input_.IsKeyJustPressed(VK_F9)) {
         useAces_ = !useAces_;
     }
+    if (input_.IsKeyJustPressed(VK_F10)) {
+        bloomEnabled_ = !bloomEnabled_;
+    }
     // Удержание F6/F7 опускает/поднимает солнце; азимут остаётся постоянным.
     if (input_.IsKeyDown(VK_F6)) {
         sunElevation_ -= kSunSpeed * deltaTime;
@@ -594,6 +601,7 @@ void Game::OnRender()
     frameConstants.daylight = daylight;
     frameConstants.cloudsEnabled = cloudsEnabled_ ? 1.0f : 0.0f;
     frameConstants.useAces = useAces_ ? 1.0f : 0.0f;
+    frameConstants.bloomEnabled = bloomEnabled_ ? 1.0f : 0.0f;
     frameConstants.sunColor = {
         sun_.color.x,
         sun_.color.y * (1.0f - 0.28f * sunset),
@@ -627,6 +635,9 @@ void Game::OnRender()
     } else {
         DrawSky();
         DrawScene();
+        if (bloomEnabled_ && !debugNormals_) {
+            DrawBloom();
+        }
         DrawPostProcess();
     }
 
@@ -641,12 +652,43 @@ void Game::OnRender()
     device_.EndFrame();
 }
 
+void Game::DrawBloom()
+{
+    ID3D11DeviceContext* context = device_.Context();
+    context->IASetInputLayout(nullptr);
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    context->VSSetShader(shadowDebugVertexShader_.Get(), nullptr, 0);
+    context->RSSetState(rasterizerSolid_.Get());
+    context->OMSetDepthStencilState(debugDepthState_.Get(), 0);
+    ID3D11SamplerState* sampler = device_.PostSampler();
+    context->PSSetSamplers(2, 1, &sampler);
+
+    // Проход 1: HDR -> уменьшенная текстура ярких участков.
+    device_.BeginBloomPass(0);
+    ID3D11ShaderResourceView* hdr = device_.HdrSceneView();
+    context->PSSetShaderResources(2, 1, &hdr);
+    context->PSSetShader(bloomExtractShader_.Get(), nullptr, 0);
+    context->Draw(3, 0);
+
+    // Проход 2: яркие участки -> вторая, размытая текстура.
+    device_.BeginBloomPass(1);
+    ID3D11ShaderResourceView* bright = device_.BloomView(0);
+    context->PSSetShaderResources(3, 1, &bright);
+    context->PSSetShader(bloomBlurShader_.Get(), nullptr, 0);
+    context->Draw(3, 0);
+}
+
 void Game::DrawPostProcess()
 {
     device_.BeginPostProcess();
     ID3D11DeviceContext* context = device_.Context();
     ID3D11ShaderResourceView* scene = device_.HdrSceneView();
     context->PSSetShaderResources(2, 1, &scene);
+    ID3D11ShaderResourceView* bloom = bloomEnabled_ && !debugNormals_
+        ? device_.BloomView(1) : nullptr;
+    context->PSSetShaderResources(3, 1, &bloom);
+    ID3D11SamplerState* sampler = device_.PostSampler();
+    context->PSSetSamplers(2, 1, &sampler);
     ID3D11Buffer* frame = frameConstants_.Get();
     context->PSSetConstantBuffers(0, 1, &frame);
     context->IASetInputLayout(nullptr);

@@ -14,6 +14,7 @@
 #include <dxgi1_3.h> // IDXGISwapChain1, IDXGIFactory2, CreateDXGIFactory2
 
 #include <cstdint>
+#include <array>
 #include <string>
 
 #include <Engine/Graphics/ComPtr.h>
@@ -48,6 +49,8 @@ public:
     void BeginFrame(const float clearColor[4], bool hdrScene);
     // Переключиться с HDR-текстуры на backbuffer для полноэкранного прохода.
     void BeginPostProcess();
+    // Установить один из двух HDR-буферов половинного разрешения.
+    void BeginBloomPass(uint32_t index);
 
     // Закончить кадр: показать его на экране (swap chain Present).
     void EndFrame();
@@ -70,12 +73,16 @@ public:
     [[nodiscard]] ID3D11Device* D3DDevice() const { return device_.Get(); }
     [[nodiscard]] ID3D11DeviceContext* Context() const { return context_.Get(); }
     [[nodiscard]] ID3D11ShaderResourceView* HdrSceneView() const { return hdrSceneView_.Get(); }
+    [[nodiscard]] ID3D11ShaderResourceView* BloomView(uint32_t index) const { return bloomViews_[index].Get(); }
+    [[nodiscard]] ID3D11SamplerState* PostSampler() const { return postSampler_.Get(); }
 
 private:
     bool CreateDevice();
     bool CreateSwapChain();
     void CreateRenderTargetView();
     void CreateHdrScene();
+    void CreateBloomBuffers();
+    void CreatePostSampler();
     void CreateDepthBuffer();
     void CreateDepthStencilState();
 
@@ -88,6 +95,10 @@ private:
     ComPtr<ID3D11Texture2D> hdrScene_;
     ComPtr<ID3D11RenderTargetView> hdrSceneTarget_;
     ComPtr<ID3D11ShaderResourceView> hdrSceneView_;
+    std::array<ComPtr<ID3D11Texture2D>, 2> bloomTextures_;
+    std::array<ComPtr<ID3D11RenderTargetView>, 2> bloomTargets_;
+    std::array<ComPtr<ID3D11ShaderResourceView>, 2> bloomViews_;
+    ComPtr<ID3D11SamplerState> postSampler_;
 
     // Depth-stencil буфер (M2): текстура D24S8 того же размера, что и
     // backbuffer, + DSV для OMSetRenderTargets/ClearDepthStencilView.
