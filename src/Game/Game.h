@@ -136,6 +136,11 @@ private:
     // Читает ввод и двигает активную камеру (F1 — режим, F2/F3 — отладка).
     void HandleCameraInput(float deltaTime);
 
+    // Отладочный UI (Dear ImGui): инициализация после создания устройства
+    // и панель поверх кадра (клавиша ` — показать/скрыть).
+    bool InitDebugUI();
+    void DrawDebugUI();
+
     // Удобная трансформация: масштаб вокруг начала координат, затем перенос.
     static DirectX::XMMATRIX MakeWorld(const DirectX::XMFLOAT3& position,
                                        float uniformScale);
@@ -201,10 +206,12 @@ private:
     bool fxaaEnabled_ = true;
     bool shadowsEnabled_ = true;
     bool screenshotRequested_ = false; // тестовый флаг --screenshot (см. OnInit)
+    bool debugUiVisible_ = true;       // отладочная панель ImGui (клавиша `)
 
     // Счётчики FPS: заголовок обновляем раз в 0.5 секунды.
     float fpsTimer_ = 0.0f;
     uint32_t frameCounter_ = 0;
+    float currentFps_ = 0.0f; // для отображения в панели ImGui
 };
 
 } // namespace game

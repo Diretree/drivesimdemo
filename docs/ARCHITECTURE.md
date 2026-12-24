@@ -101,8 +101,9 @@
 3. Update scene          (Scene: world matrices, culling)
 4. Begin frame           (Graphics: OMSetRenderTargets и т.п.)
 5. Render passes         (Render: тени → геометрия → небо → свет → пост)
-6. Present               (Graphics::SwapChain->Present)
-7. End frame / stats     (Core::Time: FPS, frame time)
+6. Debug UI              (Dear ImGui: панель поверх кадра, до Present)
+7. Present               (Graphics::SwapChain->Present)
+8. End frame / stats     (Core::Time: FPS, frame time)
 ```
 
 Пока всё однопоточно. Многопоточность — только после M8, и только если станет нужно.
@@ -122,6 +123,7 @@
 | 9 | **Namespace `dsim` / `game`** | Чёткая граница движок/игра, нет коллизий имён |
 | 10 | **Шейдеры компилируются в build-time** (fxc из CMake) | Быстрее итерации, нет runtime-компиляции, бинарники не в git |
 | 11 | **Row-vector конвенция + `#pragma pack_matrix(row_major)`** | DirectXMath хранит матрицы row-major и ожидает `mul(vector, matrix)`. HLSL по умолчанию пакует cbuffer-матрицы column-major, из-за чего шейдер видел транспонированную матрицу (геометрия схлопывалась — диагностика M2, тесты A–H). Выбрали `pack_matrix(row_major)` в шейдере, а не `XMMatrixTranspose` на CPU: код уже написан в row-vector традиции, транспонирование на CPU было бы скрытым workaround'ом. **Правило: любой матричный cbuffer в этом проекте читается только шейдерами с `pack_matrix(row_major)`** |
+| 12 | **Dear ImGui v1.93.1 (MIT) как отладочный UI** (M7) | Переключение эффектов клавишами F1–F12 стало неудобным; ImGui — стандарт индустрии для отладочных панелей, MIT-лицензия совместима со Steam. Подключён как отдельная статическая библиотека `third_party/imgui` (чужой код не компилируем под наши настройки). Бэкенды Win32+DX11: сообщения окна идут в ImGui первым хуком (`Window::SetMessageHandler`), а игра пропускает свой ввод по флагам `io.WantCaptureMouse/Keyboard`. Рисование — в backbuffer после постобработки; DX11-бэкенд не привязывает RTV сам, поэтому `Game::DrawDebugUI` биндит `Device::BackBufferView()` явно. Клавиши-переключатели сохранены как дублирующие |
 
 ## 5. Формат меши `.dsmesh` (собственный, бинарный, little-endian)
 

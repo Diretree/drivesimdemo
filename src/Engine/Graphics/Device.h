@@ -77,6 +77,9 @@ public:
     // На M2 будет заменён полноценными классами Graphics (Mesh, Renderer).
     [[nodiscard]] ID3D11Device* D3DDevice() const { return device_.Get(); }
     [[nodiscard]] ID3D11DeviceContext* Context() const { return context_.Get(); }
+    // RTV backbuffer'а: нужен ImGui DX11-бэкенду, который рисует в уже
+    // привязанный render target (сам OMSetRenderTargets не вызывает).
+    [[nodiscard]] ID3D11RenderTargetView* BackBufferView() const { return renderTargetView_.Get(); }
     [[nodiscard]] ID3D11ShaderResourceView* HdrSceneView() const { return hdrSceneView_.Get(); }
     [[nodiscard]] ID3D11ShaderResourceView* BloomView(uint32_t index) const { return bloomViews_[index].Get(); }
     [[nodiscard]] ID3D11SamplerState* PostSampler() const { return postSampler_.Get(); }

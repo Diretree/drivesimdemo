@@ -155,6 +155,13 @@ LRESULT CALLBACK Window::WndProcThunk(HWND hWnd, UINT msg, WPARAM wParam, LPARAM
 
 LRESULT Window::WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
+    // Внешний обработчик (ImGui) видит сообщения ПЕРВЫМ: UI должен получать
+    // все события, чтобы отслеживать наведение и взаимодействие. Если он
+    // поглотил сообщение — наша логика его уже не обрабатывает.
+    if (messageHandler_ && messageHandler_(hWnd, msg, wParam, lParam)) {
+        return 0;
+    }
+
     switch (msg) {
     case WM_SIZE:
         // lParam: LOWORD — новая ширина, HIWORD — новая высота (в пикселях).

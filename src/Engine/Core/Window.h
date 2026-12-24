@@ -7,6 +7,7 @@
 // будут привязаны к HWND этого окна.
 
 #include <cstdint>
+#include <functional>
 #include <string>
 
 #define WIN32_LEAN_AND_MEAN
@@ -59,6 +60,14 @@ public:
     // Левая кнопка мыши зажата (для «перетаскивания» — вращение камер).
     [[nodiscard]] bool IsMouseLeftDown() const { return mouseLeftDown_; }
 
+    // --- Внешний обработчик сообщений (M7: Dear ImGui) ---
+
+    // Обрабатывает сообщения окна ДО нашей логики. Возвращает true, если
+    // сообщение полностью поглощено и дальше обрабатывать его не нужно.
+    // Нужен, чтобы UI (ImGui) видел все события мыши и клавиатуры.
+    using MessageHandler = std::function<bool(HWND, UINT, WPARAM, LPARAM)>;
+    void SetMessageHandler(MessageHandler handler) { messageHandler_ = std::move(handler); }
+
     [[nodiscard]] uint32_t Width() const { return width_; }
     [[nodiscard]] uint32_t Height() const { return height_; }
 
@@ -91,6 +100,9 @@ private:
     float mouseDeltaX_ = 0.0f;
     float mouseDeltaY_ = 0.0f;
     float wheelNotches_ = 0.0f;
+
+    // Внешний обработчик сообщений (ImGui); вызывается первым в WndProc.
+    MessageHandler messageHandler_;
 };
 
 } // namespace dsim

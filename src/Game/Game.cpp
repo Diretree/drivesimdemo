@@ -5,6 +5,15 @@
 #include <Engine/Core/HrCheck.h>
 #include <Engine/Core/Log.h>
 
+#include <imgui.h>
+#include <imgui_impl_dx11.h>
+#include <imgui_impl_win32.h>
+
+// Forward-объявление обработчика сообщений Win32-бэкенда: в imgui_impl_win32.h
+// оно спрятано в #if 0, чтобы заголовок не тянул <windows.h> (см. комментарии
+// в самом backend'е). Наш .cpp windows.h уже видит через Game.h/Device.h.
+extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
+
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -70,6 +79,7 @@ bool Game::OnInit()
     //   --geometry-buffer — показать нормали и глубину (как F12);
     //   --no-ssao — начать с выключенным затенением (как O);
     //   --no-shadows — контрольный кадр без затенения;
+    //   --no-ui — не показывать отладочную панель ImGui;
     //   --screenshot — слить GPU-кадр в frame.raw (тестовая утилита: см. ниже).
     const std::wstring commandLine = GetCommandLineW();
     debugNormals_ = commandLine.find(L"--normals") != std::wstring::npos;
@@ -79,6 +89,7 @@ bool Game::OnInit()
     debugGeometry_ = commandLine.find(L"--geometry-buffer") != std::wstring::npos;
     ssaoEnabled_ = commandLine.find(L"--no-ssao") == std::wstring::npos;
     shadowsEnabled_ = commandLine.find(L"--no-shadows") == std::wstring::npos;
+    debugUiVisible_ = commandLine.find(L"--no-ui") == std::wstring::npos;
 
     // --screenshot: тестовая утилита для программной проверки рендера.
     // На первом кадре сливает back buffer в frame.raw (16-байтовый заголовок
@@ -90,6 +101,10 @@ bool Game::OnInit()
                    usePbr_ ? "Lighting: PBR" : "Lighting: Blinn-Phong");
 
     if (!InitGraphics()) {
+        return false;
+    }
+    // ImGui-бэкенду нужно уже созданное устройство — инициализируем после графики.
+    if (!InitDebugUI()) {
         return false;
     }
     if (!BuildScene()) {
@@ -195,6 +210,39 @@ bool Game::InitGraphics()
         return false;
     }
 
+    return true;
+}
+
+bool Game::InitDebugUI()
+{
+    // Dear ImGui: глобальный контекст + два бэкенда — Win32 (ввод) и DX11 (вывод).
+    // Порядок важен: DX11-бэкенду нужно уже созданное устройство (вызывается
+    // из OnInit после InitGraphics).
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    // Не пишем imgui.ini рядом с exe: раскладка панели — часть отладочной
+    // сессии, а не сохранённая конфигурация пользователя.
+    io.IniFilename = nullptr;
+    ImGui::StyleColorsDark();
+
+    if (!ImGui_ImplWin32_Init(MainWindow().Handle())) {
+        return false;
+    }
+    if (!ImGui_ImplDX11_Init(device_.D3DDevice(), device_.Context())) {
+        return false;
+    }
+
+    // Сообщения окна сначала идут в ImGui (см. Window::SetMessageHandler).
+    // Win32-обработчик возвращает ненулевой LRESULT только для IME-сообщений,
+    // поэтому игра по-прежнему видит все события и сама решает, пропускать
+    // ли их, по флагам io.WantCaptureMouse / io.WantCaptureKeyboard.
+    MainWindow().SetMessageHandler(
+        [](HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+            return ImGui_ImplWin32_WndProcHandler(hwnd, msg, wParam, lParam) != 0;
+        });
+
+    dsim::LogWrite(dsim::LogLevel::Info,
+                   "Debug UI: Dear ImGui initialized (toggle: ` key)");
     return true;
 }
 
@@ -458,6 +506,27 @@ bool Game::BuildScene()
 
 void Game::HandleCameraInput(float deltaTime)
 {
+    // --- Взаимодействие с панелью ImGui ---
+    // Флаги WantCapture* вычислены в ImGui::NewFrame() (вызван в OnUpdate до
+    // этого метода): если курсор над окном UI или идёт взаимодействие с
+    // виджетом, игра свои мышь/клавиатуру игнорирует (см. imgui.cpp:
+    // «do not dispatch mouse input data to your main application»).
+    ImGuiIO& io = ImGui::GetIO();
+    const bool uiWantsMouse = io.WantCaptureMouse;
+    const bool uiWantsKeyboard = io.WantCaptureKeyboard;
+
+    // ` — показать/скрыть панель. Обрабатывается до прочих клавиш: клавиша
+    // не вводится в текстовые поля ImGui, конфликта нет.
+    if (input_.IsKeyJustPressed(VK_OEM_3)) {
+        debugUiVisible_ = !debugUiVisible_;
+    }
+
+    // Затянутый слайдер/поле ввода «держит» клавиатуру: игровые клавиши
+    // (F6/F7 — солнце, WASD — камера) в этот момент не обрабатываем.
+    if (uiWantsKeyboard) {
+        return;
+    }
+
     // --- Переключатели режимов (фронт: срабатывает один раз на нажатие) ---
     if (input_.IsKeyJustPressed(VK_F1)) {
         freeCameraActive_ = !freeCameraActive_;
@@ -510,27 +579,32 @@ void Game::HandleCameraInput(float deltaTime)
     // --- Мышь ---
     // Дельты копятся в Window::WndProc (WM_MOUSEMOVE), забираем один раз
     // за кадр — тот же паттерн «отложенного события», что и у resize.
+    // Дельты забираются ВСЕГДА, даже когда мышь принадлежит ImGui: иначе
+    // накопленные за время наведения на панель движения «дёрнули» бы камеру
+    // в кадре, когда курсор вернулся в сцену.
     float mouseDX = 0.0f;
     float mouseDY = 0.0f;
     MainWindow().ConsumeMouseDelta(mouseDX, mouseDY);
     const float wheelNotches = MainWindow().ConsumeWheelDelta();
 
-    if (MainWindow().IsMouseLeftDown()) {
-        // Ось Y экрана направлена ВНИЗ, а pitch положителен при взгляде вверх
-        // -> знак delta Y инвертируем.
-        const float yawDelta = mouseDX * kMouseSensitivity;
-        const float pitchDelta = -mouseDY * kMouseSensitivity;
-        if (freeCameraActive_) {
-            freeCamera_.Look(yawDelta, pitchDelta);
-        } else {
-            orbitCamera_.Orbit(yawDelta, pitchDelta);
+    if (!uiWantsMouse) {
+        if (MainWindow().IsMouseLeftDown()) {
+            // Ось Y экрана направлена ВНИЗ, а pitch положителен при взгляде
+            // вверх -> знак delta Y инвертируем.
+            const float yawDelta = mouseDX * kMouseSensitivity;
+            const float pitchDelta = -mouseDY * kMouseSensitivity;
+            if (freeCameraActive_) {
+                freeCamera_.Look(yawDelta, pitchDelta);
+            } else {
+                orbitCamera_.Orbit(yawDelta, pitchDelta);
+            }
         }
-    }
 
-    // Колесо — зум только в орбитальном режиме (шаг мультипликативный,
-    // см. OrbitCamera::Zoom: одинаковое ощущение и вблизи, и вдали).
-    if (wheelNotches != 0.0f && !freeCameraActive_) {
-        orbitCamera_.Zoom(wheelNotches > 0.0f ? 0.9f : 1.0f / 0.9f);
+        // Колесо — зум только в орбитальном режиме (шаг мультипликативный,
+        // см. OrbitCamera::Zoom: одинаковое ощущение и вблизи, и вдали).
+        if (wheelNotches != 0.0f && !freeCameraActive_) {
+            orbitCamera_.Zoom(wheelNotches > 0.0f ? 0.9f : 1.0f / 0.9f);
+        }
     }
 
     if (!freeCameraActive_) {
@@ -565,6 +639,14 @@ void Game::OnUpdate(float deltaTime)
 {
     // Состояния клавиш обновляем ДО чтения (см. Input.h — фронт-детекция).
     input_.Update();
+
+    // Кадр ImGui: сначала бэкенды (время, шрифты), затем NewFrame — он
+    // обновляет io.DisplaySize и вычисляет WantCaptureMouse/Keyboard,
+    // которые читает HandleCameraInput ниже.
+    ImGui_ImplWin32_NewFrame();
+    ImGui_ImplDX11_NewFrame();
+    ImGui::NewFrame();
+
     HandleCameraInput(deltaTime);
 
     // Счётчик FPS: копим время и кадры, заголовок обновляем раз в 0.5 секунды.
@@ -573,6 +655,7 @@ void Game::OnUpdate(float deltaTime)
 
     if (fpsTimer_ >= 0.5f) {
         const double fps = static_cast<double>(frameCounter_) / fpsTimer_;
+        currentFps_ = static_cast<float>(fps); // для панели ImGui
         MainWindow().SetTitle(std::format(L"Driving Sim | {:.1f} FPS | {} | {} | {}{}",
                                           fps, freeCameraActive_ ? L"Free cam" : L"Orbit cam",
                                           usePbr_ ? L"PBR" : L"Blinn-Phong",
@@ -674,7 +757,8 @@ void Game::OnRender()
         }
     }
 
-    // Снимок GPU-кадра до Present, включая режим F5.
+    // Снимок GPU-кадра до Present, включая режим F5. Делается ДО отрисовки
+    // панели ImGui: тестовые снапшоты не должны содержать UI.
     if (screenshotRequested_) {
         screenshotRequested_ = false;
         const std::wstring path = ExeDirectory() + L"frame.raw";
@@ -682,6 +766,10 @@ void Game::OnRender()
         dsim::LogWrite(dsim::LogLevel::Info, std::format(
             "Screenshot {} -> {}", ok ? "saved" : "FAILED", dsim::ToUtf8(path)));
     }
+
+    // Отладочная панель — поверх готового кадра (после постобработки).
+    DrawDebugUI();
+
     device_.EndFrame();
 }
 
@@ -796,6 +884,58 @@ void Game::DrawPostProcess()
     context->Draw(3, 0);
 }
 
+void Game::DrawDebugUI()
+{
+    // Виджеты строим ТОЛЬКО если панель видимая; ImGui::Render() вызывается
+    // каждый кадр (иначе NewFrame/Render рассинхронизируются).
+    // Подписи на английском: встроенный шрифт ImGui (ProggyClean) не содержит
+    // кириллицу; русификация — отдельное решение (подключение TTF-шрифта).
+    if (debugUiVisible_) {
+        ImGui::SetNextWindowSize(ImVec2(300, 0), ImGuiCond_FirstUseEver);
+        if (ImGui::Begin("Render Debug")) {
+            ImGui::Text("FPS: %.1f", currentFps_);
+            ImGui::SeparatorText("Camera (F1)");
+            if (ImGui::RadioButton("Orbit", !freeCameraActive_)) {
+                freeCameraActive_ = false;
+            }
+            ImGui::SameLine();
+            if (ImGui::RadioButton("Free", freeCameraActive_)) {
+                freeCameraActive_ = true;
+            }
+
+            ImGui::SeparatorText("Lighting");
+            ImGui::Checkbox("Object shadows", &shadowsEnabled_);
+            ImGui::SliderFloat("Sun elevation", &sunElevation_,
+                               kMinSunElevation, kMaxSunElevation, "%.2f");
+            ImGui::Checkbox("Clouds (F8)", &cloudsEnabled_);
+            ImGui::Checkbox("ACES tonemapping (F9)", &useAces_);
+            ImGui::Checkbox("PBR (F4)", &usePbr_);
+
+            ImGui::SeparatorText("Post-processing");
+            ImGui::Checkbox("Bloom (F10)", &bloomEnabled_);
+            ImGui::Checkbox("FXAA (F11)", &fxaaEnabled_);
+            ImGui::Checkbox("SSAO (O)", &ssaoEnabled_);
+
+            ImGui::SeparatorText("Debug views");
+            ImGui::Checkbox("Normals (F2)", &debugNormals_);
+            ImGui::Checkbox("Wireframe (F3)", &wireframe_);
+            ImGui::Checkbox("Shadow map (F5)", &debugShadow_);
+            ImGui::Checkbox("G-buffer (F12)", &debugGeometry_);
+            ImGui::End();
+        }
+    }
+    ImGui::Render();
+
+    // DX11-бэкенд рисует в УЖЕ привязанный render target и сам ставит
+    // viewport/шейдеры/blend (см. ImGui_ImplDX11_SetupRenderState). Привязываем
+    // RTV backbuffer'а явно: в режимах F5/F12 после постобработки состояние
+    // OM может отличаться. Depth-тест у ImGui выключен, DSV не нужен.
+    ID3D11DeviceContext* context = device_.Context();
+    ID3D11RenderTargetView* backbuffer = device_.BackBufferView();
+    context->OMSetRenderTargets(1, &backbuffer, /*DepthStencilView=*/nullptr);
+    ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+}
+
 void Game::DrawSky()
 {
     // Фон рисуется первым: depth test выключен, глубина остаётся очищенной.
@@ -902,6 +1042,12 @@ void Game::OnResize(uint32_t width, uint32_t height)
 
 void Game::OnShutdown()
 {
+    // ImGui освобождает собственные GPU-ресурсы (шейдеры, буферы, атлас
+    // шрифтов) — до остановки устройства.
+    ImGui_ImplDX11_Shutdown();
+    ImGui_ImplWin32_Shutdown();
+    ImGui::DestroyContext();
+
     // COM-ресурсы освободятся деструкторами ComPtr автоматически.
     device_.Shutdown();
 

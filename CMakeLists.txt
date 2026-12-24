@@ -44,6 +44,29 @@ add_executable(dsim
 target_include_directories(dsim PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_include_directories(dsim PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
 
+# ---------------------------------------------------------------------------
+# Dear ImGui v1.93.1 (third_party/imgui, лицензия MIT) — отладочный UI
+# рендера. Отдельная статическая библиотека: чужой код компилируем как есть,
+# не смешивая с настройками целей проекта.
+add_library(imgui STATIC
+    third_party/imgui/imgui.cpp
+    third_party/imgui/imgui_draw.cpp
+    third_party/imgui/imgui_tables.cpp
+    third_party/imgui/imgui_widgets.cpp
+    third_party/imgui/backends/imgui_impl_dx11.cpp
+    third_party/imgui/backends/imgui_impl_win32.cpp)
+target_include_directories(imgui PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui
+    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui/backends)
+# Backend'ы используют DX11-устройство и Win32 API.
+target_link_libraries(imgui PUBLIC d3d11 user32)
+if(MSVC)
+    # /W3 вместо /W4: сторонний код не «чистим» под наши требования (AGENTS.md),
+    # но предупреждения компилятора не скрываем полностью.
+    target_compile_options(imgui PRIVATE /W3 /utf-8)
+endif()
+target_link_libraries(dsim PRIVATE imgui)
+
 # Библиотеки Windows SDK:
 #   d3d11 — API DirectX 11, dxgi — swap chain и адаптеры, user32 — окна.
 target_link_libraries(dsim PRIVATE d3d11 dxgi user32)
