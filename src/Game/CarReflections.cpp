@@ -1,0 +1,108 @@
+#include "Game.h"
+
+#include <Engine/Core/HrCheck.h>
+
+namespace game {
+namespace {
+// 256 текселей на 90°: детали квартала различимы даже в боковом стекле.
+constexpr UINT kSide = 256;
+constexpr UINT kFaces = 6;
+}
+
+void Game::InitCarReflections()
+{
+    auto* device = device_.D3DDevice();
+    D3D11_TEXTURE2D_DESC desc {};
+    desc.Width = desc.Height = kSide;
+    desc.ArraySize = kFaces;
+    desc.SampleDesc.Count = 1;
+    desc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+    desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    desc.MiscFlags = D3D11_RESOURCE_MISC_TEXTURECUBE | D3D11_RESOURCE_MISC_GENERATE_MIPS;
+    ID3D11Texture2D* raw = nullptr;
+    DSIM_REQUIRE(device->CreateTexture2D(&desc, nullptr, &raw));
+    dsim::ComPtr<ID3D11Texture2D> cube;
+    cube.Attach(raw);
+    // У всех шести целей и общего представления для чтения один ресурс.
+    D3D11_SHADER_RESOURCE_VIEW_DESC srv {};
+    srv.Format = desc.Format;
+    srv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBE;
+    srv.TextureCube.MipLevels = UINT_MAX;
+    ID3D11ShaderResourceView* view = nullptr;
+    DSIM_REQUIRE(device->CreateShaderResourceView(cube.Get(), &srv, &view));
+    environmentView_.Attach(view);
+    for (UINT face = 0; face < kFaces; ++face) {
+        D3D11_RENDER_TARGET_VIEW_DESC target {};
+        target.Format = desc.Format;
+        target.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2DARRAY;
+        target.Texture2DArray.ArraySize = 1;
+        target.Texture2DArray.FirstArraySlice = face;
+        ID3D11RenderTargetView* rtv = nullptr;
+        DSIM_REQUIRE(device->CreateRenderTargetView(cube.Get(), &target, &rtv));
+        environmentFaces_[face].Attach(rtv);
+    }
+
+    // Грани отрисовываются по очереди, им достаточно общей карты глубины.
+    desc.MipLevels = desc.ArraySize = 1;
+    desc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+    desc.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+    desc.MiscFlags = 0;
+    dsim::ComPtr<ID3D11Texture2D> depth;
+    DSIM_REQUIRE(device->CreateTexture2D(&desc, nullptr, &raw));
+    depth.Attach(raw);
+    ID3D11DepthStencilView* dsv = nullptr;
+    DSIM_REQUIRE(device->CreateDepthStencilView(depth.Get(), nullptr, &dsv));
+    environmentDepth_.Attach(dsv);
+}
+
+void Game::RenderCarReflections(const FrameConstants& frame)
+{
+    using namespace DirectX;
+    const auto body = simulation_->GetPose().body;
+    // Точка съёмки у нижнего края окон. Оси куба всегда мировые.
+    const auto eye = body.r[3] + body.r[1] * 0.5f;
+    const auto distance = XMVectorGetX(XMVector3Length(eye - XMLoadFloat3(&probePosition_)));
+    const auto sunDelta = XMVectorGetX(XMVector3Length(XMLoadFloat3(&frame.toSun) - XMLoadFloat3(&probeSun_)));
+    // Сброс машины и резкая смена погоды требуют сразу всех направлений.
+    const bool reset = !environmentReady_ || distance > 4 || sunDelta > 0.1f ||
+                       frame.rain != probeRain_ || frame.cloudsEnabled != probeClouds_;
+    if (reset) nextFace_ = 0;
+    if (nextFace_ == 0) {
+        // На стоянке не обновляем карту из-за вибрации подвески или поворота камеры.
+        if (!reset && distance < 0.05f && sunDelta < 0.002f) return;
+        XMStoreFloat3(&probePosition_, eye);
+        probeSun_ = frame.toSun;
+        probeRain_ = frame.rain;
+        probeClouds_ = frame.cloudsEnabled;
+    }
+
+    auto* context = device_.Context();
+    ID3D11ShaderResourceView* empty = nullptr;
+    context->PSSetShaderResources(11, 1, &empty);
+    const D3D11_VIEWPORT viewport {0, 0, kSide, kSide, 0, 1};
+    context->RSSetViewports(1, &viewport);
+    // Порядок D3D11: +X, -X, +Y, -Y, +Z, -Z. На полюсах меняется «верх».
+    constexpr XMFLOAT3 kDirections[] = {{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
+    constexpr XMFLOAT3 kUps[] = {{0,1,0},{0,1,0},{0,0,-1},{0,0,1},{0,1,0},{0,1,0}};
+    const auto projection = XMMatrixPerspectiveFovLH(XM_PIDIV2, 1, 0.2f, 600.f);
+    FrameConstants capture = frame;
+    capture.cameraPosition = probePosition_;
+    for (UINT i = 0; i < (reset ? kFaces : 1u); ++i) {
+        const UINT face = nextFace_;
+        nextFace_ = (nextFace_ + 1) % kFaces;
+        capture.viewProj = XMMatrixLookToLH(XMLoadFloat3(&probePosition_), XMLoadFloat3(&kDirections[face]),
+                                            XMLoadFloat3(&kUps[face])) * projection;
+        capture.invViewProj = XMMatrixInverse(nullptr, capture.viewProj);
+        frameConstants_.Update(&capture, sizeof(capture));
+        auto* target = environmentFaces_[face].Get();
+        context->OMSetRenderTargets(1, &target, environmentDepth_.Get());
+        context->ClearDepthStencilView(environmentDepth_.Get(), D3D11_CLEAR_DEPTH, 1.f, 0);
+        DrawSky();
+        DrawScene(capture, true);
+    }
+    context->OMSetRenderTargets(0, nullptr, nullptr);
+    context->GenerateMips(environmentView_.Get());
+    environmentReady_ = true;
+}
+
+} // namespace game

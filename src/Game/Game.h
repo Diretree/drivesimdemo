@@ -167,10 +167,13 @@ private:
     const dsim::Mesh* AddMesh(std::unique_ptr<dsim::Mesh> mesh);
     bool InitShadowMap();
     void RenderShadowMap(const FrameConstants& frameConstants);
-    void DrawScene(const FrameConstants& frame);
+    void InitCarReflections();
+    void RenderCarReflections(const FrameConstants& frame);
+    void DrawScene(const FrameConstants& frame, bool capture = false);
     bool InitInstances();
     void SelectDetailLevels(const DirectX::XMFLOAT3& eye);
-    void DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawStats& stats);
+    void DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawStats& stats,
+                       bool capture = false);
     void DrawLighting();
     void DrawSky();
     void DrawPostProcess();
@@ -207,6 +210,16 @@ private:
     dsim::gfx::VertexShader vertexShader_;
     dsim::gfx::PixelShader pixelShader_;
     dsim::gfx::PixelShader lightingPixelShader_;
+    dsim::gfx::PixelShader environmentShader_;
+    dsim::ComPtr<ID3D11ShaderResourceView> environmentView_;
+    std::array<dsim::ComPtr<ID3D11RenderTargetView>, 6> environmentFaces_;
+    dsim::ComPtr<ID3D11DepthStencilView> environmentDepth_;
+    UINT nextFace_ = 0;
+    bool environmentReady_ = false;
+    DirectX::XMFLOAT3 probePosition_ {};
+    DirectX::XMFLOAT3 probeSun_ {};
+    float probeRain_ = 0;
+    float probeClouds_ = 0;
     dsim::gfx::PixelShader skyPixelShader_;
     dsim::gfx::PixelShader postPixelShader_;
     dsim::gfx::VertexShader rainVertexShader_;

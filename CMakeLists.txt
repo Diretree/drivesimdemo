@@ -41,6 +41,7 @@ add_executable(dsim
 
     src/Game/Game.cpp
     src/Game/Car.cpp
+    src/Game/CarReflections.cpp
     src/Game/DrivingHud.cpp
     src/Game/CityDetails.cpp
     src/Game/SceneInstances.cpp
@@ -156,7 +157,7 @@ message(STATUS "Using fxc: ${FXC_EXE}")
 # M2: triangle.vert/frag заменены на mesh.vert/mesh.frag (шейдеры сцены).
 set(SHADER_NAMES mesh.vert mesh.frag lighting.frag shadow.vert shadow-debug.vert shadow-debug.frag
                  sky.frag post.frag bloom-extract.frag bloom-blur.frag geometry-debug.frag ssao.frag
-                 city-detail.frag rain.vert rain.frag)
+                 city-detail.frag rain.vert rain.frag environment.frag)
 set(SHADER_BLOBS "")
 foreach(shader_name ${SHADER_NAMES})
     if(shader_name MATCHES "\\.vert$")
@@ -173,7 +174,7 @@ foreach(shader_name ${SHADER_NAMES})
         COMMAND ${FXC_EXE} /nologo /Zi /E main /T ${shader_profile}
                 /Fo ${shader_blob} ${SHADER_SRC_DIR}/${shader_name}.hlsl
         DEPENDS ${SHADER_SRC_DIR}/${shader_name}.hlsl
-                ${SHADER_SRC_DIR}/mesh.hlsli ${SHADER_SRC_DIR}/sky.hlsli
+                ${SHADER_SRC_DIR}/mesh.hlsli ${SHADER_SRC_DIR}/sky.hlsli ${SHADER_SRC_DIR}/surface.hlsli
         COMMENT "fxc: ${shader_name}.hlsl -> ${shader_name}.cso"
         VERBATIM)
     list(APPEND SHADER_BLOBS ${shader_blob})

@@ -38,6 +38,7 @@ bool Game::BuildCar()
                               effect == "plate" ? Surface::kPlate : Surface::kSolid;
             dsim::Material material(type, {rgb[0],rgb[1],rgb[2],1}, part.at("roughness").get<float>());
             material.pbr.metallic = part.at("metal").get<float>();
+            material.pbr.coat = part.value("coat", 0.f);
             const bool wheel = part.at("wheel").get<bool>();
             bodyLoaded |= !wheel;
             wheelsLoaded |= wheel;

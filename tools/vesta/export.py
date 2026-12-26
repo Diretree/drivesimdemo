@@ -54,6 +54,7 @@ for (wheel,mat),(table,indices) in buffers.items():
     parts.append(dict(mesh=name,wheel=wheel,effect=mat.get('effect','solid'),
                       color=[round(x,5) for x in inputs['Base Color'].default_value[:3]],
                       roughness=round(inputs['Roughness'].default_value,5),
+                      coat=round(inputs['Coat Weight'].default_value,5),
                       metal=round(inputs['Metallic'].default_value,5)))
     total += len(indices)//3 * (4 if wheel else 1)
 (folder/'model.json').write_text(json.dumps(parts,indent=2)+'\n',encoding='utf-8')

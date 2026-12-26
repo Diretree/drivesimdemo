@@ -8,6 +8,8 @@ Texture2D<float4> normalBuffer : register(t4);
 Texture2D<float> depthBuffer : register(t5);
 Texture2D<float4> albedoBuffer : register(t8);
 Texture2D<float4> materialBuffer : register(t9);
+TextureCube<float4> carEnvironment : register(t11);
+SamplerState environmentSampler : register(s4);
 
 cbuffer StreetLights : register(b1)
 {
@@ -39,10 +41,12 @@ float3 Headlights(float3 position, float3 normal)
     return float3(1, 0.95f, 0.83f) * (light * vertical * range * headlightCenter.w * 5);
 }
 
-float3 LocalLight(float3 position, float3 normal)
+float3 LocalLight(float3 position, float3 normal, float3 ray, float gloss, out float3 highlights)
 {
+    highlights = 0;
     if (lamps[0].w <= 0) return 0;
     float illumination = 0;
+    float reflection = 0;
     [unroll]
     for (int i = 0; i < 8; ++i) {
         float3 delta = lamps[i].xyz - position;
@@ -51,9 +55,16 @@ float3 LocalLight(float3 position, float3 normal)
         // Лампа направлена вниз, мягкая граница пятна на расстоянии 17 м.
         float falloff = saturate(1 - d2 / (17 * 17));
         float cone = smoothstep(0.28f, 0.72f, direction.y);
-        illumination += lamps[i].w * saturate(dot(direction, normal)) * cone *
-                        falloff * falloff * 48 / d2;
+        const float strength = lamps[i].w * cone * falloff * falloff * 48 / d2;
+        illumination += strength * saturate(dot(direction, normal));
+        if (gloss > 0) {
+            // Лампа имеет конечный размер. Пятно расширяется вблизи фонаря
+            // и на более шероховатых деталях.
+            const float width = 0.001f + 0.08f / d2 + 0.035f * (1 - gloss);
+            reflection += strength * exp((saturate(dot(ray, direction)) - 1) / width);
+        }
     }
+    highlights = reflection * float3(1, 0.77f, 0.53f) * (12 * gloss);
     return illumination * float3(1, 0.68f, 0.36f);
 }
 
@@ -227,16 +238,42 @@ FragmentOutput main(float4 position : SV_Position)
     const float3 ambientLight = AmbientFromSky(normal);
     float3 lighting;
     float3 ambient;
+    const float3 ray = reflect(-viewDirection, normal);
+    float gloss = 0;
     if (usePbr > 0.5f) {
         lighting = ShadePbr(albedo.rgb, nDotL, saturate(dot(normal, viewDirection)),
                             nDotH, saturate(dot(viewDirection, halfDirection)), visibility, ambientLight,
                             material.x, material.y, ambient);
+        [branch]
+        if (savedNormal.a < 1.0f) {
+            // Лак и стёкла отражают больше при взгляде вдоль поверхности.
+            // Для металлов блик окрашен в цвет сплава. Размытие по mip —
+            // приближение свёртки отражения с распределением микрограней.
+            const float metal = saturate(material.x);
+            const float rough = saturate(material.y);
+            const float coat = saturate((savedNormal.a - 0.55f) / 0.4f);
+            gloss = 1 - rough;
+            const float3 environment = carEnvironment.SampleLevel(environmentSampler, ray, rough * 7).rgb;
+            const float3 f0 = lerp(0.04f.xxx, albedo.rgb, metal);
+            const float nDotV = saturate(dot(normal, viewDirection));
+            const float3 specular = FresnelSchlick(nDotV, f0);
+            // Заменяем постоянную зеркальную часть фонового света картой.
+            const float3 diffuse = ambientLight * albedo.rgb * (1 - metal) * (1 - specular);
+            lighting += diffuse - ambient + environment * specular * (1 - 0.45f * rough);
+            // Прозрачный лак с отдельной узкой долей отражения. Свет,
+            // отражённый лаком, уже не достигает нижнего слоя краски.
+            const float coatF = coat * FresnelSchlick(nDotV, 0.04f.xxx).x;
+            const float3 clear = carEnvironment.SampleLevel(environmentSampler, ray, 0.6f).rgb;
+            lighting = lerp(lighting, clear, coatF);
+            ambient = diffuse * (1 - coatF);
+        }
     } else {
         lighting = ShadeBlinnPhong(albedo.rgb, nDotL, nDotH, visibility, ambientLight,
                                    material.z, material.w, ambient);
     }
-    const float3 local = LocalLight(worldPosition, normal) + Headlights(worldPosition, normal);
-    output.color = float4(lighting + albedo.rgb * (albedo.a + local), 1.0f);
+    float3 highlights;
+    const float3 local = LocalLight(worldPosition, normal, ray, gloss, highlights) + Headlights(worldPosition, normal);
+    output.color = float4(lighting + albedo.rgb * (albedo.a + local) + highlights, 1.0f);
     output.ambient = float4(ambient, 1.0f);
     return output;
 }

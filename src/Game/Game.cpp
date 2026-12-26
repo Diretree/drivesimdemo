@@ -181,7 +181,8 @@ bool Game::InitGraphics()
     if (!pixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\mesh.frag.cso")) {
         return false;
     }
-    if (!lightingPixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\lighting.frag.cso")) {
+    if (!lightingPixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\lighting.frag.cso") ||
+        !environmentShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\environment.frag.cso")) {
         return false;
     }
     if (!skyPixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\sky.frag.cso")) {
@@ -436,6 +437,7 @@ bool Game::BuildScene()
         return false;
     }
 
+    if (simulation_) InitCarReflections();
     if (!InitInstances()) {
         return false;
     }
@@ -1072,7 +1074,10 @@ void Game::OnRender()
             view, projection, frameConstants.toSun, casterMargin, frameConstants.cascadeEnds);
         RenderShadowMap(frameConstants);
     }
-    // Возвращаем камеру после прохода со стороны солнца.
+    if (simulation_ && !debugShadow_ && !debugNormals_ && usePbr_) {
+        RenderCarReflections(frameConstants);
+    }
+    // Возвращаем камеру после проходов теней и отражений.
     frameConstants_.Update(&frameConstants, sizeof(frameConstants));
 
     // F5 рисуется напрямую в backbuffer; основная сцена — сначала в HDR.
@@ -1128,6 +1133,10 @@ void Game::DrawLighting()
     ID3D11ShaderResourceView* materials[] = { device_.MaterialDataView(0), device_.MaterialDataView(1) };
     context->PSSetShaderResources(4, 2, geometry);
     context->PSSetShaderResources(8, 2, materials);
+    auto* environment = environmentView_.Get();
+    context->PSSetShaderResources(11, 1, &environment);
+    auto* linear = checkerTexture_.Sampler();
+    context->PSSetSamplers(4, 1, &linear);
     ID3D11Buffer* frame = frameConstants_.Get();
     context->PSSetConstantBuffers(0, 1, &frame);
     ID3D11Buffer* lights = streetLightBuffer_.Get();
@@ -1369,13 +1378,13 @@ void Game::DrawSky()
     context->OMSetDepthStencilState(shadowDepthState_.Get(), 0);
 }
 
-void Game::DrawScene(const FrameConstants& frame)
+void Game::DrawScene(const FrameConstants& frame, bool capture)
 {
     ID3D11DeviceContext* context = device_.Context();
     context->IASetInputLayout(inputLayout_.Get());
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     context->VSSetShader(vertexShader_.Get(), /*pClassInstances=*/nullptr, 0);
-    context->PSSetShader(pixelShader_.Get(), /*pClassInstances=*/nullptr, 0);
+    context->PSSetShader(capture ? environmentShader_.Get() : pixelShader_.Get(), nullptr, 0);
     if (cityLoaded_) {
         auto* detail = cityDetail_.View();
         auto* sampler = cityDetail_.Sampler();
@@ -1391,9 +1400,10 @@ void Game::DrawScene(const FrameConstants& frame)
     context->PSSetConstantBuffers(/*StartSlot=*/0, /*NumBuffers=*/1, &frameBuffer);
 
     // Wireframe (F3): отличается только FillMode; culling и depth — те же.
-    context->RSSetState((wireframe_ ? rasterizerWireframe_ : rasterizerSolid_).Get());
+    context->RSSetState((wireframe_ && !capture ? rasterizerWireframe_ : rasterizerSolid_).Get());
 
-    DrawInstances(frame.viewProj, false, sceneStats_);
+    DrawStats captureStats {};
+    DrawInstances(frame.viewProj, false, capture ? captureStats : sceneStats_, capture);
 }
 
 void Game::DrawShadowDebug()

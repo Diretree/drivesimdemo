@@ -107,7 +107,7 @@ bool Game::InitInstances()
         object.instance = {
             object.world, XMMatrixTranspose(XMMatrixInverse(nullptr, object.world)), m.baseColor,
             { m.pbr.metallic, m.pbr.roughness, m.specularStrength, m.shininess },
-            { static_cast<float>(m.surface), XMMatrixIsIdentity(object.world) ? 0.0f : 1.0f, 0, 0 }
+            { static_cast<float>(m.surface), XMMatrixIsIdentity(object.world) ? 0.0f : 1.0f, 0, m.pbr.coat }
         };
     }
     // Кузов, колёса и следы меняют координаты независимо друг от друга.
@@ -149,11 +149,12 @@ void Game::SelectDetailLevels(const DirectX::XMFLOAT3& eye)
     sceneStats_.distant = static_cast<uint32_t>(renderObjects_.size() - nearby_.size());
 }
 
-void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawStats& stats)
+void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawStats& stats, bool capture)
 {
     const Frustum frustum(viewProj);
     visible_.clear();
     for (const auto* object : nearby_) {
+        if (capture && object->carNode >= 0) continue;
         const auto type = object->material.surface;
         if (shadow && (type == dsim::Surface::kGrass || type == dsim::Surface::kPaving ||
                        type == dsim::Surface::kRoad || type == dsim::Surface::kSkid)) {
