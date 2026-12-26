@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <format>
+#include <numeric>
 
 namespace game {
 namespace {
@@ -16,25 +18,38 @@ namespace {
 // со столбцом. Складывая столбцы, получаем плоскости в мировых координатах.
 struct Frustum
 {
-    DirectX::XMVECTOR planes[6];
+    struct Plane
+    {
+        DirectX::XMFLOAT4 equation;
+        DirectX::XMFLOAT3 absNormal;
+    };
+    Plane planes[6];
 
     explicit Frustum(const DirectX::XMMATRIX& viewProj)
     {
         using namespace DirectX;
         const auto m = XMMatrixTranspose(viewProj);
-        planes[0] = m.r[3] + m.r[0];
-        planes[1] = m.r[3] - m.r[0];
-        planes[2] = m.r[3] + m.r[1];
-        planes[3] = m.r[3] - m.r[1];
-        planes[4] = m.r[2];
-        planes[5] = m.r[3] - m.r[2];
-        for (auto& plane : planes) plane = XMPlaneNormalize(plane);
+        const XMVECTOR equations[] = {
+            m.r[3] + m.r[0], m.r[3] - m.r[0], m.r[3] + m.r[1],
+            m.r[3] - m.r[1], m.r[2], m.r[3] - m.r[2]
+        };
+        for (size_t i = 0; i < std::size(planes); ++i) {
+            XMStoreFloat4(&planes[i].equation, equations[i]);
+            XMStoreFloat3(&planes[i].absNormal, XMVectorAbs(equations[i]));
+        }
     }
 
     bool Outside(const DirectX::BoundingBox& box) const
     {
-        for (const auto& plane : planes) {
-            if (box.Intersects(plane) == DirectX::BACK) return true;
+        // Проецируем центр и полуразмеры на нормаль. Если даже дальняя
+        // точка снаружи, весь объект невидим. Нужен лишь знак, масштаб
+        // одинаков у обоих слагаемых, поэтому нормализация не нужна.
+        const auto& c = box.Center;
+        const auto& e = box.Extents;
+        for (const auto& [n, a] : planes) {
+            const float center = c.x * n.x + c.y * n.y + c.z * n.z + n.w;
+            const float radius = e.x * a.x + e.y * a.y + e.z * a.z;
+            if (center + radius < 0) return true;
         }
         return false;
     }
@@ -82,6 +97,7 @@ bool Game::InitInstances()
             { static_cast<float>(m.surface), XMMatrixIsIdentity(object.world) ? 0.0f : 1.0f, 0, 0 }
         };
     }
+    nearby_.reserve(renderObjects_.size());
     visible_.reserve(renderObjects_.size());
     D3D11_BUFFER_DESC desc {};
     desc.ByteWidth = static_cast<UINT>(renderObjects_.size() * sizeof(InstanceData));
@@ -94,27 +110,34 @@ bool Game::InitInstances()
     return true;
 }
 
-void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, const DirectX::XMFLOAT3& eye,
-                         bool shadow, DrawStats& stats)
+void Game::SelectDetailLevels(const DirectX::XMFLOAT3& eye)
 {
-    // Плоскости берём из текущего прохода, расстояние всегда считаем от камеры.
+    // Общий выбор LOD для геометрии и всех карт теней: скрытый балкон
+    // нигде не бросает тень и расстояние считаем один раз за кадр.
+    nearby_.clear();
+    for (const auto& object : renderObjects_) {
+        if (!culling_ || DistanceSquared(object.lodBounds, eye) <= object.maxDistance * object.maxDistance) {
+            nearby_.push_back(&object);
+        }
+    }
+    sceneStats_.distant = static_cast<uint32_t>(renderObjects_.size() - nearby_.size());
+}
+
+void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawStats& stats)
+{
     const Frustum frustum(viewProj);
     visible_.clear();
-    for (const auto& object : renderObjects_) {
-        const auto type = object.material.surface;
+    for (const auto* object : nearby_) {
+        const auto type = object->material.surface;
         if (shadow && (type == dsim::Surface::kGrass || type == dsim::Surface::kPaving ||
                        type == dsim::Surface::kRoad)) {
             continue;
         }
-        if (culling_ && DistanceSquared(object.lodBounds, eye) > object.maxDistance * object.maxDistance) {
-            ++stats.distant;
-            continue;
-        }
-        if (culling_ && frustum.Outside(object.bounds)) {
+        if (culling_ && frustum.Outside(object->bounds)) {
             ++stats.outside;
             continue;
         }
-        visible_.push_back(&object);
+        visible_.push_back(object);
     }
     if (visible_.empty()) return;
 
@@ -159,6 +182,67 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, const DirectX::XMFLO
         stats.vertices += mesh->GetVertexCount() * count;
         first = end;
     }
+}
+
+void Game::ProfileCity(float deltaTime)
+{
+    // deltaTime относится к ПРЕДЫДУЩЕМУ кадру, включая Present. После
+    // переключения камеры даём полсекунды на прогрев. Замеры идут с VSync.
+    constexpr float kWarmup = 0.5f;
+    constexpr float kDuration[] = {3, 8, 8};
+    constexpr const char* kNames[] = {"overview", "street", "night"};
+    if (phaseTime_ >= kWarmup) {
+        frameTimes_.push_back(deltaTime);
+        profileDraws_ += sceneStats_.draws + shadowStats_.draws;
+        profileVertices_ += sceneStats_.vertices + shadowStats_.vertices;
+    }
+    phaseTime_ += deltaTime;
+    if (phaseTime_ >= kWarmup + kDuration[profilePhase_] && !frameTimes_.empty()) {
+        const auto count = frameTimes_.size();
+        const double seconds = std::accumulate(frameTimes_.begin(), frameTimes_.end(), 0.0);
+        const auto percentile = frameTimes_.begin() + (count - 1) * 95 / 100;
+        std::nth_element(frameTimes_.begin(), percentile, frameTimes_.end());
+        dsim::LogWrite(dsim::LogLevel::Info, std::format(
+            "Profile {}: {}x{}, {} frames, {:.1f} FPS, p95 {:.2f} ms, avg {} draws / {} vertices (scene + CSM)",
+            kNames[profilePhase_], device_.Width(), device_.Height(), count,
+            static_cast<double>(count) / seconds, *percentile * 1000, profileDraws_ / count,
+            profileVertices_ / count));
+        if (++profilePhase_ == std::size(kDuration)) {
+            profiling_ = false;
+            PostMessageW(MainWindow().Handle(), WM_CLOSE, 0, 0);
+            return;
+        }
+        phaseTime_ = 0;
+        frameTimes_.clear();
+        profileDraws_ = profileVertices_ = 0;
+    }
+    freeCameraActive_ = profilePhase_ != 0;
+    sunElevation_ = profilePhase_ == 2 ? -0.18f : 0.946f;
+    if (!freeCameraActive_) return;
+
+    // Ускоренный пролёт в метрах вдоль оси, с взглядом на 12 м вперёд.
+    // Это проверка рендера; модель ускорения машины появится в M9.
+    const auto length = [](const auto& a, const auto& b) {
+        return std::hypot(b.x - a.x, b.y - a.y);
+    };
+    float total = 0;
+    for (size_t i = 1; i < route_.size(); ++i) total += length(route_[i - 1], route_[i]);
+    const auto sample = [&](float distance) {
+        for (size_t i = 1; i < route_.size(); ++i) {
+            const auto a = route_[i - 1], b = route_[i];
+            const float size = length(a, b);
+            if (size > distance) {
+                return DirectX::XMFLOAT2{std::lerp(a.x, b.x, distance / size),
+                                         std::lerp(a.y, b.y, distance / size)};
+            }
+            distance -= size;
+        }
+        return route_.back();
+    };
+    const float t = std::clamp((phaseTime_ - kWarmup) / kDuration[profilePhase_], 0.0f, 1.0f);
+    const float distance = (std::max)(0.0f, total - 1) * t;
+    const auto p = sample(distance), q = sample(distance + 12);
+    SetCityView({p.x, 2.31f, p.y}, std::atan2(q.x - p.x, q.y - p.y), -0.035f);
 }
 
 } // namespace game

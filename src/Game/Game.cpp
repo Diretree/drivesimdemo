@@ -110,6 +110,14 @@ bool Game::OnInit()
     if (!BuildScene()) {
         return false;
     }
+    profiling_ = commandLine.find(L"--profile-city") != std::wstring::npos;
+    if (profiling_) {
+        if (route_.size() < 2) {
+            dsim::LogWrite(dsim::LogLevel::Error, "City profile requires a boulevard");
+            return false;
+        }
+        frameTimes_.reserve(4096);
+    }
 
     // Начальные позиции камер. Демо-сцена: орбитальная вращается вокруг
     // центра сцены, свободная стартует перед ней и смотрит от -Z к +Z.
@@ -358,7 +366,7 @@ void Game::RenderShadowMap(const FrameConstants& frameConstants)
         context->ClearDepthStencilView(depth, D3D11_CLEAR_DEPTH, 1.0f, 0);
         lightFrame.viewProj = frameConstants.lightViewProj[i];
         frameConstants_.Update(&lightFrame, sizeof(lightFrame));
-        DrawInstances(lightFrame.viewProj, frameConstants.cameraPosition, true, shadowStats_);
+        DrawInstances(lightFrame.viewProj, true, shadowStats_);
     }
 }
 
@@ -477,6 +485,7 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
         }
         const auto start = boulevard.points[0];
         const auto next = boulevard.points[1];
+        route_ = boulevard.points;
         freeCamera_.SetPosition({ start.x, kBoulevardY + 2.2f, start.y });
         freeCamera_.Look(std::atan2(next.x - start.x, next.y - start.y), -0.035f);
         auto mesh = dsim::MeshFactory::CreateRibbon(boulevard.points,
@@ -836,7 +845,11 @@ void Game::OnUpdate(float deltaTime)
     ImGui_ImplDX11_NewFrame();
     ImGui::NewFrame();
 
-    HandleCameraInput(deltaTime);
+    if (profiling_) {
+        ProfileCity(deltaTime);
+    } else {
+        HandleCameraInput(deltaTime);
+    }
 
     // Счётчик FPS: копим время и кадры, заголовок обновляем раз в 0.5 секунды.
     fpsTimer_ += deltaTime;
@@ -885,6 +898,7 @@ void Game::OnRender()
     frameConstants.invViewProj = DirectX::XMMatrixInverse(nullptr, frameConstants.viewProj);
 
     frameConstants.cameraPosition = camera->GetPosition();
+    SelectDetailLevels(frameConstants.cameraPosition);
     frameConstants.debugMode = debugNormals_ ? 1.0f : 0.0f;
     frameConstants.usePbr = usePbr_ ? 1.0f : 0.0f;
     // Сохраняем исходный азимут и меняем только высоту солнца.
@@ -919,8 +933,10 @@ void Game::OnRender()
         0.040f + 0.220f * daylight
     };
     UpdateStreetLights(frameConstants);
-    frameConstants.shadowTexel = shadowsEnabled_ ? 1.0f / dsim::kShadowSize : 0.0f;
-    if (shadowsEnabled_ || debugShadow_) {
+    // Ночью прямой солнечный свет равен нулю: карты нужны только для F5.
+    const bool sunShadows = shadowsEnabled_ && frameConstants.sunIntensity > 0;
+    frameConstants.shadowTexel = sunShadows ? 1.0f / dsim::kShadowSize : 0.0f;
+    if (sunShadows || debugShadow_) {
         frameConstants.cascadeEnds = cityLoaded_ ? dsim::kCityCascadeEnds : dsim::kCascadeEnds;
         // 54 м — высота самой высокой башни, ещё 6 м оставляем под детали.
         // На закате ограничиваем запас диагональю квартала (1500 м).
@@ -1206,7 +1222,7 @@ void Game::DrawScene(const FrameConstants& frame)
     // Wireframe (F3): отличается только FillMode; culling и depth — те же.
     context->RSSetState((wireframe_ ? rasterizerWireframe_ : rasterizerSolid_).Get());
 
-    DrawInstances(frame.viewProj, frame.cameraPosition, false, sceneStats_);
+    DrawInstances(frame.viewProj, false, sceneStats_);
 }
 
 void Game::DrawShadowDebug()

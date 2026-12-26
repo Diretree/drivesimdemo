@@ -156,8 +156,8 @@ private:
     void RenderShadowMap(const FrameConstants& frameConstants);
     void DrawScene(const FrameConstants& frame);
     bool InitInstances();
-    void DrawInstances(const DirectX::XMMATRIX& viewProj, const DirectX::XMFLOAT3& eye,
-                       bool shadow, DrawStats& stats);
+    void SelectDetailLevels(const DirectX::XMFLOAT3& eye);
+    void DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawStats& stats);
     void DrawLighting();
     void DrawSky();
     void DrawPostProcess();
@@ -169,6 +169,7 @@ private:
     // Читает ввод и двигает активную камеру (F1 — режим, F2/F3 — отладка).
     void HandleCameraInput(float deltaTime);
     void SetCityView(const DirectX::XMFLOAT3& eye, float yaw, float pitch);
+    void ProfileCity(float deltaTime);
 
     // Отладочный UI (Dear ImGui): инициализация после создания устройства
     // и панель поверх кадра (клавиша ` — показать/скрыть).
@@ -203,6 +204,7 @@ private:
     dsim::gfx::ConstantBuffer streetLightBuffer_;
     std::vector<DirectX::XMFLOAT3> lamps_;
     dsim::ComPtr<ID3D11Buffer> instanceBuffer_;
+    std::vector<const RenderObject*> nearby_;
     std::vector<const RenderObject*> visible_;
     DrawStats sceneStats_, shadowStats_;
     bool culling_ = true;
@@ -251,6 +253,15 @@ private:
     std::string cityCopyright_;
     bool screenshotRequested_ = false; // тестовый флаг --screenshot (см. OnInit)
     bool debugUiVisible_ = true;       // отладочная панель ImGui (клавиша `)
+
+    // --profile-city: обзор и два пролёта по одной и той же оси OSM.
+    bool profiling_ = false;
+    std::vector<DirectX::XMFLOAT2> route_;
+    std::vector<float> frameTimes_;
+    int profilePhase_ = 0;
+    float phaseTime_ = 0;
+    uint64_t profileDraws_ = 0;
+    uint64_t profileVertices_ = 0;
 
     // Счётчики FPS: заголовок обновляем раз в 0.5 секунды.
     float fpsTimer_ = 0.0f;
