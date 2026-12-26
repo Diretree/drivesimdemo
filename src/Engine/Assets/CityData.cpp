@@ -119,6 +119,8 @@ bool LoadCityBlock(const std::wstring& path, CityBlock& out)
         }
         for (const auto& item : root["buildings"]) {
             CityBuilding building;
+            building.id = item.value("id", std::uint64_t{});
+            building.name = OptionalString(item, "name");
             building.kind = OptionalString(item, "kind");
             building.height = OptionalNumber(item, "height", 0.0f);
             if (!ReadPolyline(item.contains("footprint")
@@ -159,6 +161,7 @@ bool LoadCityBlock(const std::wstring& path, CityBlock& out)
         if (root.contains("greenAreas") && root["greenAreas"].is_array()) {
             for (const auto& item : root["greenAreas"]) {
                 CityGreenArea area;
+                area.id = item.value("id", std::uint64_t{});
                 area.kind = OptionalString(item, "kind");
                 if (!ReadPolyline(item.contains("polygon")
                                       ? item["polygon"]

@@ -74,6 +74,7 @@ bool Game::InitInstances()
         BoundingBox::CreateFromPoints(local, vertices.size(), &vertices.front().position,
                                       sizeof(dsim::MeshVertex));
         local.Transform(object.bounds, object.world);
+        if (object.lodBounds.Extents.y == 0) object.lodBounds = object.bounds;
         const auto& m = object.material;
         object.instance = {
             object.world, XMMatrixTranspose(XMMatrixInverse(nullptr, object.world)), m.baseColor,
@@ -105,7 +106,7 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, const DirectX::XMFLO
                        type == dsim::Surface::kRoad)) {
             continue;
         }
-        if (culling_ && DistanceSquared(object.bounds, eye) > object.maxDistance * object.maxDistance) {
+        if (culling_ && DistanceSquared(object.lodBounds, eye) > object.maxDistance * object.maxDistance) {
             ++stats.distant;
             continue;
         }

@@ -16,6 +16,7 @@
 
 #include <DirectXMath.h>
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -27,6 +28,8 @@ namespace dsim {
 // CityBlock::defaultBuildingHeight.
 struct CityBuilding
 {
+    std::uint64_t id = 0;
+    std::string name;
     std::vector<DirectX::XMFLOAT2> footprint;
     float height = 0.0f;
     std::string kind; // тип здания из OSM: apartments, retail, ...
@@ -35,6 +38,7 @@ struct CityBuilding
 // Зелёная зона: парк или эстрада — плоский полигон в XZ-плоскости.
 struct CityGreenArea
 {
+    std::uint64_t id = 0;
     std::vector<DirectX::XMFLOAT2> polygon;
     std::string kind; // park, bandstand
 };

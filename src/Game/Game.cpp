@@ -119,6 +119,11 @@ bool Game::OnInit()
         orbitCamera_.SetDistance(640.0f);
         orbitCamera_.Orbit(0.5f, 0.38f);
         freeCameraActive_ = commandLine.find(L"--street") != std::wstring::npos;
+        streetStart_ = freeCamera_;
+        if (commandLine.find(L"--voskhod") != std::wstring::npos) {
+            SetCityView({457, 5, -419}, -1.44f, 0);
+        }
+        if (commandLine.find(L"--night") != std::wstring::npos) sunElevation_ = -0.18f;
     } else {
         orbitCamera_.SetTarget({ 0.0f, 1.0f, 0.0f });
         freeCamera_.SetPosition({ 0.0f, 2.0f, -10.0f });
@@ -428,11 +433,13 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
             DirectX::XMMatrixTranslation(centerX, kGroundY, centerZ),
         { Surface::kGrass, { 0.24f, 0.31f, 0.145f, 1.0f } } });
 
-    // --- 2. Зелёные зоны: парки и эстрада (плоские полигоны) ---
+    const auto* box = AddMesh(dsim::MeshFactory::CreateCube());
+    if (!box) return false;
+    // --- 2. Зелёные зоны: парки и эстрада ---
     for (const dsim::CityGreenArea& area : block.greenAreas) {
         const bool bandstand = area.kind == "bandstand";
-        auto mesh = dsim::MeshFactory::CreateFlatPolygon(
-            area.polygon, bandstand ? kBandstandY : kParkY);
+        auto mesh = bandstand ? dsim::MeshFactory::CreatePrism(area.polygon, kBandstandY)
+                              : dsim::MeshFactory::CreateFlatPolygon(area.polygon, kParkY);
         const dsim::Mesh* polygon = AddMesh(std::move(mesh));
         if (polygon == nullptr) {
             dsim::LogWrite(dsim::LogLevel::Warn,
@@ -445,6 +452,7 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
             : DirectX::XMFLOAT4{ 0.24f, 0.44f, 0.20f, 1.0f };
         renderObjects_.push_back({ polygon, DirectX::XMMatrixIdentity(),
             { bandstand ? Surface::kSolid : Surface::kGrass, color } });
+        if (bandstand) AddStage(area, box, kBandstandY);
     }
 
     // --- 3. Дорожки: узкие ленты (тротуары, пешеходные зоны, ступени) ---
@@ -485,10 +493,14 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
     // --- 5. Здания: общая коробка для прямоугольников, уникальные призмы для остальных ---
     // Здания без высоты в OSM получают высоту по умолчанию из meta (15 м).
     uint32_t buildingIndex = 0;
-    const auto* box = AddMesh(dsim::MeshFactory::CreateCube());
-    if (!box) return false;
     unsigned boxCount = 0;
     for (const dsim::CityBuilding& building : block.buildings) {
+        // Эстрада размечена и как здание, и как площадка с тем же OSM ID.
+        if (std::any_of(block.greenAreas.begin(), block.greenAreas.end(), [&](const auto& area) {
+                return area.id && area.id == building.id && area.kind == "bandstand";
+            })) {
+            continue;
+        }
         const float height = building.height > 0.0f
             ? building.height : block.defaultBuildingHeight;
         const auto& ring = building.footprint;
@@ -529,6 +541,7 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
         if (building.kind == "hospital") color = {0.47f, 0.72f, 0.66f, 1};
         renderObjects_.push_back({ prism, world,
             { shop ? Surface::kShop : Surface::kFacade, color } });
+        AddBuildingDetails(building, height, box);
         ++buildingIndex;
     }
 
@@ -675,6 +688,13 @@ bool Game::BuildDemoScene()
     return true;
 }
 
+void Game::SetCityView(const DirectX::XMFLOAT3& eye, float yaw, float pitch)
+{
+    freeCamera_.SetPosition(eye);
+    freeCamera_.Look(yaw - freeCamera_.GetYaw(), pitch - freeCamera_.GetPitch());
+    freeCameraActive_ = true;
+}
+
 void Game::HandleCameraInput(float deltaTime)
 {
     // --- Взаимодействие с панелью ImGui ---
@@ -804,7 +824,7 @@ void Game::HandleCameraInput(float deltaTime)
 
     // Городской масштаб: скорость умножаем, чтобы квартал (~1.1 км)
     // можно было обойти за разумное время, а не минуты.
-    const float cityScale = cityLoaded_ ? 8.0f : 1.0f;
+    const float cityScale = cityLoaded_ && !input_.IsKeyDown(VK_MENU) ? 8.0f : 1.0f;
     const float speed = (input_.IsKeyDown(VK_SHIFT) ? kSprintSpeed : kMoveSpeed) *
                         cityScale;
     freeCamera_.Move(direction, speed * deltaTime);
@@ -1079,7 +1099,10 @@ void Game::DrawDebugUI()
     // Подписи на английском: встроенный шрифт ImGui (ProggyClean) не содержит
     // кириллицу; русификация — отдельное решение (подключение TTF-шрифта).
     if (debugUiVisible_) {
-        ImGui::SetNextWindowSize(ImVec2(300, 0), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowPos(ImVec2(12, 12), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSizeConstraints(ImVec2(300, 120),
+            ImVec2(600, (std::max)(120.0f, ImGui::GetIO().DisplaySize.y - 24)));
+        ImGui::SetNextWindowSize(ImVec2(320, 0), ImGuiCond_FirstUseEver);
         if (ImGui::Begin("Render Debug")) {
             ImGui::Text("FPS: %.1f", currentFps_);
             ImGui::Text("Scene: %u draws / %u vertices", sceneStats_.draws, sceneStats_.vertices);
@@ -1094,6 +1117,17 @@ void Game::DrawDebugUI()
             ImGui::SameLine();
             if (ImGui::RadioButton("Free", freeCameraActive_)) {
                 freeCameraActive_ = true;
+            }
+            if (cityLoaded_) {
+                if (ImGui::Button("Boulevard")) {
+                    freeCamera_ = streetStart_;
+                    freeCameraActive_ = true;
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Stage")) SetCityView({82, 4, 49}, 1.76f, -0.07f);
+                ImGui::SameLine();
+                if (ImGui::Button("Voskhod")) SetCityView({457, 5, -419}, -1.44f, 0);
+                ImGui::TextDisabled("Hold Alt for slow flight");
             }
 
             ImGui::SeparatorText("Lighting");
@@ -1115,25 +1149,15 @@ void Game::DrawDebugUI()
             ImGui::Checkbox("Shadow map (F5)", &debugShadow_);
             ImGui::Checkbox("G-buffer (F12)", &debugGeometry_);
 
-            // Атрибуция ODbL — обязательное условие использования данных
-            // OpenStreetMap (см. docs/ARCHITECTURE.md, решение #13). Знак ©
-            // в встроенном шрифте ImGui отсутствует — печатаем "(C)".
+            // Атрибуция ODbL (см. docs/ARCHITECTURE.md, решение #13).
             if (cityLoaded_) {
                 ImGui::SeparatorText("City block");
-                ImGui::TextWrapped("Block: Togliatti, Autorizavodsky district. "
-                                   "Geometry: OpenStreetMap (ODbL).");
-                std::string attribution = cityCopyright_;
-                for (size_t pos = attribution.find("\xC2\xA9");
-                     pos != std::string::npos;
-                     pos = attribution.find("\xC2\xA9", pos)) {
-                    attribution.replace(pos, 2, "(C)");
-                }
-                if (!attribution.empty()) {
-                    ImGui::TextWrapped("%s", attribution.c_str());
-                }
+                ImGui::Text("Togliatti / Kulibina Boulevard");
+                ImGui::TextWrapped("%s (ODbL)", cityCopyright_.c_str());
+                ImGui::Text("openstreetmap.org/copyright");
             }
-            ImGui::End();
         }
+        ImGui::End();
     }
     ImGui::Render();
 

@@ -104,6 +104,8 @@ struct RenderObject
     DirectX::XMMATRIX world = DirectX::XMMatrixIdentity();
     dsim::Material material;
     float maxDistance = 3600.0f; // мелкие детали скрываем раньше основной геометрии
+    // У деталей одного здания общая граница переключения LOD.
+    DirectX::BoundingBox lodBounds {};
     // Для статической сцены рассчитываем один раз при загрузке.
     DirectX::BoundingBox bounds {};
     InstanceData instance {};
@@ -135,10 +137,10 @@ private:
     // Строит сцену: квартал города из данных OSM (M8) либо демо-сцену,
     // если файл данных недоступен (fallback — приложение остаётся рабочим).
     bool BuildScene();
-    // Блук-аут квартала из CityBlock: земля, зелёные зоны, бульвар,
-    // дорожки, здания-призмы, скамейки. Геометрия уже в мировых координатах
-    // квартала (метры), поэтому матрицы мира — единичные (кроме скамеек).
+    // Геометрия квартала в метрах и экземпляры повторяющихся секций.
     bool BuildCityScene(const dsim::CityBlock& block);
+    void AddBuildingDetails(const dsim::CityBuilding& building, float height, const dsim::Mesh* box);
+    void AddStage(const dsim::CityGreenArea& area, const dsim::Mesh* box, float height);
     // Демо-сцена M2–M7: земля 200×200, кубы, сферы, куб из файла .dsmesh.
     bool BuildDemoScene();
     // Загружает меш на GPU, запоминает в meshes_, возвращает указатель.
@@ -161,6 +163,7 @@ private:
 
     // Читает ввод и двигает активную камеру (F1 — режим, F2/F3 — отладка).
     void HandleCameraInput(float deltaTime);
+    void SetCityView(const DirectX::XMFLOAT3& eye, float yaw, float pitch);
 
     // Отладочный UI (Dear ImGui): инициализация после создания устройства
     // и панель поверх кадра (клавиша ` — показать/скрыть).
@@ -215,6 +218,7 @@ private:
     dsim::Input input_;
     dsim::OrbitCamera orbitCamera_;
     dsim::FreeCamera freeCamera_;
+    dsim::FreeCamera streetStart_;
     bool freeCameraActive_ = false;
 
     // Меши храним как unique_ptr: Mesh не копируется (внутри ComPtr),
