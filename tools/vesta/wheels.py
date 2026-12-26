@@ -21,25 +21,37 @@ lathe('205-50 R17',rubber,[(-.086,.208),(-.1025,.26),(-.101,.29),(-.094,.308),
       (.07,radius),(.08,.316),(.094,.308),(.101,.29),(.1025,.262),(.099,.242),(.088,.214)])
 lathe('Bead',seal,[(.098,.246),(.101,.24),(.099,.233),(.095,.23)])
 lathe('Rim',black,[(-.082,.218),(.089,.218),(.096,.215),(.096,.201),(.089,.195),(-.082,.195)])
-lathe('Machined lip',silver,[(.096,.216),(.098,.213),(.098,.207),(.096,.204)])
+lathe('Machined lip',silver,[(.096,.216),(.098,.215),(.098,.213),(.096,.212)])
 lathe('Brake disc',brake,[(.027,.001),(.027,.151),(.045,.151),(.045,.001)])
 lathe('Bell',trim,[(.046,.082),(.062,.074),(.062,.001)])
-lathe('Hub',black,[(.056,.058),(.081,.057),(.09,.048),(.09,.001)])
-lathe('Cap',chrome,[(.09,.025),(.094,.023),(.094,.021),(.09,.019)])
+lathe('Hub',black,[(.052,.073),(.076,.071),(.089,.057),(.09,.001)])
+line('Hub badge',chrome,[(.094,.019*cos(i*pi/16),.009*sin(i*pi/16)) for i in range(32)],.0013,True)
+line('Hub emblem',silver,[(.095,y,z) for y,z in [(-.01,-.004),(-.003,0),(-.003,.006),(.006,0),(0,0),(.008,-.004)]],.0012)
+for i in range(4):
+    a = pi/4+i*pi/2
+    oval('Bolt socket',seal,wheel(.09,.043,a),(.005,.013,.013),14)
+    oval('Lug',silver,wheel(.095,.043,a),(.005,.007,.007),6)
 for i in range(5):
-    a = 2*pi*i/5
+    a = 2*pi*i/5-pi/2
+    # Каждая пара проточенных граней соединяется у ступицы. Ширина
+    # проточки увеличивается около обода, углубление остаётся чёрным.
+    def blade(u,v):
+        r = mix(.067,.214,v)
+        edge = .146+.041*exp(-v*15)+.045*smooth(.0,.45,v)-.045*smooth(.69,.85,v)
+        angle = a+sign*mix(edge,.381-.054*v,u)
+        return wheel(.092+.012*sin(pi*v)+.005*v,r,angle)
     for sign in (-1,1):
-        def spoke(u,v):
-            r = mix(.044,.212,v)
-            angle = a+sign*(.144+.236*v)+(u-.5)*(.37-.052*v)
-            return wheel(.092+.012*sin(pi*v)-.006*(2*u-1)**6,r,angle)
-        ob = grid('Diamond-cut spoke',silver,5,12,spoke,(1,0,0))
+        ob = grid('Diamond-cut spoke',silver,4,16,blade,(1,0,0))
         mod = ob.modifiers.new('Cast depth','SOLIDIFY')
-        mod.thickness = .024
+        mod.thickness = .029
         mod.material_offset = mod.material_offset_rim = 1
         ob.data.materials.append(black)
-        grid('Inset',black,4,10,lambda u,v:Vector(spoke(.205+.59*u,.22+.62*v))+Vector((.002,0,0)),(1,0,0))
-    oval('Lug',chrome,wheel(.091,.036,a),(.006,.007,.007),10)
+        grid('Cast flank',black,3,14,lambda u,v:wheel(.09+.012*sin(pi*v)+.005*v-.012*u,
+             mix(.059,.214,v),a+sign*(.32+.17*u)),(1,0,0))
+    grid('Fork',silver,8,4,lambda u,v:wheel(.092+.002*v,mix(.066,.077,v),
+         a+(2*u-1)*mix(.38,.185,v)),(1,0,0))
+    grid('Spoke end',silver,12,3,lambda u,v:wheel(.099,mix(.192,.214,v),
+         a+pi/5+(2*u-1)*mix(.086,.203,v)),(1,0,0))
 for i in range(72):
     a = i*2*pi/72
     for sign in (-1,1):
