@@ -15,7 +15,7 @@ for layer in car.children:
     if wheel and not layer.name.endswith('FR'):
         continue
     for ob in layer.objects:
-        if ob.type not in {'MESH','CURVE','FONT'} or ob.hide_render:
+        if ob.type not in {'MESH','CURVE','FONT'} or ob.hide_render or ob.get('studio_only'):
             continue
         evaluated = ob.evaluated_get(graph)
         data = evaluated.to_mesh()
@@ -28,7 +28,8 @@ for layer in car.children:
         reverse = matrix.determinant() > 0
         positions = [matrix @ vert.co for vert in data.vertices]
         normals = data.corner_normals
-        uv = data.uv_layers.active if ob.active_material.get('effect') == 'plate' else None
+        uv = (data.uv_layers.active if ob.active_material.get('effect') == 'plate'
+              else data.uv_layers.get('PanelGap'))
         for tri in data.loop_triangles:
             if tri.area < 1.e-12:
                 continue

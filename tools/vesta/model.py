@@ -1,6 +1,7 @@
 """Сборка исходной сцены Vesta в Blender 4.5. Размеры в метрах, +Y вперёд."""
 import bpy
 import math
+import numpy as np
 import sys
 from math import cos, sin, pi, sqrt, exp
 from mathutils import Vector
@@ -129,6 +130,17 @@ def line(name, mat, points, width, loop=False, rounded=False):
 
 def path(name, mat, fn, width, n=36):
     return line(name,mat,[fn(i/n) for i in range(n+1)],width)
+
+def panel_gaps(panel,distances):
+    # В игре вместо тонкой кривой на окрашенной детали рисуем зазор
+    # по расстоянию в метрах. Знак меняется при переходе через шов.
+    data = panel.data
+    uv = data.uv_layers.new(name='PanelGap',do_init=False)
+    indices = np.empty(len(data.loops),dtype=np.int32)
+    data.loops.foreach_get('vertex_index',indices)
+    coords = np.zeros((len(indices),2),dtype=np.float32)
+    coords[:,0] = distances[indices]
+    uv.data.foreach_set('uv',coords.ravel())
 
 def oval(name, mat, p, size, seg=24):
     ob = grid(name,mat,seg,12,lambda u,v: (
@@ -289,8 +301,14 @@ def hood(u,v):
     z += f*(belt(along)-cubic(belt(cowl),belt(cowl)-.048,belt(nose)+.099,belt(nose),v))
     return (x,y,z)
 
+def hood_joint(v):
+    return .977-.025*(1-v)**9
+
 group('01 Body')
-grid('Hood',pearl,96,32,lambda u,v:hood(2*u-1,v),(0,0,1),1)
+hoodCols,hoodRows = 96,32
+bonnet = grid('Hood',pearl,hoodCols,hoodRows,lambda u,v:hood(2*u-1,v),(0,0,1),1)
+panel_gaps(bonnet,np.array([.81*(abs(2*i/hoodCols-1)-hood_joint(j/hoodRows))
+            for j in range(hoodRows+1) for i in range(hoodCols+1)]))
 grid('Hood hem',pearl,128,5,lambda u,v:Vector(hood(2*u-1,1)).lerp(
      Vector(fascia(2*u-1,brow(abs(2*u-1))-.009)),v),(0,1,-1))
 grid('Black roof',black,30,22,lambda u,v:roof(2*u-1,v),(0,0,1),1)
@@ -324,11 +342,14 @@ for front in (True,False):
 for s in (-1,1):
     group('02 Left side' if s<0 else '03 Right side')
     out = (s,0,0)
+    doors = []
     breaks = [tail,-axle-arch,-axle+arch,axle-arch,axle+arch,nose]
     for j,(a,b) in enumerate(zip(breaks,breaks[1:])):
         def sheet(u,v):
             y = mix(a,b,u)
-            low = radius+arch*sqrt(4*u*(1-u)) if j%2 else underside(y)+.007
+            # Совпадающие ряды вершин по обе стороны стыка устраняют
+            # светлые щели на крыльях, особенно заметные на выштамповке.
+            low = radius+arch*sqrt(4*u*(1-u)) if j%2 else radius
             return side(y,mix(low,belt(y),v))
         panel = grid(['Rear corner','Rear quarter','Doors','Front fender','Front corner'][j],
                      pearl,int((b-a)*83)+6,62,sheet,out)
@@ -341,6 +362,8 @@ for s in (-1,1):
             normals.append(Vector((s*2*e,width(y-e,h)-width(y+e,h),
                                    width(y,h-e)-width(y,h+e))).normalized())
         panel.data.normals_split_custom_set_from_vertices(normals)
+        if j in (1,2,3):
+            doors.append(panel)
         if not j%2:
             def rocker(u,v):
                 y = mix(a,b,u)
@@ -368,7 +391,8 @@ for s in (-1,1):
             return (mix(x,s*.612,v),y,z)
         grid('Arch return',rubber,96,2,liner,(0,0,-1))
         grid('Wheel well',seal,60,1,lambda u,v:(s*.612,liner(u,1)[1],mix(.227,liner(u,1)[2],v)),out)
-    grid('Pillars',pearl,96,26,lambda u,v:cabin(s,mix(pillar(False,v),pillar(True,v),u),v),out)
+    pillars = grid('Pillars',pearl,128,40,lambda u,v:cabin(
+        s,mix(pillar(False,v),pillar(True,v),u),v),out)
     for w in range(-1,3):
         def window(u,v):
             frame = w<0
@@ -407,17 +431,42 @@ for s in (-1,1):
         high,low = .397-.034*y,underside(y)-.003
         cover = (.007+.009*sin(pi*(h-low)/(high-low)))*smooth(high+.004,high-.004,h)
         return side(y,h,.0017+cover)
+    seams = []
     for door in range(3):
-        path('Door gap',seal,lambda t:door_joint(t,door),.002,120)
+        points = [door_joint(i/160,door) for i in range(161)]
+        cut = next(i for i,(_,y,h) in enumerate(points) if h < .397-.034*y)
+        line('Door gap',seal,points[:cut+1],.002)['studio_only'] = True
+        line('Rocker gap',seal,points[cut-1:],.002)
+        seams.append(np.array(points[:cut+1][::-1]))
+    for panel in doors:
+        _,ys,hs = np.array([v.co[:] for v in panel.data.vertices]).T
+        # Знак чередуется, чтобы между соседними дверями не возникало
+        # ложного нуля. Поправка за наклон сохраняет толщину на диагонали.
+        gaps = []
+        for i,curve in enumerate(seams):
+            _,y,h = curve.T
+            scale = np.hypot(1,np.gradient(y,h))
+            gaps.append((-1)**i*(ys-np.interp(hs,h,y))/np.interp(hs,h,scale))
+        closest = np.argmin(np.abs(gaps),axis=0)
+        panel_gaps(panel,np.choose(closest,gaps))
     path('B pillar joint',trim,lambda t:cabin(s,-.184-.055*t,t*.889,.009),.002)
-    path('Door frame',seal,lambda t:cabin(s,mix(-.914,-.071,t),.889-.041*t**5-.072*(1-t)**9,.002),.002)
     def pillar_joint(t):
         y = pillar(True,t)
         # Аналогичный загиб у переднего верхнего угла окна.
         y -= .045+.074*(t/.848)**8
         return cabin(s,y,t,.002)
-    path('A pillar joint',seal,lambda t:pillar_joint(.848*t),.002)
-    path('Rear pillar joint',seal,lambda t:cabin(s,-1.167+.253*t,.817*t,.01),.002)
+    # Обвод двери идёт по возрастанию Y от задней стойки к передней.
+    frame = [cabin(s,-1.167+.253*t,.817*t,.01) for t in np.linspace(0,1,37)]
+    frame += [cabin(s,mix(-.914,pillar_joint(.848)[1],t),
+                    .889-.041*t**5-.072*(1-t)**9,.002) for t in np.linspace(0,1,65)[1:]]
+    frame += [pillar_joint(t) for t in np.linspace(.848,0,65)[1:]]
+    line('Door frame',seal,frame,.002)['studio_only'] = True
+    _,y,h = np.array(frame).T
+    _,ys,hs = np.array([v.co[:] for v in pillars.data.vertices]).T
+    slope = np.interp(ys,y,np.gradient(h,y))
+    # За концами продолжаем касательную ниже поясной линии.
+    extra = ys-np.clip(ys,y[0],y[-1])
+    panel_gaps(pillars,(hs-np.interp(ys,y,h)-extra*slope)/np.hypot(1,slope))
     for y in (-.997,.021):
         h = belt(y)-.083
         oval('Handle pocket',pearl,side(y,h,.001),(.012,.069,.035))
@@ -440,7 +489,8 @@ for s in (-1,1):
             Vector((s*.925,.529+.138*v,1.13)),t)+Vector((0,(2*v-1)*.033*t*(2-t),0)),(0,2*v-1,0))
     path('Mirror repeater',silver,lambda t:Vector(mirror(.995+.015*t,1)).lerp(
          Vector((s*.879,.687,1.117)),t)+Vector((0,.038*sin(pi*t),0)),.005)
-    path('Hood shut line',seal,lambda t:Vector(hood(s*(.977-.025*(1-t)**9),t))+Vector((0,0,.0015)),.0023,80)
+    path('Hood shut line',seal,lambda t:Vector(hood(s*hood_joint(t),t))+
+         Vector((0,0,.0015)),.0023,80)['studio_only'] = True
     oval('Washer nozzle',seal,hood(s*.44,.114),(.009,.013,.006),12)
     def rail(t):
         x,y,h = roof(s*.865,t)

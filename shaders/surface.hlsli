@@ -168,6 +168,16 @@ SurfaceData ReadSurface(VertexOutput input)
     } else if (kind == 12) {
         // A=0 — небо, [0.55;0.95] — вес лака, 1 — обычная поверхность, >1 — лужа.
         output.normal.a = 0.55f + 0.4f * saturate(input.surface.w);
+        // На дверях и капоте U хранит знаковое расстояние до шва,
+        // V=1 отмечает наличие данных. Считаем долю пикселя внутри
+        // зазора 4,5 мм, в том числе когда зазор уже одного пикселя.
+        if (input.uv.y > 0.5f) {
+            const float span = max(footprint.x / 8, 0.00001f);
+            const float d = input.uv.x;
+            const float gap = Coverage(d - 0.00225f, span) - Coverage(d + 0.00225f, span);
+            color *= 1 - 0.97f * gap;
+            output.normal.a = lerp(output.normal.a, 0.55f, gap);
+        }
     } else if (kind == 13) {
         // Светлая эмаль и подсветка номерного знака в сумерках.
         color *= albedoTexture.Sample(albedoSampler, input.uv).rgb;
