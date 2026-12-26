@@ -35,6 +35,7 @@ cbuffer PerObject : register(b1)
     float shininess;
     float metallic;
     float roughness;
+    float4 surfaceParams;
 };
 
 // Растеризатор интерполирует мировую позицию, нормаль и UV для каждого пикселя.

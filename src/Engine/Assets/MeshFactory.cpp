@@ -522,34 +522,14 @@ std::unique_ptr<Mesh> MeshFactory::CreateRibbon(
 
     const size_t n = path.size();
 
-    // Касательная в точке — среднее направлений соседних сегментов
-    // («митер» без удлинения: для плавных дуг бульвара достаточно;
-    // на резких углах >90° лента может подщемиться — приемлемо для
-    // блук-аута). На концах — направление единственного соседнего сегмента.
-    std::vector<DirectX::XMFLOAT2> tangents(n);
-    for (size_t i = 0; i < n; ++i) {
-        DirectX::XMFLOAT2 tangent { 0.0f, 0.0f };
-        if (i > 0) {
-            tangent.x += path[i].x - path[i - 1].x;
-            tangent.y += path[i].y - path[i - 1].y;
-        }
-        if (i + 1 < n) {
-            tangent.x += path[i + 1].x - path[i].x;
-            tangent.y += path[i + 1].y - path[i].y;
-        }
-        const float length = std::sqrt(tangent.x * tangent.x +
-                                       tangent.y * tangent.y);
-        if (length > 0.0f) {
-            tangent.x /= length;
-            tangent.y /= length;
-        } else {
-            // Разворот на 180° (путь идёт назад сам в себя): продолжаем
-            // по направлению предыдущей касательной.
-            tangent = i > 0 ? tangents[i - 1]
-                            : DirectX::XMFLOAT2 { 1.0f, 0.0f };
-        }
-        tangents[i] = tangent;
-    }
+    // Нормали к отрезкам единичные: длинный участок не перетягивает
+    // биссектрису на себя при повороте бульвара на 90 градусов.
+    const auto side = [&path](size_t i) {
+        const float dx = path[i + 1].x - path[i].x;
+        const float dz = path[i + 1].y - path[i].y;
+        const float len = std::hypot(dx, dz);
+        return DirectX::XMFLOAT2{ -dz / len, dx / len };
+    };
 
     auto mesh = std::make_unique<Mesh>();
     auto& vertices = mesh->GetVertices();
@@ -570,8 +550,13 @@ std::unique_ptr<Mesh> MeshFactory::CreateRibbon(
             const float dz = path[i].y - path[i - 1].y;
             alongU += std::sqrt(dx * dx + dz * dz);
         }
-        const DirectX::XMFLOAT2& tangent = tangents[i];
-        const DirectX::XMFLOAT2 perpendicular { -tangent.y, tangent.x };
+        const auto a = side(i == 0 ? 0 : i - 1);
+        const auto b = side(i + 1 < n ? i : n - 2);
+        // Проекция смещения на обе нормали должна быть равна полуширине.
+        // На разворотах острее 120° ограничиваем длину стыка двумя полуширинами.
+        const float divisor = 1.0f + a.x * b.x + a.y * b.y;
+        const DirectX::XMFLOAT2 perpendicular = divisor < 0.5f ? a :
+            DirectX::XMFLOAT2{ (a.x + b.x) / divisor, (a.y + b.y) / divisor };
         const DirectX::XMFLOAT2 left {
             path[i].x + perpendicular.x * halfWidth,
             path[i].y + perpendicular.y * halfWidth };

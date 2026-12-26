@@ -187,7 +187,7 @@ FragmentOutput main(float4 position : SV_Position)
         lighting = ShadeBlinnPhong(albedo.rgb, nDotL, nDotH, visibility, ambientLight,
                                    material.z, material.w, ambient);
     }
-    output.color = float4(lighting, albedo.a);
+    output.color = float4(lighting + albedo.rgb * albedo.a, 1.0f);
     output.ambient = float4(ambient, 1.0f);
     return output;
 }

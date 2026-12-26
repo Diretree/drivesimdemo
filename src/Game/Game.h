@@ -68,9 +68,10 @@ struct ObjectConstants // b1 — обновляется для каждого о
     float shininess;
     float metallic;
     float roughness;
+    DirectX::XMFLOAT4 surface;
 };
 static_assert(sizeof(FrameConstants) == 432);
-static_assert(sizeof(ObjectConstants) == 160);
+static_assert(sizeof(ObjectConstants) == 176);
 static_assert(offsetof(FrameConstants, cameraPosition) == 64);
 static_assert(offsetof(FrameConstants, debugMode) == 76);
 static_assert(offsetof(FrameConstants, toSun) == 80);

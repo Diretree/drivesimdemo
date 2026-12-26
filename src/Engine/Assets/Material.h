@@ -5,6 +5,9 @@
 namespace dsim {
 namespace gfx { class Texture; }
 
+// Те же коды в mesh.frag.hlsl. Для процедурных поверхностей текстура не нужна.
+enum class Surface { kTexture, kSolid, kGrass, kPaving, kRoad, kFacade, kShop, kLamp };
+
 // Диапазон обоих параметров — [0, 1]. По умолчанию — полуматовый диэлектрик.
 struct PbrParameters
 {
@@ -29,6 +32,11 @@ struct Material
     float specularStrength;
     float shininess;
     PbrParameters pbr;
+    Surface surface = Surface::kTexture;
+
+    Material(Surface type, const DirectX::XMFLOAT4& color, float roughness = 0.85f)
+        : albedoTexture(nullptr), baseColor(color), specularStrength(0.04f),
+          shininess(16.0f), pbr{ 0.0f, roughness }, surface(type) {}
 };
 
 } // namespace dsim

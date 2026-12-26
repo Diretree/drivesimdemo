@@ -113,12 +113,12 @@ bool Game::OnInit()
 
     // Начальные позиции камер. Демо-сцена: орбитальная вращается вокруг
     // центра сцены, свободная стартует перед ней и смотрит от -Z к +Z.
-    // Город: орбитальная — сверху над центром квартала, свободная — у южной
-    // границы квартала на высоте 25 м, смотрит на север вдоль бульвара.
+    // В городе свободная камера смотрит по первому прямому участку бульвара.
     if (cityLoaded_) {
         orbitCamera_.SetTarget({ 0.0f, 0.0f, 0.0f });
-        orbitCamera_.SetDistance(700.0f);
-        freeCamera_.SetPosition({ 0.0f, 25.0f, -420.0f });
+        orbitCamera_.SetDistance(640.0f);
+        orbitCamera_.Orbit(0.5f, 0.38f);
+        freeCameraActive_ = commandLine.find(L"--street") != std::wstring::npos;
     } else {
         orbitCamera_.SetTarget({ 0.0f, 1.0f, 0.0f });
         freeCamera_.SetPosition({ 0.0f, 2.0f, -10.0f });
@@ -349,6 +349,11 @@ void Game::RenderShadowMap(const FrameConstants& frameConstants)
         lightFrame.viewProj = frameConstants.lightViewProj[i];
         frameConstants_.Update(&lightFrame, sizeof(lightFrame));
         for (const RenderObject& object : renderObjects_) {
+            const auto type = object.material.surface;
+            if (type == dsim::Surface::kGrass || type == dsim::Surface::kPaving ||
+                type == dsim::Surface::kRoad) {
+                continue; // покрытия принимают тень, но не закрывают свет соседям
+            }
             ObjectConstants constants {};
             constants.world = object.world;
             objectConstants_.Update(&constants, sizeof(constants));
@@ -424,16 +429,13 @@ const dsim::Mesh* Game::AddMesh(std::unique_ptr<dsim::Mesh> mesh)
 
 bool Game::BuildCityScene(const dsim::CityBlock& block)
 {
-    // Высотная раскладка городских поверхностей (метры). Поверхности намеренно
-    // разделены по вертикали: буфер глубины D24, дальняя плоскость 3600 м —
-    // на дальнем конце квартала (~1.2 км) точность глубины ~0.09 м, и лежащие
-    // в одной плоскости поверхности мерцали бы (z-fighting). Запас >= 0.15 м
-    // между соседними слоями выбран с учётом этого.
+    using dsim::Surface;
+    // Разделяем покрытия на несколько сантиметров против мерцания D24.
     constexpr float kGroundY = 0.0f;
-    constexpr float kParkY = 0.30f;
-    constexpr float kBandstandY = 0.60f;
-    constexpr float kPathY = 0.45f;
-    constexpr float kBoulevardY = 0.75f;
+    constexpr float kParkY = 0.035f;
+    constexpr float kBandstandY = 0.45f;
+    constexpr float kPathY = 0.07f;
+    constexpr float kBoulevardY = 0.11f;
 
     // Габариты квартала из meta.bounds: minX, minZ, maxX, maxZ (метры).
     const float minX = block.bounds.x;
@@ -445,25 +447,15 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
     const float centerX = (minX + maxX) * 0.5f;
     const float centerZ = (minZ + maxZ) * 0.5f;
 
-    // --- 1. Земля: плоскость, растянутая на габариты квартала ---
-    // UV масштабируем на ширину/глубину в клетках по 8 м: клетка шахматной
-    // текстуры сохраняет тот же физический размер, что и у городских примитивов
-    // (kUvScale = 0.125 в MeshFactory).
-    auto groundMesh = dsim::MeshFactory::CreatePlane();
-    constexpr float kUvCellMeters = 8.0f;
-    for (auto& vertex : groundMesh->GetVertices()) {
-        vertex.uv.x *= width / kUvCellMeters;
-        vertex.uv.y *= depth / kUvCellMeters;
-    }
-    const dsim::Mesh* ground = AddMesh(std::move(groundMesh));
+    // Земля: запас по краям для зданий, пересекающих границу выборки.
+    const dsim::Mesh* ground = AddMesh(dsim::MeshFactory::CreatePlane());
     if (ground == nullptr) {
         return false;
     }
     renderObjects_.push_back({ ground,
-        DirectX::XMMatrixScaling(width, 1.0f, depth) *
+        DirectX::XMMatrixScaling(width + 200.0f, 1.0f, depth + 200.0f) *
             DirectX::XMMatrixTranslation(centerX, kGroundY, centerZ),
-        { checkerTexture_, { 0.22f, 0.23f, 0.25f, 1.0f }, 0.0f, 16.0f,
-          { .roughness = 0.95f } } });
+        { Surface::kGrass, { 0.24f, 0.31f, 0.145f, 1.0f } } });
 
     // --- 2. Зелёные зоны: парки и эстрада (плоские полигоны) ---
     for (const dsim::CityGreenArea& area : block.greenAreas) {
@@ -481,7 +473,7 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
             ? DirectX::XMFLOAT4{ 0.52f, 0.40f, 0.28f, 1.0f }
             : DirectX::XMFLOAT4{ 0.24f, 0.44f, 0.20f, 1.0f };
         renderObjects_.push_back({ polygon, DirectX::XMMatrixIdentity(),
-            { checkerTexture_, color, 0.0f, 8.0f, { .roughness = 0.90f } } });
+            { bandstand ? Surface::kSolid : Surface::kGrass, color } });
     }
 
     // --- 3. Дорожки: узкие ленты (тротуары, пешеходные зоны, ступени) ---
@@ -494,13 +486,19 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
             continue;
         }
         renderObjects_.push_back({ ribbon, DirectX::XMMatrixIdentity(),
-            { checkerTexture_, { 0.45f, 0.45f, 0.46f, 1.0f }, 0.0f, 4.0f,
-              { .roughness = 0.90f } } });
+            { Surface::kPaving, { 0.48f, 0.45f, 0.395f, 1.0f } } });
     }
 
-    // --- 4. Бульвар: широкая лента вдоль ломаной из OSM ---
-    constexpr float kBoulevardWidth = 24.0f;
+    // Поперечник: 2 полосы по 3,5 м, обочины и тротуары (см. mesh.frag).
+    constexpr float kBoulevardWidth = 14.0f;
     for (const dsim::CityPolyline& boulevard : block.boulevards) {
+        if (boulevard.points.size() < 2) {
+            continue;
+        }
+        const auto start = boulevard.points[0];
+        const auto next = boulevard.points[1];
+        freeCamera_.SetPosition({ start.x, kBoulevardY + 2.2f, start.y });
+        freeCamera_.Look(std::atan2(next.x - start.x, next.y - start.y), -0.035f);
         auto mesh = dsim::MeshFactory::CreateRibbon(boulevard.points,
                                                     kBoulevardWidth, kBoulevardY);
         const dsim::Mesh* ribbon = AddMesh(std::move(mesh));
@@ -509,10 +507,8 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
                            "City: boulevard mesh failed, skipped");
             continue;
         }
-        // Светлая брусчатка.
         renderObjects_.push_back({ ribbon, DirectX::XMMatrixIdentity(),
-            { checkerTexture_, { 0.55f, 0.52f, 0.47f, 1.0f }, 0.0f, 8.0f,
-              { .roughness = 0.85f } } });
+            { Surface::kRoad, { 0.095f, 0.104f, 0.115f, 1.0f } } });
     }
 
     // --- 5. Здания: призмы из колец footprint (выдавливание) ---
@@ -531,12 +527,17 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
             ++buildingIndex;
             continue;
         }
-        // Блук-аут-оттенок: лёгкое различие, чтобы соседние здания
-        // читались даже без материалов и текстур фасадов.
-        const float tint = 0.55f + 0.08f * static_cast<float>(buildingIndex % 3);
+        // Палитра панельных домов, школ и торговых зданий в линейном RGB.
+        constexpr DirectX::XMFLOAT4 kPanels[] = {
+            {0.72f, 0.62f, 0.48f, 1}, {0.63f, 0.67f, 0.68f, 1},
+            {0.72f, 0.49f, 0.35f, 1}, {0.74f, 0.73f, 0.66f, 1} };
+        auto color = kPanels[buildingIndex % std::size(kPanels)];
+        const bool shop = building.kind == "retail" || building.kind == "commercial";
+        if (building.kind == "school") color = {0.69f, 0.37f, 0.21f, 1};
+        if (building.kind == "kindergarten") color = {0.86f, 0.68f, 0.27f, 1};
+        if (building.kind == "hospital") color = {0.47f, 0.72f, 0.66f, 1};
         renderObjects_.push_back({ prism, DirectX::XMMatrixIdentity(),
-            { checkerTexture_, { tint, tint * 0.97f, tint * 0.93f, 1.0f },
-              0.0f, 8.0f, { .roughness = 0.85f } } });
+            { shop ? Surface::kShop : Surface::kFacade, color } });
         ++buildingIndex;
     }
 
@@ -551,8 +552,7 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
         const auto world = DirectX::XMMatrixScaling(1.8f, 0.6f, 0.5f) *
             DirectX::XMMatrixTranslation(bench.x, kBoulevardY + 0.3f, bench.z);
         renderObjects_.push_back({ benchMesh, world,
-            { checkerTexture_, { 0.45f, 0.30f, 0.18f, 1.0f }, 0.0f, 4.0f,
-              { .roughness = 0.80f } } });
+            { Surface::kSolid, { 0.45f, 0.20f, 0.065f, 1.0f } } });
     }
 
     dsim::LogWrite(dsim::LogLevel::Info, std::format(
@@ -866,6 +866,12 @@ void Game::OnRender()
     }
 
     const DirectX::XMMATRIX view = camera->GetViewMatrix(); // виртуальный вызов
+    if (cityLoaded_) {
+        // Выше крыш приближаем диапазон глубины к сцене: при виде с высоты
+        // километра near=1 м даёт шаг D24 около 6 см, near=20 м — около 3 мм.
+        const float nearZ = (std::max)(1.0f, (camera->GetPosition().y - 60.0f) * 0.025f);
+        camera->SetClipRange(nearZ, 3600.0f);
+    }
     const DirectX::XMMATRIX projection = camera->GetProjectionMatrix(aspect);
 
     FrameConstants frameConstants {};
@@ -910,16 +916,13 @@ void Game::OnRender()
     };
     frameConstants.shadowTexel = shadowsEnabled_ ? 1.0f / dsim::kShadowSize : 0.0f;
     if (shadowsEnabled_ || debugShadow_) {
-        frameConstants.cascadeEnds = dsim::kCascadeEnds;
-        // Город: теневой объём продлеваем в сторону солнца сильнее демо-сцены —
-        // здания до 48 м тянут тень примерно на 35 м при солнце ~54°. Иначе
-        // при движении камеры тени высоких зданий «появляются и исчезают» на
-        // границе объёма (обоснование — в комментарии к casterMargin в
-        // ShadowCascades.h). При очень низком солнце тень может обрезаться —
-        // уточним в задаче «Освещение города».
-        const float casterMargin = cityLoaded_ ? 96.0f : 24.0f;
+        frameConstants.cascadeEnds = cityLoaded_ ? dsim::kCityCascadeEnds : dsim::kCascadeEnds;
+        // 54 м — высота самой высокой башни, ещё 6 м оставляем под детали.
+        // На закате ограничиваем запас диагональю квартала (1500 м).
+        const float casterMargin = cityLoaded_
+            ? 60.0f / (std::max)(frameConstants.toSun.y, 0.04f) : 24.0f;
         frameConstants.lightViewProj = dsim::BuildShadowMatrices(
-            view, projection, frameConstants.toSun, casterMargin);
+            view, projection, frameConstants.toSun, casterMargin, frameConstants.cascadeEnds);
         RenderShadowMap(frameConstants);
     }
     // Возвращаем камеру после прохода со стороны солнца.
@@ -1194,10 +1197,12 @@ void Game::DrawScene()
     for (const RenderObject& object : renderObjects_) {
         // Материал хранит невладеющую ссылку на загруженную Game текстуру.
         // Выставляем её для каждого draw: соседние объекты могут отличаться.
-        ID3D11ShaderResourceView* textureView = object.material.albedoTexture->View();
-        ID3D11SamplerState* textureSampler = object.material.albedoTexture->Sampler();
-        context->PSSetShaderResources(0, 1, &textureView);
-        context->PSSetSamplers(0, 1, &textureSampler);
+        if (const auto* texture = object.material.albedoTexture) {
+            ID3D11ShaderResourceView* textureView = texture->View();
+            ID3D11SamplerState* textureSampler = texture->Sampler();
+            context->PSSetShaderResources(0, 1, &textureView);
+            context->PSSetSamplers(0, 1, &textureSampler);
+        }
 
         // Обновляем матрицы и параметры материала перед рисованием объекта.
         ObjectConstants objectConstants {};
@@ -1208,6 +1213,7 @@ void Game::DrawScene()
         objectConstants.shininess = object.material.shininess;
         objectConstants.metallic = object.material.pbr.metallic;
         objectConstants.roughness = object.material.pbr.roughness;
+        objectConstants.surface.x = static_cast<float>(object.material.surface);
         objectConstants_.Update(&objectConstants, sizeof(objectConstants));
 
         // Геометрия меша: вершинный и индексный буферы.
