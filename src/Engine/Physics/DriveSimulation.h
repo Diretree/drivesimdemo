@@ -21,6 +21,7 @@ struct CarPose
     DirectX::XMMATRIX body;
     std::array<DirectX::XMMATRIX, 4> wheels; // мировые матрицы, сначала передняя ось
     float speed = 0; // продольная скорость, м/с
+    float rpm = 0;
     int gear = 0;
 };
 

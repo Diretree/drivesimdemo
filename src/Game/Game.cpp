@@ -136,6 +136,9 @@ bool Game::OnInit()
             SetCityView({457, 5, -419}, -1.44f, 0);
         }
         if (commandLine.find(L"--night") != std::wstring::npos) sunElevation_ = -0.18f;
+        if (simulation_ && !screenshotRequested_ && commandLine.find(L"--no-sound") == std::wstring::npos) {
+            engineSound_.Init();
+        }
     } else {
         orbitCamera_.SetTarget({ 0.0f, 1.0f, 0.0f });
         freeCamera_.SetPosition({ 0.0f, 2.0f, -10.0f });
@@ -753,6 +756,7 @@ void Game::HandleCameraInput(float deltaTime)
         cameraMode_ = cameraMode_ == CameraMode::kChase ? CameraMode::kHood : CameraMode::kChase;
         snapCamera_ = true;
     }
+    if (input_.IsKeyJustPressed('M')) muted_ = !muted_;
     if (input_.IsKeyJustPressed(VK_F2)) {
         debugNormals_ = !debugNormals_;
     }
@@ -1143,12 +1147,14 @@ void Game::DrawDebugUI()
         ImGui::SetNextWindowBgAlpha(0.82f);
         if (ImGui::Begin("Driving", nullptr, ImGuiWindowFlags_AlwaysAutoResize |
             ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings)) {
-            ImGui::Text("%.0f km/h   %s%d   |   %.0f FPS", std::abs(pose.speed) * 3.6f,
-                        pose.gear < 0 ? "R" : pose.gear == 0 ? "N" : "D", std::abs(pose.gear), currentFps_);
+            constexpr const char* kGears[] = {"R", "N", "D1", "D2", "D3", "D4", "D5"};
+            ImGui::Text("%.0f km/h   %s   %.0f rpm   |   %.0f FPS", std::abs(pose.speed) * 3.6f,
+                        kGears[pose.gear + 1], pose.rpm, currentFps_);
             ImGui::Text("W/S  Gas / brake    A/D  Steer");
             ImGui::Text("Space  Handbrake    Q  D/R at stop");
             ImGui::Text("C  Chase / hood     R  Reset");
             ImGui::Text("F1  Free camera");
+            if (engineSound_.Available()) ImGui::Checkbox("Mute (M)", &muted_);
             ImGui::Checkbox("Render settings", &showRenderSettings_);
             ImGui::TextDisabled("%s", cityCopyright_.c_str());
         }

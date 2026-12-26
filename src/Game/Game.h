@@ -6,6 +6,7 @@
 #include <Engine/Assets/CityData.h>
 #include <Engine/Assets/Mesh.h>
 #include <Engine/Assets/Material.h>
+#include <Engine/Audio/EngineSound.h>
 #include <Engine/Core/App.h>
 #include <Engine/Core/Input.h>
 #include <Engine/Graphics/Buffers.h>
@@ -237,6 +238,8 @@ private:
     CameraMode cameraMode_ = CameraMode::kOrbit;
     bool Driving() const { return cameraMode_ == CameraMode::kChase || cameraMode_ == CameraMode::kHood; }
     std::unique_ptr<dsim::DriveSimulation> simulation_;
+    dsim::EngineSound engineSound_;
+    bool muted_ = false;
     std::vector<RenderObject*> carParts_;
     bool snapCamera_ = true;
     bool showRenderSettings_ = false;

@@ -23,6 +23,7 @@ add_executable(dsim
     src/Engine/Assets/Mesh.cpp
     src/Engine/Assets/MeshFactory.cpp
     src/Engine/Assets/MeshIO.cpp
+    src/Engine/Audio/EngineSound.cpp
     src/Engine/Core/App.cpp
     src/Engine/Core/CrashHandler.cpp
     src/Engine/Core/Input.cpp
@@ -111,7 +112,7 @@ target_link_libraries(dsim PRIVATE driving)
 
 # Библиотеки Windows SDK:
 #   d3d11 — API DirectX 11, dxgi — swap chain и адаптеры, user32 — окна.
-target_link_libraries(dsim PRIVATE d3d11 dxgi user32)
+target_link_libraries(dsim PRIVATE d3d11 dxgi user32 xaudio2 ole32)
 
 if(MSVC)
     # /W4    — все серьёзные предупреждения (требование Definition of Done, AGENTS.md)

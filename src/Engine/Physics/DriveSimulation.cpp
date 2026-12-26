@@ -221,6 +221,7 @@ CarPose DriveSimulation::GetPose() const
         pose.wheels[i] = Interpolate(s.previous.wheels[i], s.current.wheels[i], t) * pose.body;
     }
     pose.speed = s.speed;
+    pose.rpm = s.car.mEngineDriveState.engineState.rotationSpeed * (60 / PxTwoPi);
     pose.gear = int(s.car.mEngineDriveState.gearboxState.currentGear)
               - int(s.car.mEngineDriveParams.gearBoxParams.neutralGear);
     return pose;
