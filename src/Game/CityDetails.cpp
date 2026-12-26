@@ -451,7 +451,7 @@ void Game::UpdateStreetLights(const FrameConstants& frame)
     if (frame.daylight < 0.8f) {
         // Сохраняем восемь ближайших без выделения памяти и сортировки всей улицы.
         // В интервале 32–48 м гасим вклад перед выходом из списка.
-        std::array<float, lights.size()> distances;
+        std::array<float, std::tuple_size_v<decltype(lights.lamps)>> distances;
         distances.fill(48 * 48);
         const auto eye = XMLoadFloat3(&frame.cameraPosition);
         for (const auto& lamp : lamps_) {
@@ -460,13 +460,21 @@ void Game::UpdateStreetLights(const FrameConstants& frame)
             size_t i = distances.size() - 1;
             while (i > 0 && distances[i - 1] > d2) {
                 distances[i] = distances[i - 1];
-                lights[i] = lights[i - 1];
+                lights.lamps[i] = lights.lamps[i - 1];
                 --i;
             }
             distances[i] = d2;
             const float fade = std::clamp((48 - std::sqrt(d2)) / 16, 0.0f, 1.0f);
-            lights[i] = {lamp.x, lamp.y, lamp.z, fade * (1 - frame.daylight / 0.8f)};
+            lights.lamps[i] = {lamp.x, lamp.y, lamp.z, fade * (1 - frame.daylight / 0.8f)};
         }
+    }
+    if (simulation_ && frame.daylight < 0.8f) {
+        const auto body = simulation_->GetPose().body;
+        // Центр между фарами из BuildCar, чуть впереди переднего бампера.
+        XMStoreFloat4(&lights.headlightCenter, body.r[3] + body.r[2] * 2.06f + body.r[1] * 0.105f);
+        lights.headlightCenter.w = 1 - frame.daylight / 0.8f;
+        XMStoreFloat4(&lights.forward, body.r[2]);
+        XMStoreFloat4(&lights.right, body.r[0]);
     }
     streetLightBuffer_.Update(&lights, sizeof(lights));
 }

@@ -126,8 +126,15 @@ struct DrawStats
     uint32_t outside = 0;
 };
 
-// b1 в lighting.frag.hlsl: позиция и вес восьми ближайших ламп.
-using StreetLights = std::array<DirectX::XMFLOAT4, 8>;
+// b1 в lighting.frag.hlsl: восемь ближайших фонарей и ближний свет машины.
+struct StreetLights
+{
+    std::array<DirectX::XMFLOAT4, 8> lamps;
+    DirectX::XMFLOAT4 headlightCenter; // между фарами, w — яркость
+    DirectX::XMFLOAT4 forward;
+    DirectX::XMFLOAT4 right;
+};
+static_assert(sizeof(StreetLights) == 11 * 16);
 
 class Game : public dsim::App
 {

@@ -12,7 +12,32 @@ Texture2D<float4> materialBuffer : register(t9);
 cbuffer StreetLights : register(b1)
 {
     float4 lamps[8]; // xyz — положение, w — яркость с учётом времени суток и дальности
+    float4 headlightCenter;
+    float4 carForward;
+    float4 carRight;
 };
+
+float3 Headlights(float3 position, float3 normal)
+{
+    if (headlightCenter.w <= 0) return 0;
+    const float3 delta = position - headlightCenter.xyz;
+    const float along = dot(delta, carForward.xyz);
+    if (along <= 0 || along >= 46) return 0;
+    // Условный ближний свет: широкий пучок с мягкой верхней границей.
+    // Считаем наклон в системе кузова, поэтому свет следует за подвеской.
+    const float slope = dot(delta, cross(carForward.xyz, carRight.xyz)) / max(along, 0.1f);
+    const float vertical = smoothstep(-0.48f, -0.15f, slope) * (1 - smoothstep(-0.025f, 0.015f, slope));
+    const float range = (1 - smoothstep(25, 46, along)) / (1 + along * along * 0.004f);
+    float light = 0;
+    [unroll]
+    for (int i = 0; i < 2; ++i) {
+        const float3 beam = delta - carRight.xyz * (i == 0 ? -0.57f : 0.57f);
+        const float across = abs(dot(beam, carRight.xyz)) / along;
+        const float cone = 1 - smoothstep(0.10f, 0.48f, across);
+        light += cone * saturate(dot(normal, -normalize(beam)));
+    }
+    return float3(1, 0.95f, 0.83f) * (light * vertical * range * headlightCenter.w * 5);
+}
 
 float3 LocalLight(float3 position, float3 normal)
 {
@@ -210,7 +235,8 @@ FragmentOutput main(float4 position : SV_Position)
         lighting = ShadeBlinnPhong(albedo.rgb, nDotL, nDotH, visibility, ambientLight,
                                    material.z, material.w, ambient);
     }
-    output.color = float4(lighting + albedo.rgb * (albedo.a + LocalLight(worldPosition, normal)), 1.0f);
+    const float3 local = LocalLight(worldPosition, normal) + Headlights(worldPosition, normal);
+    output.color = float4(lighting + albedo.rgb * (albedo.a + local), 1.0f);
     output.ambient = float4(ambient, 1.0f);
     return output;
 }
