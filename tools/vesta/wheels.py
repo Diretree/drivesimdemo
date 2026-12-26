@@ -14,14 +14,17 @@ def lathe(name,mat,profile,count=96):
             faces.append((a,b,b+count,a+count))
     return mesh(name,points,faces,mat)
 
+# 17 дюймов — посадочный диаметр. Видимая закраина выступает выше
+# посадки, на боковом фото её диаметр составляет около 74% колеса.
+lipRadius = .235
 lathe('205-50 R17',rubber,[(-.086,.208),(-.1025,.26),(-.101,.29),(-.094,.308),
       (-.08,.316),(-.07,radius),(-.054,radius),(-.052,.314),(-.049,.314),(-.047,radius),
       (-.021,radius),(-.019,.314),(-.016,.314),(-.014,radius),(.014,radius),(.016,.314),
       (.019,.314),(.021,radius),(.047,radius),(.049,.314),(.052,.314),(.054,radius),
-      (.07,radius),(.08,.316),(.094,.308),(.101,.29),(.1025,.262),(.099,.242),(.088,.214)])
-lathe('Bead',seal,[(.098,.246),(.101,.24),(.099,.233),(.095,.23)])
-lathe('Rim',black,[(-.082,.218),(.089,.218),(.096,.215),(.096,.201),(.089,.195),(-.082,.195)])
-lathe('Machined lip',silver,[(.096,.216),(.098,.215),(.098,.213),(.096,.212)])
+      (.07,radius),(.08,.316),(.094,.308),(.101,.29),(.1025,.271),(.101,.251),(.094,.232),(.088,.216)])
+lathe('Bead',seal,[(.099,.244),(.1,.24),(.097,.236),(.095,.232)])
+lathe('Rim',black,[(-.082,.218),(.085,.218),(.094,.235),(.098,.236),(.098,.221),(.087,.205),(-.082,.205)])
+lathe('Machined lip',silver,[(.098,.235),(.1,.234),(.1,.232),(.098,.231)])
 lathe('Brake disc',brake,[(.027,.001),(.027,.151),(.045,.151),(.045,.001)])
 lathe('Bell',trim,[(.046,.082),(.062,.074),(.062,.001)])
 lathe('Hub',black,[(.052,.073),(.076,.071),(.089,.057),(.09,.001)])
@@ -32,14 +35,14 @@ for i in range(4):
     oval('Bolt socket',seal,wheel(.09,.043,a),(.005,.013,.013),14)
     oval('Lug',silver,wheel(.095,.043,a),(.005,.007,.007),6)
 for i in range(5):
-    a = 2*pi*i/5-pi/2
+    a = 2*pi*i/5+pi/2
     # Каждая пара проточенных граней соединяется у ступицы. Ширина
     # проточки увеличивается около обода, углубление остаётся чёрным.
     def blade(u,v):
-        r = mix(.067,.214,v)
-        edge = .12+.067*smooth(0,.25,v)-.04*smooth(.69,.77,v)
-        angle = a+sign*mix(edge,.355-.031*v,u)
-        return wheel(.092+.006*sin(pi*v)+.005*v,r,angle)
+        r = mix(.064,lipRadius-.002,v)
+        edge = .107+.106*smooth(0,.53,v)-.055*smooth(.735,.819,v)
+        angle = a+sign*mix(edge,.36-.034*v-.04*(1-v)**8,u)
+        return wheel(.092+.006*sin(pi*v)+.008*v,r,angle)
     for sign in (-1,1):
         ob = grid('Diamond-cut spoke',silver,4,16,blade,(1,0,0))
         mod = ob.modifiers.new('Cast depth','SOLIDIFY')
@@ -47,13 +50,13 @@ for i in range(5):
         mod.material_offset = mod.material_offset_rim = 1
         ob.data.materials.append(black)
         grid('Cast flank',black,3,14,lambda u,v:wheel(.09+.006*sin(pi*v)+.005*v-.012*u,
-             mix(.059,.214,v),a+sign*(.32+.17*u)),(1,0,0))
+             mix(.059,.232,v),a+sign*(.32+.20*u)),(1,0,0))
         grid('Inner lip',black,3,14,lambda u,v:wheel(.087+.005*v-.01*u,
-             mix(.072,.214,v),a+sign*(.178-.104*u)),(1,0,0))
-    grid('Fork',silver,8,4,lambda u,v:wheel(.092+.002*v,mix(.066,.077,v),
-         a+(2*u-1)*mix(.38,.185,v)),(1,0,0))
-    grid('Spoke end',silver,12,3,lambda u,v:wheel(.099,mix(.192,.214,v),
-         a+pi/5+(2*u-1)*mix(.086,.203,v)),(1,0,0))
+             mix(.072,.232,v),a+sign*(.178-.104*u)),(1,0,0))
+    grid('Fork',silver,8,4,lambda u,v:wheel(.092+.002*v,mix(.064,.077,v),
+         a+(2*u-1)*mix(.32,.147,v)),(1,0,0))
+    grid('Spoke end',silver,12,3,lambda u,v:wheel(.1,mix(.212,.233,v),
+         a+pi/5+(2*u-1)*mix(.126,.196,v)),(1,0,0))
 for i in range(72):
     a = i*2*pi/72
     for sign in (-1,1):

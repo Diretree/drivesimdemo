@@ -20,7 +20,7 @@ for i,(pos,watts,width,length) in enumerate([
     layer.objects.link(ob)
     ob.location = pos
     ob.rotation_euler = (Vector((0,0,.8))-ob.location).to_track_quat('-Z','Y').to_euler()
-for name,pos,lens in [('Rear',(-5,-7.4,2.38),59),('Profile',(-10,0,1.25),70),
+for name,pos,lens in [('Rear',(-5,-7.4,2.38),59),('Profile',(16,0,1.04),112),
                       ('Nose',(0,7,1.32),64),('Front',(-6.35,6.45,1.83),60)]:
     data = bpy.data.cameras.new(name)
     data.lens = lens

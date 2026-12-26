@@ -55,7 +55,7 @@ black = material('Obsidian',(.009,.011,.014),.155,.10,.9,'finish')
 trim = material('Cladding',(.033,.037,.043),.59)
 rubber = material('Rubber',(.018,.019,.021),.77)
 seal = material('Seal',(.005,.007,.009),.74)
-glass = material('Tint',(.016,.029,.039),.085,.16,.9,'finish')
+glass = material('Tint',(.019,.023,.026),.095,.135,.82,'finish')
 silver = material('Alloy',(.62,.65,.69),.27,.52,.25,'finish')
 chrome = material('Chrome',(.85,.87,.91),.115,.88,.18,'finish')
 red = material('Ruby',(.46,.005,.009),.16,.04,.62,'finish')
@@ -68,6 +68,11 @@ def mix(a,b,t):
 def smooth(a,b,t):
     x = min(1,max(0,(t-a)/(b-a)))
     return x*x*(3-2*x)
+
+def cubic(a,b,c,d,t):
+    # Кривая Безье: a и d — концы, b и c задают направления касательных.
+    q = 1-t
+    return a*q**3+3*q*q*t*b+3*q*t*t*c+d*t**3
 
 def obj(name, data, mat):
     ob = bpy.data.objects.new(name, data)
@@ -162,22 +167,22 @@ def width(y,h):
     # Две пары складок: от вершины вниз к арке и вверх к поясу.
     # У верхнего ребра касательная постепенно становится горизонтальной.
     front = y>0
-    d = y-.522 if front else -.646-y
+    d = y-.556 if front else -.613-y
     t = max(0,d)
-    tip = .755 if front else .806
-    upper = tip + (.103 if front else .13)*(1-exp(-t/.119)) + (-.03 if front else .059)*t
-    lower = tip - (.37 if front else .31)*t
-    extent = smooth(-.012,.052,d)*smooth(.64,.29,d)
-    split = upper-.038-.25*max(0,t-.218)
-    relief = smooth(lower-.032,lower+.026,h)*smooth(upper+.02,upper-.024,h)
-    x -= extent*relief*(.009+.017*smooth(split+.017,split-.055,h))
-    x += .005*extent*exp(-((h-lower+.022)/.02)**2)
-    # Верхний кант продолжается над колесом и исчезает у оптики.
-    x -= .009*smooth(.1,.34,d)*smooth(1.27,.64,d)*exp(-((h-upper+.02)/.022)**2)
-    x += .005*exp(-((h-ridge)/.032)**2)*smooth(.62,.33,d)
+    tip = .758 if front else .814
+    upper = tip + (.143 if front else .158)*(1-exp(-t/.155)) + (-.043 if front else .043)*t
+    lower = tip - (.346 if front else .313)*t
+    # Плавная вогнутая грань с узким нижним ребром. Глубина убывает
+    # к стыку панелей; шов двери не должен повторять глубокую вмятину.
+    extent = smooth(-.01,.087,d)*smooth(.582,.206,d)
+    slope = smooth(lower-.021,lower+.029,h)*smooth(upper+.019,upper-.112,h)
+    x -= .019*extent*slope
+    x += .003*extent*exp(-((h-lower+.014)/.021)**2)
+    x -= .006*smooth(.015,.23,d)*smooth(1.22,.58,d)*exp(-((h-upper+.025)/.031)**2)
+    x += .004*exp(-((h-ridge)/.04)**2)*smooth(.62,.33,d)
     # Излом заднего крыла от верхней кромки арки к нижнему краю фонаря.
     x -= .014*smooth(1.46,1.87,-y)*exp(-((h-.72+.32*(y+1.57))/.048)**2)
-    x -= .013*exp(-((h-.424+.024*y)/.029)**2)*smooth(1.05,.74,abs(y))
+    x -= .004*exp(-((h-.424+.024*y)/.042)**2)*smooth(1.05,.74,abs(y))
     # Мягкое ограничение ширины без плоских пятен на вершине крыла.
     return .878 - .003*math.log1p(exp((.878-x)/.003))
 
@@ -206,9 +211,9 @@ def end(front,u,h,lift=0):
         # Выемка под верхнюю решётку и плавный подъём к краям капота.
         z -= .072*(1-smooth(.417,.951,a))*smooth(.71,belt(y),h)
     else:
-        inset = .009+.081*smooth(.576,.758,h)+.044*smooth(.46,.22,h)
+        inset = .009+.081*smooth(.516,.842,h)+.044*smooth(.46,.22,h)
         # Внешний край накладки под пятой дверью задаёт задний свес.
-        inset += .024*smooth(.62,.465,h)+.0051
+        inset += .024*smooth(.62,.465,h)+.0051-.00634*smooth(.82,.598,h)
         inset += .024*smooth(.91,belt(y),h)+.046*smooth(.47,.278,h)
         inset += .014*smooth(.56,.82,h)*smooth(.54,.91,a)
         inset += .026*(1-smooth(.348,.499,a))*smooth(.702,.786,h)*smooth(1,.955,h)
@@ -218,28 +223,32 @@ def end(front,u,h,lift=0):
     return (x*width(y,h)+math.copysign(lift*sin(angle),u),y+sign*(length+lift*cos(angle)),z)
 
 def pillar(front,t):
-    return cowl-.65*t-.254*t*t if front else tail+.414*t+.119*t*t
+    return (cubic(cowl,.656,.283,-.141,t) if front else
+            cubic(tail,-1.842,-1.623,-1.414,t))
 
 def roof_edge(y):
-    return 1.478-.037*(y+.487)**2
+    # Одна дуга на всю длину крыши, включая верх спойлера.
+    return 1.478-.033*(y+.422)**2-.014*smooth(-.83,-1.84,y)
 
 def cabin(u,y,t,extra=0):
-    x = mix(width(y,belt(y)),.608,t)+.15*t*(1-t)
-    blend = t+.78*t**3*(1-t)
+    x = mix(width(y,belt(y)),.632,t)+.182*t*(1-t)
+    blend = t+.83*t**4*(1-t)
+    if y < -1.35:
+        blend = mix(blend,t+.14*t*(1-t),smooth(-1.35,-1.65,y))
     return (u*(x+extra),y,mix(belt(y),roof_edge(y),blend))
 
 def screen(front,u,t,lift=0):
     y = pillar(front,t)
     x,_,z = cabin(u,y,t)
     shift = ((.166-.038*t)*(1-u*u) if front else
-             mix(end(False,u,belt(tail))[1]-tail,-.121*(1-u*u),t))
+             mix(end(False,u,belt(tail))[1]-tail,-.084*(1-u*u),t))
     if not front:
         x += (end(False,u,belt(tail))[0]-u*width(tail,belt(tail)))*(1-t)
     return (x,y+shift+(lift if front else -lift),z+mix(.026,.044,t)*(1-u*u))
 
 def roof(u,v):
     y = mix(pillar(False,1),pillar(True,1),v)
-    return (.608*u,mix(screen(False,u,1)[1],screen(True,u,1)[1],v),roof_edge(y)+.044*(1-u*u))
+    return (.632*u,mix(screen(False,u,1)[1],screen(True,u,1)[1],v),roof_edge(y)+.044*(1-u*u))
 
 def hood(u,v):
     y = mix(cowl,nose,v)
@@ -303,7 +312,7 @@ for s in (-1,1):
         if not j%2:
             def rocker(u,v):
                 y = mix(a,b,u)
-                high = .39-.034*y-.013*smooth(1.65,2.04,-y)
+                high = .397-.034*y-.02*smooth(1.65,2.04,-y)
                 return side(y,mix(underside(y)-.003,high,v),.007+.009*sin(pi*v))
             grid('Rocker',trim,44,10,rocker,out)
     for front in (False,True):
@@ -317,7 +326,7 @@ for s in (-1,1):
     for wheel_y in (-axle,axle):
         def flare(t,v):
             angle = mix(-.25,pi+.25,t)
-            r = arch-.009+.064*v
+            r = arch-.009+(.072 if wheel_y<0 else .064)*v
             y = wheel_y+r*cos(angle)
             h = max(.225,radius+r*sin(angle))
             return (s*min(.8925,width(y,h)+.004+.014*sin(pi*v)+.009*(1-v)),y,h)
@@ -331,77 +340,104 @@ for s in (-1,1):
     for w in range(-1,3):
         def window(u,v):
             frame = w<0
-            t = mix(.004,.845,v) if frame else mix(.047,.808,v)
-            a = -1.669+.523*t-.079*sin(pi*t)+.079*(1-v)**12
-            b = pillar(True,t)-.062-.122*v**6-.062*(1-v)**8
+            t = mix(.003,.815,v) if frame else mix(.036,.784,v)
+            a = -1.688+.457*t+.108*(1-v)**12
+            b = pillar(True,t)-.055-.143*v**5-.04*(1-v)**8
             if not frame:
-                a = [a+.026,-1.052+.24*t-.041*sin(pi*t),-.145-.071*t][w]
-                b = [-1.211+.358*t-.048*sin(pi*t),-.297-.042*t,b-.027][w]
+                a = [a+.024,-1.002+.131*v**2.6,-.097-.068*t][w]
+                b = [-1.177+.304*t,-.265-.028*t,b-.026][w]
             y = mix(a,b,u)
-            t -= .094*v**3*smooth(-.165,.42,y)+.056*v**4*smooth(-.74,-1.31,y)
+            t -= .202*v**3*smooth(-.282,.376,y)+.019*v**4*smooth(-.7,-1.28,y)
             return cabin(s,y,t,.005 if frame else .011)
         grid(['Quarter glass','Rear door glass','Front door glass','B and C pillars'][w],
              seal if w<0 else glass,54,24,window,out)
         if w<0:
             path('Window sill',seal,lambda t:window(t,0),.005)
-    grid('Floating roof',black,28,8,lambda u,v:cabin(s,mix(pillar(False,.69+.145*v),-1.11,u),
-         .69+.145*v-.038*u*v,.006),out)
-    for seam in (-1.194,-.205,.832):
-        def gap(t):
-            y = seam+(.53*(1-t)**1.37-.026*sin(pi*t) if seam < -1 else .022*sin(t*pi))
-            return side(y,mix(.389-.034*y,belt(y),t),.0016)
-        path('Door gap',seal,gap,.0022,102)
-    path('B pillar joint',trim,lambda t:cabin(s,-.205-.07*t,t,.008),.0023)
-    # Верхний стык плавно поворачивает вниз и идёт вдоль передней стойки.
-    path('Door frame',seal,lambda t:cabin(s,mix(-.874,.015,t),.908-.023*t**7-.093*(1-t)**9,.002),.0024)
+    grid('Floating roof',black,28,8,lambda u,v:cabin(s,mix(pillar(False,.69+.145*v),-1.175,u),
+         .69+.145*v-.055*u*v,.006),out)
+    # Профиль с фото справа: центры осей x≈372 и 1587 при базе 2635 мм.
+    # Задняя дверь уходит за арку, огибает её и замыкается на пороге.
+    def door_joint(t,door):
+        if door==0:
+            if t<.44:
+                q = t/.44
+                y = cubic(-1.167,-1.277,-1.233,-1.08,q)
+                h = cubic(belt(-1.167),1.032,.897,.737,q)
+            else:
+                q = (t-.44)/.56
+                y = cubic(-1.08,-.891,-.746,-.618,q)
+                h = cubic(.737,.541,.334,.334,q)
+        else:
+            a,b = (-.184,-.144) if door==1 else (.832,.849)
+            y = cubic(a,a+.037,b+.036,b,t)
+            h = mix(belt(a),.324-.018*b,t)
+        # Шов следует и по чёрной накладке ниже окрашенного листа.
+        high,low = .397-.034*y,underside(y)-.003
+        cover = (.007+.009*sin(pi*(h-low)/(high-low)))*smooth(high+.004,high-.004,h)
+        return side(y,h,.0017+cover)
+    for door in range(3):
+        path('Door gap',seal,lambda t:door_joint(t,door),.002,120)
+    path('B pillar joint',trim,lambda t:cabin(s,-.184-.055*t,t*.889,.009),.002)
+    path('Door frame',seal,lambda t:cabin(s,mix(-.914,-.071,t),.889-.041*t**5-.072*(1-t)**9,.002),.002)
     def pillar_joint(t):
         y = pillar(True,t)
         # Аналогичный загиб у переднего верхнего угла окна.
-        y -= .045+.042*(t/.885)**8
+        y -= .045+.074*(t/.848)**8
         return cabin(s,y,t,.002)
-    path('A pillar joint',seal,lambda t:pillar_joint(.885*t),.0024)
-    path('Rear pillar joint',seal,lambda t:cabin(s,-1.194+.32*t,.815*t,.013),.002)
-    for y in (-1.026,-.005):
+    path('A pillar joint',seal,lambda t:pillar_joint(.848*t),.002)
+    path('Rear pillar joint',seal,lambda t:cabin(s,-1.167+.253*t,.817*t,.01),.002)
+    for y in (-.997,.021):
         h = belt(y)-.083
         oval('Handle pocket',pearl,side(y,h,.001),(.012,.069,.035))
         oval('Recess shadow',trim,side(y,h-.005,.007),(.009,.051,.021))
         box('Handle',pearl,side(y,h+.003,.016),(.031,.207,.034),.015)
         box('Handle joint',trim,side(y-.071,h+.003,.0308),(.003,.003,.025))
-    path('Sill insert',trim,lambda t:side(mix(-.885,.881,t),.32-.032*mix(-.885,.881,t),.027),.009)
+    path('Sill insert',seal,lambda t:side(mix(-.618,.849,t),.324-.018*mix(-.618,.849,t),.016),.002)
     if s>0:
-        line('Fuel door',trim,[side(-1.41+.101*math.copysign(abs(cos(a))**.45,cos(a)),
-             .847+.079*math.copysign(abs(sin(a))**.45,sin(a)),.002) for a in [i*pi/24 for i in range(48)]],.0025,True)
-    box('Mirror stalk',black,(s*.855,.638,1.05),(.18,.096,.046),.022)
+        line('Fuel door',trim,[side(-1.49+.111*math.copysign(abs(cos(a))**.35,cos(a)),
+             .884+.082*math.copysign(abs(sin(a))**.35,sin(a)),.001) for a in [i*pi/24 for i in range(48)]],.0018,True)
+    oval('Mirror stalk',black,(s*.855,.638,1.063),(.104,.069,.026))
     def mirror(u,v):
         a = 2*pi*u
         r = 1-.19*v*v
         return (s*(.925+.107*math.copysign(abs(cos(a))**.61,cos(a))*r),
-                .56+.138*v-.023*(cos(a)+1),1.116+.066*math.copysign(abs(sin(a))**.7,sin(a))*r)
+                .552+.138*v-.023*(cos(a)+1),1.13+.065*math.copysign(abs(sin(a))**.81,sin(a))*r)
     grid('Mirror housing',black,48,8,mirror,(-s,0,0))
     for v,mat in [(0,glass),(1,black)]:
         grid('Mirror face',mat,48,8,lambda u,t:Vector(mirror(u,v)).lerp(
-            Vector((s*.925,.537+.138*v,1.116)),t)+Vector((0,(2*v-1)*.025*t*(2-t),0)),(0,2*v-1,0))
+            Vector((s*.925,.529+.138*v,1.13)),t)+Vector((0,(2*v-1)*.033*t*(2-t),0)),(0,2*v-1,0))
     path('Mirror repeater',silver,lambda t:Vector(mirror(.995+.015*t,1)).lerp(
-         Vector((s*.879,.693,1.103)),t)+Vector((0,.031*sin(pi*t),0)),.006)
+         Vector((s*.879,.687,1.117)),t)+Vector((0,.038*sin(pi*t),0)),.005)
     path('Hood shut line',seal,lambda t:Vector(hood(s*(.966-.067*t),t))+Vector((0,0,.001)),.0024)
     oval('Washer nozzle',seal,hood(s*.44,.114),(.009,.013,.006),12)
     def rail(t):
         x,y,h = roof(s*.865,t)
-        return (x,y,h+.0408*smooth(0,.1,t)*smooth(1,.9,t))
-    path('Roof rail',silver,rail,.018)
+        return (x,y,h+.044*smooth(0,.153,t)*smooth(1,.804,t))
+    path('Roof rail',silver,rail,.0149,64)
     path('Wiper',seal,lambda t:screen(True,s*(.04+.76*t),.05+.016*t,.012),.008)
 
 group('04 Tailgate')
-oval('Antenna base',black,(0,-1.314,1.496),(.036,.105,.015))
+oval('Antenna base',black,(0,-1.314,1.498),(.036,.105,.015))
 grid('Shark fin',black,32,12,lambda u,v:(.032*cos(2*pi*u)*(1-.86*v),
      -1.31+.092*sin(2*pi*u)*(1-.88*v)-.057*v,1.498+.05*v),(-1,0,0))
 def spoiler(u,v):
     a = 2*u-1
-    return (.634*a,-1.44-.378*v+.083*a*a,1.478-.042*a*a-.045*v+.009*sin(pi*v))
+    y = mix(pillar(False,1),-1.683,v)
+    return (.632*a*(1-.022*v*v),y-(.084+.01*v)*(1-a*a),
+            roof_edge(y)+.044*(1-a*a)-.018*v**4)
 lip = grid('Roof spoiler',black,54,10,spoiler,(0,0,1))
-lip.modifiers.new('Lip thickness','SOLIDIFY').thickness = .026
+lip.modifiers.new('Lip thickness','SOLIDIFY').thickness = .038
 fillet = lip.modifiers.new('Rounded lip','BEVEL')
 fillet.width,fillet.segments = .009,3
+for s in (-1,1):
+    def support(u,v):
+        # Чёрная полоса от форточки к стеклу и боковая опора спойлера.
+        t = .70+.30*u
+        a = Vector(cabin(s,pillar(False,t),t,.002))
+        b = Vector(spoiler(.5+s*.493,1-u))
+        b.z -= .012
+        return a.lerp(b,v)
+    grid('D pillar cap',black,18,6,support,(s,0,0))
 path('High mount brake lamp',stop,lambda t:Vector(spoiler(.39+.22*t,1))+Vector((0,-.002,-.013)),.009)
 path('Rear wiper',seal,lambda t:screen(False,.61*t,.17,.028),.012)
 oval('Wiper hub',black,screen(False,0,.17,.014),(.032,.035,.025))

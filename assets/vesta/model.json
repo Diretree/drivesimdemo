@@ -56,13 +56,13 @@
     "wheel": false,
     "effect": "finish",
     "color": [
-      0.016,
-      0.029,
-      0.039
+      0.019,
+      0.023,
+      0.026
     ],
-    "roughness": 0.085,
-    "coat": 0.9,
-    "metal": 0.16
+    "roughness": 0.095,
+    "coat": 0.82,
+    "metal": 0.135
   },
   {
     "mesh": "BodyRubber",
