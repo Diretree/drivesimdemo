@@ -26,6 +26,15 @@ cbuffer PerFrame : register(b0)
     float3 ssaoPadding;
 };
 
+// Оба VS используют один input layout. Даже если для тени достаточно
+// позиции, NORMAL и TEXCOORD сохраняют номера входных регистров WORLD0..3.
+struct VertexInput
+{
+    float3 position : POSITION;
+    float3 normal   : NORMAL;
+    float2 uv       : TEXCOORD;
+};
+
 struct InstanceInput
 {
     float4 row0 : WORLD0;
@@ -39,6 +48,12 @@ struct InstanceInput
     float4 material : MATERIAL0;
     float4 surface : SURFACE0;
 };
+
+float4 TransformPosition(VertexInput vertex, InstanceInput instance)
+{
+    const float4x4 world = float4x4(instance.row0, instance.row1, instance.row2, instance.row3);
+    return mul(float4(vertex.position, 1.0f), world);
+}
 
 // Растеризатор интерполирует мировую позицию, нормаль и UV для каждого пикселя.
 struct VertexOutput

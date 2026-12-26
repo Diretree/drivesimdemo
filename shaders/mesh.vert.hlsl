@@ -21,29 +21,16 @@
 
 #include "mesh.hlsli"
 
-// Вход вершины. Соответствие C++-структуре MeshVertex и D3D11_INPUT_ELEMENT_DESC
-// в Game.cpp: POSITION (offset 0), NORMAL (offset 12), TEXCOORD (offset 24).
-// Отличие от M1: позиция — float3 с семантикой POSITION (не float4 SV_Position!):
-// вершины хранятся в локальном пространстве объекта, а не в клип-пространстве.
-struct VertexInput
-{
-    float3 position : POSITION;
-    float3 normal   : NORMAL;
-    float2 uv       : TEXCOORD;
-};
-
 VertexOutput main(VertexInput input, InstanceInput instance)
 {
     VertexOutput output;
-    const float4x4 world = float4x4(instance.row0, instance.row1, instance.row2, instance.row3);
     const float3x3 worldInvTranspose = float3x3(instance.n0.xyz, instance.n1.xyz, instance.n2.xyz);
 
     // Цепочка local -> world -> clip. Строковая конвенция: mul(vector,
     // matrix), слева направо (поз * world * viewProj). Благодаря
     // pack_matrix(row_major) матрицы из cbuffer читаются корректно —
     // транспонировать их на CPU не нужно.
-    const float4 pos = float4(input.position, 1.0f);
-    const float4 worldPosition = mul(pos, world);
+    const float4 worldPosition = TransformPosition(input, instance);
     output.position = mul(worldPosition, viewProj);
     output.worldPosition = worldPosition.xyz;
 

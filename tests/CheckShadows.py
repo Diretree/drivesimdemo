@@ -101,6 +101,8 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="dsim-shadows-") as temp:
         target = Path(temp)
         shutil.copy2(source / "dsim.exe", target)
-        for folder in ("assets", "shaders"):
-            shutil.copytree(source / folder, target / folder)
+        # Геометрия и границы каскадов в CheckGround относятся к демо-сцене
+        # M5. В тестовой копии пропускаем городской блок, чтобы загрузилась она.
+        shutil.copytree(source / "assets", target / "assets", ignore=shutil.ignore_patterns("block.json"))
+        shutil.copytree(source / "shaders", target / "shaders")
         CheckGround(target)
