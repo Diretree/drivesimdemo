@@ -9,6 +9,7 @@
 #include <array>
 #include <cmath>
 #include <numbers>
+#include <random>
 
 namespace dsim {
 namespace {
@@ -34,9 +35,29 @@ struct EngineSound::Output
     ComPtr<IXAudio2> audio;
     std::unique_ptr<IXAudio2MasteringVoice, DestroyVoice> master;
     std::array<float, kSampleRate> samples {};
-    std::unique_ptr<IXAudio2SourceVoice, DestroyVoice> motor;
+    std::array<float, 4 * kSampleRate> windSamples {}, rainSamples {};
+    using Voice = std::unique_ptr<IXAudio2SourceVoice, DestroyVoice>;
+    Voice motor, wind, rain;
     float pitch = 0.45f;
     float volume = 0;
+    float windVolume = 0;
+    float rainVolume = 0;
+
+    void StartLoop(Voice& voice, const auto& data)
+    {
+        const WAVEFORMATEX format {WAVE_FORMAT_IEEE_FLOAT, 1, kSampleRate,
+                                   kSampleRate * sizeof(float), sizeof(float), 32, 0};
+        IXAudio2SourceVoice* source = nullptr;
+        DSIM_REQUIRE(audio->CreateSourceVoice(&source, &format, 0, 4.f));
+        voice.reset(source);
+        XAUDIO2_BUFFER buffer {};
+        buffer.AudioBytes = static_cast<UINT32>(sizeof(data));
+        buffer.pAudioData = reinterpret_cast<const BYTE*>(data.data());
+        buffer.LoopCount = XAUDIO2_LOOP_INFINITE;
+        DSIM_REQUIRE(voice->SubmitSourceBuffer(&buffer));
+        DSIM_REQUIRE(voice->SetVolume(0));
+        DSIM_REQUIRE(voice->Start());
+    }
 
     void Start()
     {
@@ -60,18 +81,22 @@ struct EngineSound::Output
                 + 0.13f * std::sin(3 * pulse) + 0.08f * std::sin(5 * pulse)
                 + 0.045f * std::sin(8 * pulse) + 0.022f * std::sin(13 * pulse));
         }
-        const WAVEFORMATEX format {WAVE_FORMAT_IEEE_FLOAT, 1, kSampleRate,
-                                   kSampleRate * sizeof(float), sizeof(float), 32, 0};
-        IXAudio2SourceVoice* source = nullptr;
-        DSIM_REQUIRE(audio->CreateSourceVoice(&source, &format, 0, 4.f));
-        motor.reset(source);
-        XAUDIO2_BUFFER buffer {};
-        buffer.AudioBytes = sizeof(samples);
-        buffer.pAudioData = reinterpret_cast<const BYTE*>(samples.data());
-        buffer.LoopCount = XAUDIO2_LOOP_INFINITE;
-        DSIM_REQUIRE(motor->SubmitSourceBuffer(&buffer));
-        DSIM_REQUIRE(motor->SetVolume(0));
-        DSIM_REQUIRE(motor->Start());
+        // Из одного шума выделяем низкий гул воздуха и более высокую
+        // полосу для дождя. Случайные короткие всплески имитируют капли.
+        std::minstd_rand random(17);
+        std::uniform_real_distribution<float> noise(-1, 1);
+        float low = 0, mid = 0, splash = 0;
+        for (size_t i = 0; i < rainSamples.size(); ++i) {
+            const float sample = noise(random);
+            low = std::lerp(low, sample, 0.035f);
+            mid = std::lerp(mid, sample, 0.42f);
+            splash = noise(random) > 0.997f ? 0.58f : splash * 0.985f;
+            windSamples[i] = low;
+            rainSamples[i] = (mid - low) * (0.25f + splash);
+        }
+        StartLoop(motor, samples);
+        StartLoop(wind, windSamples);
+        StartLoop(rain, rainSamples);
     }
 };
 
@@ -83,14 +108,14 @@ void EngineSound::Init()
     try {
         output_ = std::make_unique<Output>();
         output_->Start();
-        LogWrite(LogLevel::Info, "XAudio2: engine loop started");
+        LogWrite(LogLevel::Info, "XAudio2: engine, wind and rain loops started");
     } catch (const std::runtime_error& error) {
         output_.reset();
         LogWrite(LogLevel::Warn, std::string("Engine sound disabled: ") + error.what());
     }
 }
 
-void EngineSound::Update(float rpm, bool accelerating, bool audible, float deltaTime)
+void EngineSound::Update(float rpm, float speed, bool accelerating, bool raining, bool audible, float deltaTime)
 {
     if (!output_) return;
     auto& out = *output_;
@@ -98,8 +123,14 @@ void EngineSound::Update(float rpm, bool accelerating, bool audible, float delta
     out.pitch = std::lerp(out.pitch, std::clamp(rpm / kReferenceRpm, 0.45f, 4.f), weight);
     const float gain = accelerating ? 0.22f : 0.09f;
     out.volume = audible ? std::lerp(out.volume, gain, weight) : 0;
-    if (FAILED(out.motor->SetFrequencyRatio(out.pitch)) || FAILED(out.motor->SetVolume(out.volume))) {
-        LogWrite(LogLevel::Warn, "XAudio2: engine voice update failed");
+    // Уровень ветра достигает максимума при 108 км/ч. Погода меняется мягче мотора.
+    const float wind = 0.02f + 0.33f * (std::min)(std::abs(speed) / 30.f, 1.f);
+    const float fade = 1 - std::exp(-4 * deltaTime);
+    out.windVolume = audible ? std::lerp(out.windVolume, wind, fade) : 0;
+    out.rainVolume = audible ? std::lerp(out.rainVolume, raining ? 0.22f : 0.f, fade) : 0;
+    if (FAILED(out.motor->SetFrequencyRatio(out.pitch)) || FAILED(out.motor->SetVolume(out.volume)) ||
+        FAILED(out.wind->SetVolume(out.windVolume)) || FAILED(out.rain->SetVolume(out.rainVolume))) {
+        LogWrite(LogLevel::Warn, "XAudio2: voice update failed");
         output_.reset();
     }
 }

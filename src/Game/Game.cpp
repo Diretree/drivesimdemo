@@ -142,6 +142,7 @@ bool Game::OnInit()
         }
         timeRunning_ = !profiling_ && !screenshotRequested_;
         wetRoad_ = commandLine.find(L"--wet") != std::wstring::npos;
+        raining_ = commandLine.find(L"--rain") != std::wstring::npos;
         if (commandLine.find(L"--night") != std::wstring::npos) SetTimeOfDay(22);
         else if (commandLine.find(L"--sunset") != std::wstring::npos) SetTimeOfDay(17.6f);
         if (simulation_ && !screenshotRequested_ && commandLine.find(L"--no-sound") == std::wstring::npos) {
@@ -193,6 +194,20 @@ bool Game::InitGraphics()
     if (!ssaoPixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\ssao.frag.cso")) {
         return false;
     }
+    if (!rainVertexShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\rain.vert.cso") ||
+        !rainPixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\rain.frag.cso")) return false;
+    D3D11_BLEND_DESC blend {};
+    auto& target = blend.RenderTarget[0];
+    target.BlendEnable = TRUE;
+    target.SrcBlend = D3D11_BLEND_SRC_ALPHA;
+    target.DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+    target.BlendOp = target.BlendOpAlpha = D3D11_BLEND_OP_ADD;
+    target.SrcBlendAlpha = D3D11_BLEND_ZERO;
+    target.DestBlendAlpha = D3D11_BLEND_ONE;
+    target.RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+    ID3D11BlendState* rawBlend = nullptr;
+    DSIM_REQUIRE(device_.D3DDevice()->CreateBlendState(&blend, &rawBlend));
+    rainBlend_.Attach(rawBlend);
     if (!shadowVertexShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\shadow.vert.cso") ||
         !shadowDebugVertexShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\shadow-debug.vert.cso") ||
         !shadowDebugPixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\shadow-debug.frag.cso") ||
@@ -837,7 +852,8 @@ void Game::HandleCameraInput(float deltaTime)
     // В городе перемотка идёт по суточной траектории, в демо меняем высоту.
     if (cityLoaded_) {
         if (input_.IsKeyJustPressed('T')) timeRunning_ = !timeRunning_;
-        if (input_.IsKeyJustPressed('P')) wetRoad_ = !wetRoad_;
+        if (input_.IsKeyJustPressed('P') && !raining_) wetRoad_ = !wetRoad_;
+        if (input_.IsKeyJustPressed('Y')) raining_ = !raining_;
         const int seek = int(input_.IsKeyDown(VK_F7)) - int(input_.IsKeyDown(VK_F6));
         if (seek) SetTimeOfDay(hour_ + seek * deltaTime * 2.f);
     } else {
@@ -916,6 +932,7 @@ void Game::OnUpdate(float deltaTime)
 {
     // Состояния клавиш обновляем ДО чтения (см. Input.h — фронт-детекция).
     input_.Update();
+    if (raining_ && !screenshotRequested_) rainTime_ = std::fmod(rainTime_ + deltaTime, 32.f);
 
     // Кадр ImGui: сначала бэкенды (время, шрифты), затем NewFrame — он
     // обновляет io.DisplaySize и вычисляет WantCaptureMouse/Keyboard,
@@ -997,7 +1014,9 @@ void Game::OnRender()
     const float directLight = std::clamp(frameConstants.toSun.y / 0.12f, 0.0f, 1.0f);
     const float sunset = 1.0f - std::clamp(frameConstants.toSun.y / 0.35f, 0.0f, 1.0f);
     frameConstants.daylight = daylight;
-    frameConstants.wetRoad = wetRoad_ ? 1.f : 0.f;
+    frameConstants.wetRoad = wetRoad_ || raining_ ? 1.f : 0.f;
+    frameConstants.rain = raining_ ? 1.f : 0.f;
+    frameConstants.rainTime = rainTime_;
     frameConstants.cloudsEnabled = cloudsEnabled_ ? 1.0f : 0.0f;
     frameConstants.useAces = useAces_ ? 1.0f : 0.0f;
     frameConstants.bloomEnabled = bloomEnabled_ ? 1.0f : 0.0f;
@@ -1009,6 +1028,7 @@ void Game::OnRender()
         sun_.color.z * (1.0f - 0.48f * sunset)
     };
     frameConstants.sunIntensity = (std::max)(sun_.intensity, 0.0f) * directLight;
+    if (raining_) frameConstants.sunIntensity *= 0.22f; // солнце за тучами
     // Приближение света неба: синий ночной фон и более яркий дневной.
     frameConstants.skyAmbient = {
         0.015f + 0.135f * daylight,
@@ -1056,6 +1076,7 @@ void Game::OnRender()
                 DrawBloom();
             }
             DrawPostProcess();
+            if (raining_ && !debugNormals_) DrawRain();
         }
     }
 
@@ -1176,7 +1197,7 @@ void Game::DrawPostProcess()
     context->PSSetShaderResources(6, 1, &ssao);
     ID3D11ShaderResourceView* ambient = ssaoEnabled_ && !debugNormals_ ? device_.AmbientView() : nullptr;
     context->PSSetShaderResources(7, 1, &ambient);
-    if (wetRoad_) {
+    if (wetRoad_ || raining_) {
         ID3D11ShaderResourceView* geometry[] = {device_.GeometryNormalView(), device_.GeometryDepthView()};
         context->PSSetShaderResources(4, 2, geometry);
     }
@@ -1191,6 +1212,20 @@ void Game::DrawPostProcess()
     context->RSSetState(rasterizerSolid_.Get());
     context->OMSetDepthStencilState(debugDepthState_.Get(), 0);
     context->Draw(3, 0);
+}
+
+void Game::DrawRain()
+{
+    // Поверх готового кадра, до HUD. Буфер глубины уже привязан к t5.
+    auto* context = device_.Context();
+    ID3D11Buffer* frame = frameConstants_.Get();
+    context->VSSetConstantBuffers(0, 1, &frame);
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+    context->VSSetShader(rainVertexShader_.Get(), nullptr, 0);
+    context->PSSetShader(rainPixelShader_.Get(), nullptr, 0);
+    context->OMSetBlendState(rainBlend_.Get(), nullptr, UINT_MAX);
+    context->DrawInstanced(4, 16384, 0, 0); // в среднем капля на кубометр
+    context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
 }
 
 void Game::DrawDebugUI()
@@ -1212,7 +1247,10 @@ void Game::DrawDebugUI()
                 ImGui::Checkbox("Run clock (T)", &timeRunning_);
                 if (ImGui::SliderFloat("Hour", &hour_, 0, 23.99f, "%.2f")) SetTimeOfDay(hour_);
                 ImGui::SliderFloat("Day (min)", &dayMinutes_, 1, 60, "%.1f", ImGuiSliderFlags_AlwaysClamp);
-                ImGui::Checkbox("Wet road (P)", &wetRoad_);
+                ImGui::Checkbox("Rain (Y)", &raining_);
+                ImGui::BeginDisabled(raining_);
+                ImGui::Checkbox("Wet road in dry weather (P)", &wetRoad_);
+                ImGui::EndDisabled();
                 ImGui::SeparatorText("Renderer");
             }
             ImGui::Text("FPS: %.1f", currentFps_);

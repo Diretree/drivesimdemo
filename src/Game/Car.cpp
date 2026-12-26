@@ -140,7 +140,8 @@ void Game::UpdateCar(float deltaTime)
     handbrake_ = input.handbrake;
     simulation_->Advance(deltaTime, input);
     const auto pose = simulation_->GetPose();
-    engineSound_.Update(pose.rpm, input.throttle && !input.brake, control && !muted_, deltaTime);
+    engineSound_.Update(pose.rpm, pose.speed, input.throttle && !input.brake, raining_,
+                        control && !muted_, deltaTime);
     for (auto* part : carParts_) {
         const auto& parent = part->carNode == 0 ? pose.body : pose.wheels[part->carNode - 1];
         auto& data = part->instance;

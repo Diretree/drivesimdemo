@@ -24,7 +24,8 @@ cbuffer PerFrame : register(b0)
     float fxaaEnabled;
     float ssaoEnabled;
     float wetRoad;
-    float2 padding;
+    float rain;
+    float rainTime;
 };
 
 // Оба VS используют один input layout. Даже если для тени достаточно

@@ -64,5 +64,9 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     }
     // В F2 постпроцесс выводит компоненты нормалей напрямую; кодируем небо
     // здесь, чтобы диагностический фон сохранил обычный вид.
+    if (rain > 0) {
+        const float3 overcast = lerp(float3(0.021f, 0.027f, 0.045f), float3(0.34f, 0.40f, 0.47f), daylight);
+        color = lerp(color, overcast, 0.78f);
+    }
     return float4(debugMode > 0.5f ? ToDisplay(color) : color, 1.0f);
 }

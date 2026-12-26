@@ -60,7 +60,8 @@ struct FrameConstants // b0 — обновляется раз в кадр
     float fxaaEnabled;
     float ssaoEnabled;
     float wetRoad;
-    float padding[2];
+    float rain;
+    float rainTime;
 };
 
 // Второй поток вершин: одна запись на экземпляр. Порядок строк и параметров
@@ -166,6 +167,7 @@ private:
     void DrawLighting();
     void DrawSky();
     void DrawPostProcess();
+    void DrawRain();
     void DrawBloom();
     void DrawSsao();
     void DrawShadowDebug();
@@ -199,6 +201,9 @@ private:
     dsim::gfx::PixelShader lightingPixelShader_;
     dsim::gfx::PixelShader skyPixelShader_;
     dsim::gfx::PixelShader postPixelShader_;
+    dsim::gfx::VertexShader rainVertexShader_;
+    dsim::gfx::PixelShader rainPixelShader_;
+    dsim::ComPtr<ID3D11BlendState> rainBlend_;
     dsim::gfx::PixelShader bloomExtractShader_;
     dsim::gfx::PixelShader bloomBlurShader_;
     dsim::gfx::VertexShader shadowVertexShader_;
@@ -271,6 +276,8 @@ private:
     bool ssaoEnabled_ = true;
     bool cloudsEnabled_ = true;
     bool wetRoad_ = false;
+    bool raining_ = false;
+    float rainTime_ = 0;
     bool useAces_ = false;
     bool bloomEnabled_ = true;
     bool fxaaEnabled_ = true;
