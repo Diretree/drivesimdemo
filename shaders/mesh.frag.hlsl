@@ -161,6 +161,10 @@ FragmentOutput main(VertexOutput input)
     } else if (kind == 10) {
         // Световая надпись остаётся читаемой на теневой стороне фасада.
         emission = lerp(1.7f, 0.48f, daylight);
+    } else if (kind == 11) {
+        // Продольные канавки протектора и зерно асфальта.
+        const float groove = smoothstep(0.35f, 0.48f, abs(frac(input.uv.x * 4) - 0.5f));
+        color *= 0.65f + 0.6f * cityDetail.Sample(detailSampler, xz / 8).g + 0.58f * groove;
     }
     // Непрозрачная геометрия: свободный канал A хранит силу самосвечения.
     output.albedo = float4(color, emission);

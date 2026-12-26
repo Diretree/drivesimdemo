@@ -219,6 +219,13 @@ CarPose DriveSimulation::GetPose() const
     pose.body = Interpolate(s.previous.body, s.current.body, t);
     for (size_t i = 0; i < pose.wheels.size(); ++i) {
         pose.wheels[i] = Interpolate(s.previous.wheels[i], s.current.wheels[i], t) * pose.body;
+        const auto& state = s.car.mBaseState;
+        const auto& slip = state.tireSlipStates[i].slips;
+        // Пороги для визуального эффекта: скольжение больше 25% или увод
+        // около 10 градусов. На парковочной скорости следов не оставляем.
+        pose.skidding[i] = state.tireGripStates[i].load > 0 && std::abs(s.speed) > 2.f &&
+            (std::abs(slip[PxVehicleTireDirectionModes::eLONGITUDINAL]) > 0.25f ||
+             std::abs(slip[PxVehicleTireDirectionModes::eLATERAL]) > 0.18f);
     }
     pose.speed = s.speed;
     pose.rpm = s.car.mEngineDriveState.engineState.rotationSpeed * (60 / PxTwoPi);

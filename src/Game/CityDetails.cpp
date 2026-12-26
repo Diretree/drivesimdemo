@@ -280,6 +280,46 @@ bool NearLine(Point p, const std::vector<dsim::CityPolyline>& lines, float radiu
 }
 } // namespace
 
+void Game::UpdateTireMarks(const dsim::CarPose& pose)
+{
+    using namespace DirectX;
+    for (size_t i = 0; i < pose.wheels.size(); ++i) {
+        const auto position = pose.wheels[i].r[3];
+        const Point p {XMVectorGetX(position), XMVectorGetZ(position)};
+        auto& start = markStart_[i];
+        if (!pose.skidding[i]) {
+            marking_[i] = false;
+            continue;
+        }
+        if (!marking_[i]) {
+            start = p;
+            marking_[i] = true;
+            continue;
+        }
+        // Накапливаем путь по 30 см: длина полос не зависит от FPS.
+        const float length = std::sqrt(DistanceSq(start, p));
+        if (length < 0.30f) continue;
+        const Point middle {(start.x + p.x) / 2, (start.y + p.y) / 2};
+        const float yaw = std::atan2(p.x - start.x, p.y - start.y);
+        start = p;
+        // До края асфальта 3,9 м, оставляем запас на половину ширины шины.
+        for (size_t j = 1; j < route_.size(); ++j) {
+            if (DistanceSq(middle, Closest(middle, route_[j - 1], route_[j])) > 3.78f * 3.78f) continue;
+            auto& mark = *tireMarks_[nextMark_];
+            nextMark_ = (nextMark_ + 1) % tireMarks_.size();
+            mark.maxDistance = 60;
+            // Перекрытие 2 см скрывает стыки, подъём на 4 мм исключает
+            // совпадение глубины с дорогой. Нормаль плоскости остаётся +Y.
+            const auto center = XMFLOAT3 {middle.x, roadY_ + 0.004f, middle.y};
+            mark.instance.world = XMMatrixScaling(dsim::DriveSimulation::kWheelWidth, 1, length + 0.02f)
+                                * XMMatrixRotationY(yaw) * XMMatrixTranslationFromVector(XMLoadFloat3(&center));
+            const float radius = length / 2 + 0.12f;
+            mark.bounds = mark.lodBounds = BoundingBox(center, {radius, 0.01f, radius});
+            break;
+        }
+    }
+}
+
 bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box, float roadY)
 {
     using namespace DirectX;

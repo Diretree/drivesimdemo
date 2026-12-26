@@ -177,6 +177,7 @@ private:
     void HandleCameraInput(float deltaTime);
     bool BuildCar(const dsim::Mesh* box);
     void UpdateCar(float deltaTime);
+    void UpdateTireMarks(const dsim::CarPose& pose);
     void UpdateDrivingCamera(const dsim::CarPose& pose, float deltaTime);
     void SetCityView(const DirectX::XMFLOAT3& eye, float yaw, float pitch);
     void ProfileCity(float deltaTime);
@@ -251,6 +252,11 @@ private:
     dsim::EngineSound engineSound_;
     bool muted_ = false;
     std::vector<RenderObject*> carParts_;
+    std::vector<RenderObject*> tireMarks_;
+    size_t nextMark_ = 0;
+    std::array<DirectX::XMFLOAT2, 4> markStart_ {};
+    std::array<bool, 4> marking_ {};
+    float roadY_ = 0;
     bool snapCamera_ = true;
     float chaseYaw_ = 0;
     float lookAround_ = 0;
@@ -292,6 +298,7 @@ private:
 
     // --profile-city: обзор и два пролёта по одной и той же оси OSM.
     bool profiling_ = false;
+    bool profileDrive_ = false;
     std::vector<DirectX::XMFLOAT2> route_;
     std::vector<float> frameTimes_;
     int profilePhase_ = 0;

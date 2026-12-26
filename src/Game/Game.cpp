@@ -109,10 +109,11 @@ bool Game::OnInit()
         return false;
     }
     profiling_ = commandLine.find(L"--profile-city") != std::wstring::npos;
+    profileDrive_ = !profiling_ && commandLine.find(L"--profile-drive") != std::wstring::npos;
     if (!BuildScene()) {
         return false;
     }
-    if (profiling_) {
+    if (profiling_ || profileDrive_) {
         if (route_.size() < 2) {
             dsim::LogWrite(dsim::LogLevel::Error, "City profile requires a boulevard");
             return false;
@@ -140,7 +141,8 @@ bool Game::OnInit()
         if (commandLine.find(L"--fasol") != std::wstring::npos) {
             SetCityView({-178, 2.2f, -194}, -1.18f, 0.02f);
         }
-        timeRunning_ = !profiling_ && !screenshotRequested_;
+        if (profileDrive_) cameraMode_ = CameraMode::kChase;
+        timeRunning_ = !profiling_ && !profileDrive_ && !screenshotRequested_;
         wetRoad_ = commandLine.find(L"--wet") != std::wstring::npos;
         raining_ = commandLine.find(L"--rain") != std::wstring::npos;
         if (commandLine.find(L"--night") != std::wstring::npos) SetTimeOfDay(22);
@@ -546,6 +548,14 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
 
     // Машина на правой полосе, в 8 м от начала, чтобы за ней поместилась камера.
     if (route_.size() >= 2 && !profiling_) {
+        roadY_ = kBoulevardY;
+        // Кольцевой буфер коротких полос. До первого использования дальность
+        // отрицательная: экземпляр пропускаем даже при отключённом отсечении.
+        constexpr int kMarkCount = 256;
+        for (int i = 0; i < kMarkCount; ++i) {
+            renderObjects_.push_back({ground, DirectX::XMMatrixIdentity(),
+                {Surface::kSkid, {0.037f, 0.039f, 0.042f, 1}}, -1.f});
+        }
         for (const auto& path : block.paths) mapPaths_.push_back(path.points);
         const float yaw = freeCamera_.GetYaw();
         const float dx = std::sin(yaw), dz = std::cos(yaw);
@@ -932,7 +942,7 @@ void Game::OnUpdate(float deltaTime)
 {
     // Состояния клавиш обновляем ДО чтения (см. Input.h — фронт-детекция).
     input_.Update();
-    if (raining_ && !screenshotRequested_) rainTime_ = std::fmod(rainTime_ + deltaTime, 32.f);
+    if (raining_ && (!screenshotRequested_ || profileDrive_)) rainTime_ = std::fmod(rainTime_ + deltaTime, 32.f);
 
     // Кадр ImGui: сначала бэкенды (время, шрифты), затем NewFrame — он
     // обновляет io.DisplaySize и вычисляет WantCaptureMouse/Keyboard,
@@ -941,8 +951,9 @@ void Game::OnUpdate(float deltaTime)
     ImGui_ImplDX11_NewFrame();
     ImGui::NewFrame();
 
-    if (profiling_) {
+    if (profiling_ || profileDrive_) {
         ProfileCity(deltaTime);
+        if (profileDrive_) UpdateCar(deltaTime);
     } else {
         if (timeRunning_) SetTimeOfDay(hour_ + (std::min)(deltaTime, 0.1f) * 24.f / (60 * dayMinutes_));
         HandleCameraInput(deltaTime);
@@ -1082,7 +1093,7 @@ void Game::OnRender()
 
     // Снимок до Present. Только --screenshot-ui включает интерфейс в кадр.
     if (captureUi_) DrawDebugUI();
-    if (screenshotRequested_) {
+    if (screenshotRequested_ && (!profileDrive_ || phaseTime_ >= 7.f)) {
         screenshotRequested_ = false;
         const std::wstring path = ExeDirectory() + L"frame.raw";
         const bool ok = device_.CaptureFrameRaw(path);
@@ -1092,7 +1103,7 @@ void Game::OnRender()
 
     // Отладочная панель — поверх готового кадра (после постобработки).
     if (!captureUi_) DrawDebugUI();
-    captureUi_ = false;
+    if (!screenshotRequested_) captureUi_ = false;
 
     device_.EndFrame();
 }

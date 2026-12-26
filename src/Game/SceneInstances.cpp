@@ -92,6 +92,7 @@ bool Game::InitInstances()
         // После сортировки вектор сцены больше не меняет размер. У машины
         // world и bounds остаются локальными относительно кузова или колеса.
         if (object.carNode >= 0) carParts_.push_back(&object);
+        if (object.material.surface == dsim::Surface::kSkid) tireMarks_.push_back(&object);
         if (object.lodBounds.Extents.y == 0) object.lodBounds = object.bounds;
         const auto& m = object.material;
         object.instance = {
@@ -119,6 +120,7 @@ void Game::SelectDetailLevels(const DirectX::XMFLOAT3& eye)
     // нигде не бросает тень и расстояние считаем один раз за кадр.
     nearby_.clear();
     for (const auto& object : renderObjects_) {
+        if (object.maxDistance < 0) continue;
         if (!culling_ || DistanceSquared(object.lodBounds, eye) <= object.maxDistance * object.maxDistance) {
             nearby_.push_back(&object);
         }
@@ -133,7 +135,7 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawSta
     for (const auto* object : nearby_) {
         const auto type = object->material.surface;
         if (shadow && (type == dsim::Surface::kGrass || type == dsim::Surface::kPaving ||
-                       type == dsim::Surface::kRoad)) {
+                       type == dsim::Surface::kRoad || type == dsim::Surface::kSkid)) {
             continue;
         }
         const auto& bounds = object->carNode >= 0 ? object->lodBounds : object->bounds;
@@ -201,17 +203,18 @@ void Game::ProfileCity(float deltaTime)
         profileVertices_ += sceneStats_.vertices + shadowStats_.vertices;
     }
     phaseTime_ += deltaTime;
-    if (phaseTime_ >= kWarmup + kDuration[profilePhase_] && !frameTimes_.empty()) {
+    const float duration = profileDrive_ ? 10.f : kDuration[profilePhase_];
+    if (phaseTime_ >= kWarmup + duration && !frameTimes_.empty()) {
         const auto count = frameTimes_.size();
         const double seconds = std::accumulate(frameTimes_.begin(), frameTimes_.end(), 0.0);
         const auto percentile = frameTimes_.begin() + (count - 1) * 95 / 100;
         std::nth_element(frameTimes_.begin(), percentile, frameTimes_.end());
         dsim::LogWrite(dsim::LogLevel::Info, std::format(
             "Profile {}: {}x{}, {} frames, {:.1f} FPS, p95 {:.2f} ms, avg {} draws / {} vertices (scene + CSM)",
-            kNames[profilePhase_], device_.Width(), device_.Height(), count,
+            profileDrive_ ? "drive" : kNames[profilePhase_], device_.Width(), device_.Height(), count,
             static_cast<double>(count) / seconds, *percentile * 1000, profileDraws_ / count,
             profileVertices_ / count));
-        if (++profilePhase_ == std::size(kDuration)) {
+        if (profileDrive_ || ++profilePhase_ == std::size(kDuration)) {
             profiling_ = false;
             PostMessageW(MainWindow().Handle(), WM_CLOSE, 0, 0);
             return;
@@ -220,6 +223,7 @@ void Game::ProfileCity(float deltaTime)
         frameTimes_.clear();
         profileDraws_ = profileVertices_ = 0;
     }
+    if (profileDrive_) return;
     cameraMode_ = profilePhase_ == 0 ? CameraMode::kOrbit : CameraMode::kFree;
     sunElevation_ = profilePhase_ == 2 ? -0.18f : 0.946f;
     if (cameraMode_ == CameraMode::kOrbit) return;

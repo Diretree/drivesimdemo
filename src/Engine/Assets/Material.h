@@ -6,7 +6,8 @@ namespace dsim {
 namespace gfx { class Texture; }
 
 // Те же коды в mesh.frag.hlsl. Для процедурных поверхностей текстура не нужна.
-enum class Surface { kTexture, kSolid, kGrass, kPaving, kRoad, kFacade, kShop, kLamp, kLeaves, kBrakeLight, kSign };
+enum class Surface { kTexture, kSolid, kGrass, kPaving, kRoad, kFacade, kShop, kLamp, kLeaves,
+                     kBrakeLight, kSign, kSkid };
 
 // Диапазон обоих параметров — [0, 1]. По умолчанию — полуматовый диэлектрик.
 struct PbrParameters

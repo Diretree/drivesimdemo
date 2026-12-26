@@ -125,9 +125,15 @@ void Game::UpdateCar(float deltaTime)
     const bool control = Driving() && !ImGui::GetIO().WantCaptureKeyboard &&
                          GetForegroundWindow() == MainWindow().Handle();
     dsim::DriverInput input {.brake = true};
-    if (control) {
+    if (profileDrive_) {
+        // Первые 6 с — разгон, затем ручник и через 1,5 с обычный тормоз.
+        input = {.throttle = phaseTime_ < 6, .brake = phaseTime_ >= 7.5f,
+                 .handbrake = phaseTime_ >= 6 && phaseTime_ < 7.5f};
+    } else if (control) {
         if (input_.IsKeyJustPressed('R')) {
             simulation_->Reset();
+            marking_.fill(false);
+            for (auto* mark : tireMarks_) mark->maxDistance = -1;
             lookAround_ = 0;
             snapCamera_ = true;
         }
@@ -140,6 +146,7 @@ void Game::UpdateCar(float deltaTime)
     handbrake_ = input.handbrake;
     simulation_->Advance(deltaTime, input);
     const auto pose = simulation_->GetPose();
+    UpdateTireMarks(pose);
     engineSound_.Update(pose.rpm, pose.speed, input.throttle && !input.brake, raining_,
                         control && !muted_, deltaTime);
     for (auto* part : carParts_) {
