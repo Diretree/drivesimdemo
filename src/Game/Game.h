@@ -182,7 +182,7 @@ private:
 
     // Читает ввод и двигает активную камеру (F1 — режим, F2/F3 — отладка).
     void HandleCameraInput(float deltaTime);
-    bool BuildCar(const dsim::Mesh* box);
+    bool BuildCar();
     void UpdateCar(float deltaTime);
     void UpdateTireMarks(const dsim::CarPose& pose);
     void UpdateDrivingCamera(const dsim::CarPose& pose, float deltaTime);
@@ -274,6 +274,7 @@ private:
     bool snapCamera_ = true;
     float chaseYaw_ = 0;
     float lookAround_ = 0;
+    bool inspectCar_ = false;
     bool showRenderSettings_ = false;
     struct MapBuilding
     {

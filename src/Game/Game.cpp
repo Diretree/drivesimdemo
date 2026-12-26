@@ -131,7 +131,11 @@ bool Game::OnInit()
         if (simulation_ && !profiling_ && commandLine.find(L"--overview") == std::wstring::npos) {
             cameraMode_ = commandLine.find(L"--hood") != std::wstring::npos
                 ? CameraMode::kHood : CameraMode::kChase;
+            inspectCar_ = commandLine.find(L"--car-") != std::wstring::npos;
             if (commandLine.find(L"--car-view") != std::wstring::npos) lookAround_ = 0.95f;
+            if (commandLine.find(L"--car-side") != std::wstring::npos) lookAround_ = DirectX::XM_PIDIV2;
+            if (commandLine.find(L"--car-front") != std::wstring::npos) lookAround_ = 2.37f;
+            if (commandLine.find(L"--car-face") != std::wstring::npos) lookAround_ = DirectX::XM_PI;
         }
         if (commandLine.find(L"--street") != std::wstring::npos) cameraMode_ = CameraMode::kFree;
         streetStart_ = freeCamera_;
@@ -563,7 +567,7 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
         const DirectX::XMFLOAT3 start {route_[0].x + 8 * dx + kLaneCenter * dz, kBoulevardY,
                                        route_[0].y + 8 * dz - kLaneCenter * dx};
         simulation_ = std::make_unique<dsim::DriveSimulation>();
-        if (!simulation_->Init(start, yaw) || !BuildCar(box)) {
+        if (!simulation_->Init(start, yaw) || !BuildCar()) {
             dsim::LogWrite(dsim::LogLevel::Error, "Car initialization failed");
             return false;
         }
@@ -815,12 +819,19 @@ void Game::HandleCameraInput(float deltaTime)
     }
 
     // --- Переключатели режимов (фронт: срабатывает один раз на нажатие) ---
+    if (Driving() && input_.IsKeyJustPressed('V')) {
+        inspectCar_ = !inspectCar_;
+        cameraMode_ = CameraMode::kChase;
+        if (!inspectCar_) lookAround_ = 0;
+        snapCamera_ = true;
+    }
     if (input_.IsKeyJustPressed(VK_F1)) {
         if (cameraMode_ == CameraMode::kFree) cameraMode_ = CameraMode::kOrbit;
         else if (cameraMode_ == CameraMode::kOrbit && simulation_) cameraMode_ = CameraMode::kChase;
         else cameraMode_ = CameraMode::kFree;
     }
     if (simulation_ && input_.IsKeyJustPressed('C')) {
+        inspectCar_ = false;
         cameraMode_ = cameraMode_ == CameraMode::kChase ? CameraMode::kHood : CameraMode::kChase;
         lookAround_ = 0;
         snapCamera_ = true;
@@ -991,6 +1002,8 @@ void Game::OnRender()
         camera = &freeCamera_;
     }
 
+    freeCamera_.SetFieldOfView(inspectCar_ && cameraMode_ == CameraMode::kChase
+        ? DirectX::XMConvertToRadians(29.f) : DirectX::XMConvertToRadians(60.f));
     const DirectX::XMMATRIX view = camera->GetViewMatrix(); // виртуальный вызов
     if (cityLoaded_) {
         // Выше крыш приближаем диапазон глубины к сцене: при виде с высоты

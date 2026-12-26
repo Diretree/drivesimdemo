@@ -470,8 +470,9 @@ void Game::UpdateStreetLights(const FrameConstants& frame)
     }
     if (simulation_ && frame.daylight < 0.8f) {
         const auto body = simulation_->GetPose().body;
-        // Центр между фарами из BuildCar, чуть впереди переднего бампера.
-        XMStoreFloat4(&lights.headlightCenter, body.r[3] + body.r[2] * 2.06f + body.r[1] * 0.105f);
+        // Центр блок-фар в сцене Blender — примерно 69 см над дорогой.
+        XMStoreFloat4(&lights.headlightCenter, body.r[3] + body.r[2] * 2.09f +
+                      body.r[1] * (0.69f - dsim::DriveSimulation::kRideHeight));
         lights.headlightCenter.w = 1 - frame.daylight / 0.8f;
         XMStoreFloat4(&lights.forward, body.r[2]);
         XMStoreFloat4(&lights.right, body.r[0]);

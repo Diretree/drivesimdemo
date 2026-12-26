@@ -47,6 +47,7 @@ third_party/*/lib/
 # IDE
 .idea/
 *.swp
+*.blend[0-9]*
 *.swo
 *~
 .history/
