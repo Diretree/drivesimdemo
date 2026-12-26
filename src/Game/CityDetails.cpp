@@ -7,6 +7,7 @@
 #include <cmath>
 #include <format>
 #include <random>
+#include <string_view>
 
 namespace game {
 namespace {
@@ -40,31 +41,98 @@ struct Assembly
     }
 };
 
-// Собственное начертание названия «ВОСХОД» на сетке 5×7. Каждый непрерывный
-// ряд закрашенных клеток становится одной планкой световой вывески.
-void AddSign(const Assembly& wall, float height)
+// Собственное начертание для вывесок квартала. Пары цифр — точки (x,y)
+// на сетке 6×8 от левого верхнего угла. Пробел начинает новый штрих.
+std::string_view Letter(wchar_t c)
 {
-    constexpr unsigned kLetters[][7] = {
-        {30,17,17,30,17,17,30}, {14,17,17,17,17,17,14}, {15,16,16,16,16,16,15},
-        {17,17,10,4,10,17,17}, {14,17,17,17,17,17,14}, {6,10,10,10,10,31,17}
-    };
-    constexpr float kStep = 0.37f;
-    wall.Part({14, 3.2f, 0.4f}, {0, height + 1.5f, -0.15f}, kSteel, kFacadeRange);
-    for (int letter = 0; letter < 6; ++letter) {
-        for (int row = 0; row < 7; ++row) {
-            const auto ink = [&](int x) { return (kLetters[letter][row] & (16u >> x)) != 0; };
-            for (int x = 0; x < 5;) {
-                if (!ink(x)) {
-                    ++x;
-                    continue;
-                }
-                const int start = x;
-                while (x < 5 && ink(x)) ++x;
-                const float offset = (6 * letter + (start + x) * 0.5f - 17.5f) * kStep;
-                wall.Part({(x - start) * kStep, kStep, 0.12f},
-                    {offset, height + 1.5f + (3 - row) * kStep, -0.4f},
-                    {1, 0.42f, 0.10f, 1}, kFacadeRange, Surface::kLamp);
+    switch (c) {
+    case L'А': return "083068 1555";
+    case L'Б': return "6000085867645303";
+    case L'В': return "08005061635404 5465675808";
+    case L'Г': return "080060";
+    case L'Д': return "0710205067 09076769";
+    case L'Е': return "60000868 0454";
+    case L'И': return "00086068";
+    case L'К': return "0008 042460 2468";
+    case L'Л': return "0811206068";
+    case L'М': return "0800356068";
+    case L'Н': return "0008 0464 6068";
+    case L'О': return "105061675818070110";
+    case L'П': return "08006068";
+    case L'Р': return "08005061635404";
+    case L'С': return "6150100107185867";
+    case L'Т': return "0060 3038";
+    case L'У': return "0035 601808";
+    case L'Ф': return "3038 115162665616060211";
+    case L'Х': return "0068 0860";
+    case L'Ч': return "00031464 6068";
+    case L'Ь': return "00085867655303";
+    default: return {};
+    }
+}
+
+void AddSign(const Assembly& wall, std::wstring_view text, float width, float y, XMFLOAT4 background)
+{
+    const float unit = width / (9.f * static_cast<float>(text.size()) + 3);
+    wall.Part({width, 12 * unit, 0.24f}, {0, y, -0.12f}, background, kFacadeRange);
+    float origin = -width / 2 + 3 * unit;
+    for (wchar_t c : text) {
+        auto path = Letter(c);
+        while (path.size() >= 4) {
+            if (path[2] == ' ') {
+                path.remove_prefix(3);
+                continue;
             }
+            const float dx = float(path[2] - path[0]), dy = float(path[1] - path[3]);
+            const float x = origin + (float(path[0] - '0') + dx / 2) * unit;
+            const float v = y + (float('4' - path[1]) + dy / 2) * unit;
+            const auto world = XMMatrixScaling((std::hypot(dx, dy) + 0.85f) * unit, 1.16f * unit, 0.06f)
+                             * XMMatrixRotationZ(std::atan2(dy, dx))
+                             * XMMatrixTranslation(x, v, -0.265f) * wall.placement;
+            wall.objects.push_back({wall.box, world, {Surface::kSign, {1, 0.96f, 0.84f, 1}},
+                                    kFacadeRange, wall.bounds});
+            path.remove_prefix(2);
+        }
+        origin += 9 * unit;
+    }
+}
+
+// Индекс ребра относится к исходному порядку точек в block.json. Положение
+// входа, высота и цвет панелей — приближения до сверки с фотографиями.
+struct Landmark
+{
+    uint64_t id;
+    size_t edge;
+    std::wstring_view label;
+    float width;
+    XMFLOAT4 color;
+};
+constexpr Landmark kLandmarks[] = {
+    {125747319, 0, L"ВОСХОД", 15, {0.52f, 0.085f, 0.022f, 1}},
+    {412535273, 1, L"ФАСОЛЬ", 7, {0.055f, 0.32f, 0.115f, 1}},
+    {412281240, 4, L"МАГНИТ", 8, {0.64f, 0.035f, 0.025f, 1}},
+    {168318222, 3, L"СБЕРБАНК", 7, {0.025f, 0.28f, 0.15f, 1}},
+    {445566122, 3, L"ПОЛИКЛИНИКА", 11, {0.025f, 0.20f, 0.32f, 1}},
+    {962938482, 3, L"ФАБРИКА КАЧЕСТВА", 10, {0.42f, 0.085f, 0.035f, 1}},
+};
+
+void AddEntrance(const Assembly& wall, float x, bool shop)
+{
+    const float width = shop ? 3.6f : 2.1f;
+    wall.Part({width, 2.45f, 0.34f}, {x, 1.225f, -0.13f}, kSteel, kFacadeRange);
+    wall.Part({width + 1, 0.18f, 1.65f}, {x, 2.55f, -0.77f}, kConcrete, kFacadeRange);
+    wall.Part({width + 0.6f, 0.16f, 1.5f}, {x, 0.08f, -0.73f}, kConcrete, kFacadeRange);
+    for (float side : {-1.f, 1.f}) {
+        // Остекление, ручки и боковые стойки козырька.
+        wall.Part({0.79f, 1.59f, 0.05f}, {x + side * 0.46f, 1.48f, -0.32f},
+                  {0.13f, 0.25f, 0.31f, 1}, kBalconyRange);
+        wall.Part({0.045f, 0.55f, 0.08f}, {x + side * 0.15f, 1.23f, -0.38f},
+                  kConcrete, kBalconyRange);
+        if (shop) {
+            wall.Part({0.68f, 2.05f, 0.05f}, {x + side * 1.36f, 1.26f, -0.32f},
+                      {0.19f, 0.29f, 0.34f, 1}, kBalconyRange);
+            wall.Part({0.13f, 2.5f, 0.13f}, {x + side * 1.94f, 1.25f, -1.32f},
+                      kSteel, kFacadeRange);
         }
     }
 }
@@ -93,6 +161,10 @@ void Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
     }
     BoundingBox bounds;
     BoundingBox::CreateFromPoints(bounds, XMLoadFloat3(&lower), XMLoadFloat3(&upper));
+    const auto* landmark = std::find_if(std::begin(kLandmarks), std::end(kLandmarks),
+        [&](const auto& entry) { return entry.id == building.id; });
+    const bool named = landmark != std::end(kLandmarks) && landmark->edge < ring.size();
+    if (named) mainWall = landmark->edge;
     for (size_t i = 0; i < ring.size(); ++i) {
         auto a = ring[i], b = ring[(i + 1) % ring.size()];
         if (area < 0) std::swap(a, b); // наружу всегда смотрит локальная ось -Z
@@ -102,7 +174,17 @@ void Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
         const Assembly wall { renderObjects_, box, XMMatrixRotationY(yaw) *
             XMMatrixTranslation((a.x + b.x) / 2, 0, (a.y + b.y) / 2), bounds };
         wall.Part({length, 0.38f, 0.26f}, {0, height + 0.15f, 0}, kConcrete, kFacadeRange);
-        if (i == mainWall && building.name == "Восход") AddSign(wall, height);
+        if (i == mainWall && named) {
+            const float halfSign = 6 * landmark->width / (9.f * landmark->label.size() + 3);
+            const float signY = building.name == "Восход" || height < 4
+                ? height + halfSign : 2.75f + halfSign;
+            AddSign(wall, landmark->label, landmark->width, signY, landmark->color);
+            AddEntrance(wall, 0, true);
+            // Площадка перед входом; ниже покрытия бульвара и дорожек.
+            wall.Part({(std::min)(length, 18.f), 0.06f, 5}, {0, 0.03f, -2.5f},
+                      kConcrete, kFacadeRange, Surface::kPaving);
+            continue;
+        }
         if (length < 8) continue;
         const bool residential = building.kind == "apartments";
         if (!residential && i != mainWall) continue;
@@ -111,9 +193,7 @@ void Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
         const float span = length / static_cast<float>(sections);
         for (int section = 0; section < sections; ++section) {
             const float x = (section + 0.5f) * span - length / 2;
-            wall.Part({2.1f, 2.45f, 0.28f}, {x, 1.225f, -0.1f}, kSteel, kFacadeRange);
-            wall.Part({3.4f, 0.2f, 1.65f}, {x, 2.55f, -0.77f}, kConcrete, kFacadeRange);
-            wall.Part({3, 0.16f, 1.5f}, {x, 0.08f, -0.73f}, kConcrete, kFacadeRange);
+            AddEntrance(wall, x, building.kind == "retail");
             if (!residential || span < 14) continue;
             for (float side : {-1.0f, 1.0f}) {
                 const float center = x + side * span * 0.27f;
@@ -121,6 +201,12 @@ void Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
                     wall.Part({3.3f, 0.16f, 1.1f}, {center, floor, -0.5f}, kConcrete, kBalconyRange);
                     wall.Part({3.3f, 0.92f, 0.11f}, {center, floor + 0.53f, -1.02f},
                               {0.27f, 0.39f, 0.46f, 1}, kBalconyRange);
+                    wall.Part({3.35f, 0.065f, 0.16f}, {center, floor + 1.015f, -1.02f},
+                              kSteel, kBalconyRange);
+                    for (float end : {-1.59f, 1.59f}) {
+                        wall.Part({0.10f, 0.92f, 0.97f}, {center + end, floor + 0.53f, -0.48f},
+                                  kConcrete, kBalconyRange);
+                    }
                 }
             }
         }

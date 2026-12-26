@@ -136,6 +136,9 @@ bool Game::OnInit()
         if (commandLine.find(L"--voskhod") != std::wstring::npos) {
             SetCityView({457, 5, -419}, -1.44f, 0);
         }
+        if (commandLine.find(L"--fasol") != std::wstring::npos) {
+            SetCityView({-178, 2.2f, -194}, -1.18f, 0.02f);
+        }
         if (commandLine.find(L"--night") != std::wstring::npos) sunElevation_ = -0.18f;
         if (simulation_ && !screenshotRequested_ && commandLine.find(L"--no-sound") == std::wstring::npos) {
             engineSound_.Init();
@@ -527,7 +530,7 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
     }
 
     // --- 5. Здания: общая коробка для прямоугольников, уникальные призмы для остальных ---
-    // Здания без высоты в OSM получают высоту по умолчанию из meta (15 м).
+    // Для небольших магазинов без измеренной высоты предполагаем один этаж.
     uint32_t buildingIndex = 0;
     unsigned boxCount = 0;
     for (const dsim::CityBuilding& building : block.buildings) {
@@ -537,9 +540,15 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
             })) {
             continue;
         }
-        const float height = building.height > 0.0f
-            ? building.height : block.defaultBuildingHeight;
         const auto& ring = building.footprint;
+        float twiceArea = 0;
+        for (size_t i = 0; i < ring.size(); ++i) {
+            const auto a = ring[i], b = ring[(i + 1) % ring.size()];
+            twiceArea += a.x * b.y - a.y * b.x;
+        }
+        const bool smallStore = building.kind == "retail" && std::abs(twiceArea) < 2 * 300.f;
+        const float height = building.height > 0.0f
+            ? building.height : (smallStore ? 3.f : block.defaultBuildingHeight);
         const dsim::Mesh* prism = nullptr;
         auto world = DirectX::XMMatrixIdentity();
         if (ring.size() == 4) {
@@ -571,7 +580,8 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
             {0.72f, 0.62f, 0.48f, 1}, {0.63f, 0.67f, 0.68f, 1},
             {0.72f, 0.49f, 0.35f, 1}, {0.74f, 0.73f, 0.66f, 1} };
         auto color = kPanels[buildingIndex % std::size(kPanels)];
-        const bool shop = building.kind == "retail" || building.kind == "commercial";
+        const bool shop = building.kind == "retail" || building.kind == "commercial"
+                       || building.name == "Магнит" || building.name == "Сбербанк";
         if (building.kind == "school") color = {0.69f, 0.37f, 0.21f, 1};
         if (building.kind == "kindergarten") color = {0.86f, 0.68f, 0.27f, 1};
         if (building.kind == "hospital") color = {0.47f, 0.72f, 0.66f, 1};
@@ -1202,6 +1212,8 @@ void Game::DrawDebugUI()
                 if (ImGui::Button("Stage")) SetCityView({82, 4, 49}, 1.76f, -0.07f);
                 ImGui::SameLine();
                 if (ImGui::Button("Voskhod")) SetCityView({457, 5, -419}, -1.44f, 0);
+                ImGui::SameLine();
+                if (ImGui::Button("Fasol")) SetCityView({-178, 2.2f, -194}, -1.18f, 0.02f);
                 ImGui::TextDisabled("Hold Alt for slow flight");
             }
 

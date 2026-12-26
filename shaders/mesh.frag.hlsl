@@ -145,6 +145,9 @@ FragmentOutput main(VertexOutput input)
     } else if (kind == 9) {
         // Габаритные огни светятся в темноте, тормоз усиливает их и днём.
         emission = 0.15f + 0.85f * (1 - daylight) + 4 * input.surface.z;
+    } else if (kind == 10) {
+        // Световая надпись остаётся читаемой на теневой стороне фасада.
+        emission = lerp(1.7f, 0.48f, daylight);
     }
     // Непрозрачная геометрия: свободный канал A хранит силу самосвечения.
     output.albedo = float4(color, emission);
