@@ -100,7 +100,13 @@ function(add_vehicle_sdk)
     target_link_libraries(vehicle_sdk PUBLIC physx_lib)
 endfunction()
 add_vehicle_sdk()
-target_link_libraries(dsim PRIVATE vehicle_sdk)
+add_library(driving STATIC
+    src/Engine/Physics/DriveSimulation.cpp
+    src/Engine/Physics/Hatchback.cpp)
+target_include_directories(driving PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_options(driving PRIVATE /W4 /utf-8)
+target_link_libraries(driving PRIVATE vehicle_sdk)
+target_link_libraries(dsim PRIVATE driving)
 
 # Библиотеки Windows SDK:
 #   d3d11 — API DirectX 11, dxgi — swap chain и адаптеры, user32 — окна.
@@ -191,4 +197,7 @@ if(BUILD_TESTING)
     target_include_directories(shadow_cascades_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_compile_options(shadow_cascades_test PRIVATE /W4 /utf-8)
     add_test(NAME ShadowCascades COMMAND shadow_cascades_test)
+    add_executable(driving_test tests/DrivingTest.cpp)
+    target_link_libraries(driving_test PRIVATE driving)
+    add_test(NAME Driving COMMAND driving_test)
 endif()
