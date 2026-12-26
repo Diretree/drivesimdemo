@@ -1,6 +1,6 @@
 """Профили колеса в плоскости (ширина, радиус). Общие данные для четырёх колёс."""
 group('08 Wheel FR')
-brake = material('Rotor',(.17,.18,.19),.39,.66,.12,'finish')
+brake = material('Rotor',(.062,.065,.069),.43,.57,.07,'finish')
 
 def wheel(x,r,a):
     return (x,r*cos(a),r*sin(a))
@@ -37,17 +37,19 @@ for i in range(5):
     # проточки увеличивается около обода, углубление остаётся чёрным.
     def blade(u,v):
         r = mix(.067,.214,v)
-        edge = .146+.041*exp(-v*15)+.045*smooth(.0,.45,v)-.045*smooth(.69,.85,v)
-        angle = a+sign*mix(edge,.381-.054*v,u)
-        return wheel(.092+.012*sin(pi*v)+.005*v,r,angle)
+        edge = .12+.067*smooth(0,.25,v)-.04*smooth(.69,.77,v)
+        angle = a+sign*mix(edge,.355-.031*v,u)
+        return wheel(.092+.006*sin(pi*v)+.005*v,r,angle)
     for sign in (-1,1):
         ob = grid('Diamond-cut spoke',silver,4,16,blade,(1,0,0))
         mod = ob.modifiers.new('Cast depth','SOLIDIFY')
         mod.thickness = .029
         mod.material_offset = mod.material_offset_rim = 1
         ob.data.materials.append(black)
-        grid('Cast flank',black,3,14,lambda u,v:wheel(.09+.012*sin(pi*v)+.005*v-.012*u,
+        grid('Cast flank',black,3,14,lambda u,v:wheel(.09+.006*sin(pi*v)+.005*v-.012*u,
              mix(.059,.214,v),a+sign*(.32+.17*u)),(1,0,0))
+        grid('Inner lip',black,3,14,lambda u,v:wheel(.087+.005*v-.01*u,
+             mix(.072,.214,v),a+sign*(.178-.104*u)),(1,0,0))
     grid('Fork',silver,8,4,lambda u,v:wheel(.092+.002*v,mix(.066,.077,v),
          a+(2*u-1)*mix(.38,.185,v)),(1,0,0))
     grid('Spoke end',silver,12,3,lambda u,v:wheel(.099,mix(.192,.214,v),

@@ -3,21 +3,25 @@ layer = bpy.data.collections.new('Studio')
 scene.collection.children.link(layer)
 scene.world = bpy.data.worlds.new('Studio world')
 scene.world.use_nodes = True
-scene.world.node_tree.nodes.get('Background').inputs[0].default_value = (.31,.35,.42,1)
-floor = material('Floor',(.115,.128,.145),.42)
-box('Floor',floor,(0,0,-.055),(200,200,.1))
+scene.world.node_tree.nodes.get('Background').inputs[0].default_value = (.19,.215,.255,1)
+floor = material('Floor',(.115,.128,.145),.36)
+box('Floor',floor,(0,0,-.05),(200,200,.1))
 for i,(pos,watts,width,length) in enumerate([
-        ((-4,2,5),550,2,6),((3,-3,4),450,2,5),((1,5,3),340,4,1),
-        ((0,-5,2.4),180,4,.65),((1,0,6),420,1.2,6)]):
+        ((-4,2,5),475,2,6),((3,-3,4),430,1,5),((1,5,3),290,4,1),
+        ((0,-5,2.4),160,4,.65),((1,0,6),360,1.2,6),((-4,-3,2),90,.38,5)]):
     lamp = bpy.data.lights.new('Softbox','AREA')
     lamp.shape = 'RECTANGLE'
     lamp.energy, lamp.size, lamp.size_y = watts,width,length
+    # Широкий заполняющий свет не перекрывает отражения на стекле.
+    # Форму крыши и боковин подчёркивают узкие полосы бокового света.
     ob = bpy.data.objects.new('Softbox',lamp)
+    if i != 5:
+        ob.visible_glossy = False
     layer.objects.link(ob)
     ob.location = pos
     ob.rotation_euler = (Vector((0,0,.8))-ob.location).to_track_quat('-Z','Y').to_euler()
 for name,pos,lens in [('Rear',(-5,-7.4,2.38),59),('Profile',(-10,0,1.25),70),
-                      ('Nose',(0,7,1.32),64),('Front',(-5.65,7,2.36),60)]:
+                      ('Nose',(0,7,1.32),64),('Front',(-6.35,6.45,1.83),60)]:
     data = bpy.data.cameras.new(name)
     data.lens = lens
     ob = bpy.data.objects.new(name,data)

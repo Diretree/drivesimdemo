@@ -173,8 +173,8 @@ SurfaceData ReadSurface(VertexOutput input)
         color *= albedoTexture.Sample(albedoSampler, input.uv).rgb;
         emission = lerp(0.52f, 0.20f, daylight);
     } else if (kind == 14) {
-        // У автомобиля световоды ДХО видны и в полдень, в сумерках
-        // включается ближний свет. Уличные фонари остаются в группе 7.
+        // Световоды ДХО видны и в полдень. Диоды ближнего света
+        // включаются в сумерках вместе с уличными фонарями (группа 7).
         emission = lerp(5.5f, 0.83f, smoothstep(0, 0.8f, daylight));
     }
     // Непрозрачная геометрия: свободный канал A хранит силу самосвечения.

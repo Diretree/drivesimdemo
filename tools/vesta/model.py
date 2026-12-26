@@ -152,7 +152,12 @@ def width(y,h):
     taper = smooth(1.57,nose if y>0 else -tail,abs(y))
     ridge = .915-.049*y-.03*taper
     shoulder = min(ridge,belt(y)-.065)
-    x = .862-.053*taper-.052*smooth(.57,.215,h)-.052*smooth(shoulder,belt(y)+.048,h)
+    # Бампер подворачивается к днищу. Вверху крыло переходит в капот
+    # по скруглению, ниже плечевой линии сохраняем почти плоскую панель.
+    bottom = .052+.031*taper
+    x = .862-.053*taper-bottom*smooth(.57,.215,h)-.052*smooth(shoulder,belt(y)+.048,h)
+    x -= .017*smooth(cowl,1.3,y)*smooth(belt(y)-.055,belt(y)+.006,h)
+    x -= .024*smooth(1.59,2.025,-y)*smooth(.836,1.103,h)
     x += .012*exp(-((h-shoulder)/.088)**2)+.012*exp(-((abs(y)-axle)/.51)**2)*smooth(1,.75,h)
     # Две пары складок: от вершины вниз к арке и вверх к поясу.
     # У верхнего ребра касательная постепенно становится горизонтальной.
@@ -160,25 +165,28 @@ def width(y,h):
     d = y-.522 if front else -.646-y
     t = max(0,d)
     tip = .755 if front else .806
-    upper = tip + (.096 if front else .135)*(1-exp(-t/.106)) + (.021 if front else .041)*t
-    lower = tip - (.37 if front else .29)*t
-    extent = smooth(-.015,.046,d)*smooth(.62,.27,d)
-    split = tip + .012 + .215*t
-    relief = smooth(lower-.03,lower+.02,h)*smooth(upper+.019,upper-.023,h)
-    x -= extent*relief*(.012+.019*smooth(split+.012,split-.042,h))
-    x += .006*extent*exp(-((h-lower+.022)/.018)**2)
+    upper = tip + (.103 if front else .13)*(1-exp(-t/.119)) + (-.03 if front else .059)*t
+    lower = tip - (.37 if front else .31)*t
+    extent = smooth(-.012,.052,d)*smooth(.64,.29,d)
+    split = upper-.038-.25*max(0,t-.218)
+    relief = smooth(lower-.032,lower+.026,h)*smooth(upper+.02,upper-.024,h)
+    x -= extent*relief*(.009+.017*smooth(split+.017,split-.055,h))
+    x += .005*extent*exp(-((h-lower+.022)/.02)**2)
+    # Верхний кант продолжается над колесом и исчезает у оптики.
+    x -= .009*smooth(.1,.34,d)*smooth(1.27,.64,d)*exp(-((h-upper+.02)/.022)**2)
     x += .005*exp(-((h-ridge)/.032)**2)*smooth(.62,.33,d)
     # Излом заднего крыла от верхней кромки арки к нижнему краю фонаря.
     x -= .014*smooth(1.46,1.87,-y)*exp(-((h-.72+.32*(y+1.57))/.048)**2)
     x -= .013*exp(-((h-.424+.024*y)/.029)**2)*smooth(1.05,.74,abs(y))
-    return min(.878,x)
+    # Мягкое ограничение ширины без плоских пятен на вершине крыла.
+    return .878 - .003*math.log1p(exp((.878-x)/.003))
 
 def side(y,h,extra=0):
     return (s*(width(y,h)+extra),y,h)
 
 def underside(y):
     # Угол съезда: бампер поднимается за задним колесом.
-    return .225+.091*smooth(-1.59,-2.16,y)
+    return .225+.105*smooth(-1.59,-2.16,y)
 
 def end(front,u,h,lift=0):
     # Торец плавно поворачивает в крыло: на краю dx/du = 0. Продлеваем
@@ -193,17 +201,19 @@ def end(front,u,h,lift=0):
     z = h+.026*(1-u*u)*smooth(belt(y)-.075,belt(y),h)
     if front:
         inset = .047+.048*smooth(.65,.902,h)+.044*smooth(.42,.215,h)
-        inset += .018*smooth(.79,.88,h)
+        inset += .018*smooth(.79,.88,h)+.017*smooth(.415,.228,h)
         inset -= .019*exp(-((h-.53)/.071)**2)*smooth(.33,.68,a)
         # Выемка под верхнюю решётку и плавный подъём к краям капота.
         z -= .072*(1-smooth(.417,.951,a))*smooth(.71,belt(y),h)
     else:
         inset = .009+.081*smooth(.576,.758,h)+.044*smooth(.46,.22,h)
-        inset += .024*smooth(.62,.465,h)+.00065
-        inset += .024*smooth(.91,belt(y),h)
+        # Внешний край накладки под пятой дверью задаёт задний свес.
+        inset += .024*smooth(.62,.465,h)+.0051
+        inset += .024*smooth(.91,belt(y),h)+.046*smooth(.47,.278,h)
+        inset += .014*smooth(.56,.82,h)*smooth(.54,.91,a)
         inset += .026*(1-smooth(.348,.499,a))*smooth(.702,.786,h)*smooth(1,.955,h)
         inset -= .016*exp(-((h-.973)/.019)**2)
-    length = ((2.185-y if front else 2.26+y)-inset)*(1-.275*a*a-.725*a**6)
+    length = ((2.185-y if front else 2.26+y)-inset)*(1-.245*a*a-.755*a**5)
     angle = pi/2*smooth(.56,1,a)
     return (x*width(y,h)+math.copysign(lift*sin(angle),u),y+sign*(length+lift*cos(angle)),z)
 
@@ -215,7 +225,7 @@ def roof_edge(y):
 
 def cabin(u,y,t,extra=0):
     x = mix(width(y,belt(y)),.608,t)+.15*t*(1-t)
-    blend = t+.69*t**4*(1-t)
+    blend = t+.78*t**3*(1-t)
     return (u*(x+extra),y,mix(belt(y),roof_edge(y),blend))
 
 def screen(front,u,t,lift=0):
@@ -233,7 +243,8 @@ def roof(u,v):
 
 def hood(u,v):
     y = mix(cowl,nose,v)
-    ridge = (.015*exp(-((abs(u)-.73)/.083)**2)+.012*(1-u*u))*sin(v*pi)
+    ridge = (.018*exp(-((abs(u)-.73)/.093)**2)+.012*(1-u*u))*sin(v*pi)
+    ridge += .017*(1-abs(u)**14)*sin(pi*v)**2
     tip = end(True,u,belt(nose))
     lip = tip[2]-belt(nose)-.026*(1-u*u)
     return (u*width(y,belt(y))+v*(tip[0]-u*width(nose,belt(nose))),
@@ -252,9 +263,13 @@ for front in (True,False):
     def skirt(u,v):
         a = abs(2*u-1)
         top = (.345+.174*smooth(.72,.49,a)-.021*smooth(.86,1,a) if front else
-               .557+.017*smooth(.432,.67,a)-.04*smooth(.757,1,a))
+               .557+.017*smooth(.432,.67,a)-.128*smooth(.666,1,a))
         return end(front,2*u-1,mix(underside(y)-.004,top,v),.009)
     grid('Lower valance',trim,108,16,skirt,out)
+    def apron(u,v):
+        x,y1,z = skirt(u,0)
+        return (x*(1-.18*v),mix(y1,1.94 if front else -1.684,v),mix(z,.225,v))
+    grid('Bumper underside',seal,108,2,apron,(0,0,-1))
     grid('Glazing frit',black,64,24,lambda u,v:screen(front,2*u-1,v),out)
     grid('Windshield' if front else 'Rear glass',glass,64,26,
          lambda u,v:screen(front,(2*u-1)*(.956-.053*(2*v-1)**8),mix(.045,.852,v),.004),out)
@@ -286,14 +301,16 @@ for s in (-1,1):
                                    width(y,h-e)-width(y,h+e))).normalized())
         panel.data.normals_split_custom_set_from_vertices(normals)
         if not j%2:
-            grid('Rocker',trim,44,10,lambda u,v:side(mix(a,b,u),
-                 mix(underside(mix(a,b,u))-.003,.39-.034*mix(a,b,u)+.075*smooth(1.71,2.04,-mix(a,b,u)),v),
-                 .007+.009*sin(pi*v)),out)
+            def rocker(u,v):
+                y = mix(a,b,u)
+                high = .39-.034*y-.013*smooth(1.65,2.04,-y)
+                return side(y,mix(underside(y)-.003,high,v),.007+.009*sin(pi*v))
+            grid('Rocker',trim,44,10,rocker,out)
     for front in (False,True):
         y = nose if front else tail
         def corner(u,v):
-            low,high = underside(y)-.003,.324 if front else .534
-            a = side(y,mix(low,high,v),.009+.014*sin(pi*v))
+            low,high = underside(y)-.003,.324 if front else .446
+            a = side(y,mix(low,high,v),.007+.009*sin(pi*v))
             b = end(front,s,mix(low-.001,high,v),.009)
             return Vector(a).lerp(Vector(b),u)
         grid('Bumper corner',trim,1,16,corner,(s,1 if front else -1,0))
@@ -316,33 +333,40 @@ for s in (-1,1):
             frame = w<0
             t = mix(.004,.845,v) if frame else mix(.047,.808,v)
             a = -1.669+.523*t-.079*sin(pi*t)+.079*(1-v)**12
-            b = pillar(True,t)-.062-.038*v**8-.062*(1-v)**8
+            b = pillar(True,t)-.062-.122*v**6-.062*(1-v)**8
             if not frame:
                 a = [a+.026,-1.052+.24*t-.041*sin(pi*t),-.145-.071*t][w]
                 b = [-1.211+.358*t-.048*sin(pi*t),-.297-.042*t,b-.027][w]
             y = mix(a,b,u)
-            t -= .102*v**3*smooth(-.18,.38,y)+.034*v**4*smooth(-.74,-1.31,y)
+            t -= .094*v**3*smooth(-.165,.42,y)+.056*v**4*smooth(-.74,-1.31,y)
             return cabin(s,y,t,.005 if frame else .011)
         grid(['Quarter glass','Rear door glass','Front door glass','B and C pillars'][w],
              seal if w<0 else glass,54,24,window,out)
         if w<0:
             path('Window sill',seal,lambda t:window(t,0),.005)
     grid('Floating roof',black,28,8,lambda u,v:cabin(s,mix(pillar(False,.69+.145*v),-1.11,u),
-         .69+.145*v,.006),out)
-    for seam in (-1.236,-.205,.832):
+         .69+.145*v-.038*u*v,.006),out)
+    for seam in (-1.194,-.205,.832):
         def gap(t):
             y = seam+(.53*(1-t)**1.37-.026*sin(pi*t) if seam < -1 else .022*sin(t*pi))
-            return side(y,mix(.389-.034*y,belt(y),t),.001)
-        path('Door gap',seal,gap,.0022,70)
+            return side(y,mix(.389-.034*y,belt(y),t),.0016)
+        path('Door gap',seal,gap,.0022,102)
     path('B pillar joint',trim,lambda t:cabin(s,-.205-.07*t,t,.008),.0023)
-    path('Door frame',seal,lambda t:cabin(s,mix(-.96,.122,t),.908-.14*t**9-.093*(1-t)**9,.002),.0026)
+    # Верхний стык плавно поворачивает вниз и идёт вдоль передней стойки.
+    path('Door frame',seal,lambda t:cabin(s,mix(-.874,.015,t),.908-.023*t**7-.093*(1-t)**9,.002),.0024)
+    def pillar_joint(t):
+        y = pillar(True,t)
+        # Аналогичный загиб у переднего верхнего угла окна.
+        y -= .045+.042*(t/.885)**8
+        return cabin(s,y,t,.002)
+    path('A pillar joint',seal,lambda t:pillar_joint(.885*t),.0024)
     path('Rear pillar joint',seal,lambda t:cabin(s,-1.194+.32*t,.815*t,.013),.002)
     for y in (-1.026,-.005):
         h = belt(y)-.083
         oval('Handle pocket',pearl,side(y,h,.001),(.012,.069,.035))
         oval('Recess shadow',trim,side(y,h-.005,.007),(.009,.051,.021))
         box('Handle',pearl,side(y,h+.003,.016),(.031,.207,.034),.015)
-        box('Handle joint',trim,side(y-.071,h+.003,.031),(.003,.003,.025))
+        box('Handle joint',trim,side(y-.071,h+.003,.0308),(.003,.003,.025))
     path('Sill insert',trim,lambda t:side(mix(-.885,.881,t),.32-.032*mix(-.885,.881,t),.027),.009)
     if s>0:
         line('Fuel door',trim,[side(-1.41+.101*math.copysign(abs(cos(a))**.45,cos(a)),
@@ -360,6 +384,7 @@ for s in (-1,1):
     path('Mirror repeater',silver,lambda t:Vector(mirror(.995+.015*t,1)).lerp(
          Vector((s*.879,.693,1.103)),t)+Vector((0,.031*sin(pi*t),0)),.006)
     path('Hood shut line',seal,lambda t:Vector(hood(s*(.966-.067*t),t))+Vector((0,0,.001)),.0024)
+    oval('Washer nozzle',seal,hood(s*.44,.114),(.009,.013,.006),12)
     def rail(t):
         x,y,h = roof(s*.865,t)
         return (x,y,h+.0408*smooth(0,.1,t)*smooth(1,.9,t))
