@@ -129,6 +129,7 @@ bool Game::OnInit()
         if (simulation_ && !profiling_ && commandLine.find(L"--overview") == std::wstring::npos) {
             cameraMode_ = commandLine.find(L"--hood") != std::wstring::npos
                 ? CameraMode::kHood : CameraMode::kChase;
+            if (commandLine.find(L"--car-view") != std::wstring::npos) lookAround_ = 0.95f;
         }
         if (commandLine.find(L"--street") != std::wstring::npos) cameraMode_ = CameraMode::kFree;
         streetStart_ = freeCamera_;
@@ -754,6 +755,7 @@ void Game::HandleCameraInput(float deltaTime)
     }
     if (simulation_ && input_.IsKeyJustPressed('C')) {
         cameraMode_ = cameraMode_ == CameraMode::kChase ? CameraMode::kHood : CameraMode::kChase;
+        lookAround_ = 0;
         snapCamera_ = true;
     }
     if (input_.IsKeyJustPressed('M')) muted_ = !muted_;
@@ -809,6 +811,9 @@ void Game::HandleCameraInput(float deltaTime)
     MainWindow().ConsumeMouseDelta(mouseDX, mouseDY);
     const float wheelNotches = MainWindow().ConsumeWheelDelta();
 
+    if (!uiWantsMouse && cameraMode_ == CameraMode::kChase && MainWindow().IsMouseLeftDown()) {
+        lookAround_ = std::remainder(lookAround_ + mouseDX * kMouseSensitivity, DirectX::XM_2PI);
+    }
     if (!uiWantsMouse && !Driving()) {
         if (MainWindow().IsMouseLeftDown()) {
             // Ось Y экрана направлена ВНИЗ, а pitch положителен при взгляде
@@ -1153,7 +1158,7 @@ void Game::DrawDebugUI()
             ImGui::Text("W/S  Gas / brake    A/D  Steer");
             ImGui::Text("Space  Handbrake    Q  D/R at stop");
             ImGui::Text("C  Chase / hood     R  Reset");
-            ImGui::Text("F1  Free camera");
+            ImGui::Text("F1  Free camera     Drag  Look around");
             if (engineSound_.Available()) ImGui::Checkbox("Mute (M)", &muted_);
             ImGui::Checkbox("Render settings", &showRenderSettings_);
             ImGui::TextDisabled("%s", cityCopyright_.c_str());

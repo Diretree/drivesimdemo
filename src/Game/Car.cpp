@@ -61,7 +61,7 @@ bool Game::BuildCar(const dsim::Mesh* box)
     const dsim::Material rubber(Surface::kSolid, {0.013f, 0.016f, 0.02f, 1});
     const dsim::Material glass(Surface::kSolid, {0.026f, 0.064f, 0.093f, 1}, 0.16f);
     const dsim::Material chrome(Surface::kSolid, {0.58f, 0.62f, 0.65f, 1}, 0.26f);
-    const dsim::Material red(Surface::kLamp, {0.93f, 0.012f, 0.005f, 1}, 0.24f);
+    const dsim::Material red(Surface::kBrakeLight, {0.93f, 0.012f, 0.005f, 1}, 0.24f);
     const dsim::Material white(Surface::kLamp, {0.94f, 0.97f, 1, 1}, 0.24f);
     auto add = [&](const dsim::Mesh* mesh, XMMATRIX local, const dsim::Material& material, int node = 0) {
         renderObjects_.push_back({mesh, local, material});
@@ -128,6 +128,7 @@ void Game::UpdateCar(float deltaTime)
     if (control) {
         if (input_.IsKeyJustPressed('R')) {
             simulation_->Reset();
+            lookAround_ = 0;
             snapCamera_ = true;
         }
         if (input_.IsKeyJustPressed('Q')) simulation_->ToggleReverse();
@@ -144,6 +145,9 @@ void Game::UpdateCar(float deltaTime)
         auto& data = part->instance;
         data.world = part->world * parent;
         data.worldInvTranspose = XMMatrixTranspose(XMMatrixInverse(nullptr, data.world));
+        if (part->material.surface == dsim::Surface::kBrakeLight) {
+            data.surface.z = input.brake || input.handbrake ? 1.f : 0.f;
+        }
         part->bounds.Transform(part->lodBounds, parent);
     }
     if (Driving()) UpdateDrivingCamera(pose, deltaTime);
@@ -162,14 +166,19 @@ void Game::UpdateDrivingCamera(const dsim::CarPose& pose, float deltaTime)
         XMStoreFloat3(&eye, center + pose.body.r[1] * 0.72f + forward * 0.87f);
         pitch = std::asin(std::clamp(XMVectorGetY(forward), -1.f, 1.f)) - 0.10f;
     } else {
-        // Камеру ведём по горизонтали: клевок при торможении не качает горизонт.
-        forward = XMVector3Normalize(XMVectorSetY(forward, 0));
-        const auto desired = center - forward * 6.1f + XMVectorSet(0, 2.45f, 0, 0);
-        const auto lastEye = freeCamera_.GetPosition();
+        // Задержка поворота с постоянной дистанцией: камера не проваливается
+        // в машину при езде задним ходом. Кратчайшая дуга проходит и через ±π.
+        if (!MainWindow().IsMouseLeftDown() && std::abs(pose.speed) > 0.5f) {
+            lookAround_ *= std::exp(-4.f * deltaTime);
+        }
+        const float targetYaw = std::atan2(XMVectorGetX(forward), XMVectorGetZ(forward)) + lookAround_;
         const float weight = snapCamera_ ? 1.f : 1.f - std::exp(-9.f * deltaTime);
-        const auto position = XMVectorLerp(XMLoadFloat3(&lastEye), desired, weight);
+        chaseYaw_ += std::remainder(targetYaw - chaseYaw_, XM_2PI) * weight;
+        forward = XMVectorSet(std::sin(chaseYaw_), 0, std::cos(chaseYaw_), 0);
+        const float sideView = std::abs(std::sin(lookAround_));
+        const auto position = center - forward * 6.1f + XMVectorSet(0, 2.15f - sideView, 0, 0);
         XMStoreFloat3(&eye, position);
-        forward = XMVector3Normalize(center + forward * 4.f - position);
+        forward = XMVector3Normalize(center + forward * (3.4f - sideView * 2.8f) - position);
         pitch = std::asin(std::clamp(XMVectorGetY(forward), -1.f, 1.f));
     }
     const float yaw = std::atan2(XMVectorGetX(forward), XMVectorGetZ(forward));

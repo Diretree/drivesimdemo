@@ -102,6 +102,9 @@ FragmentOutput main(VertexOutput input)
         float2 p = xz + input.worldPosition.y * float2(0.76f, -0.57f);
         color *= 0.64f + 0.72f * Noise(p * 1.8f) +
             (Noise(p * 9) - 0.5f) * saturate(1 - length(fwidth(p)) * 6);
+    } else if (kind == 9) {
+        // Габаритные огни светятся в темноте, тормоз усиливает их и днём.
+        emission = 0.15f + 0.85f * (1 - daylight) + 4 * input.surface.z;
     }
     // Непрозрачная геометрия: свободный канал A хранит силу самосвечения.
     output.albedo = float4(color, emission);

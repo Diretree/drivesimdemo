@@ -242,6 +242,8 @@ private:
     bool muted_ = false;
     std::vector<RenderObject*> carParts_;
     bool snapCamera_ = true;
+    float chaseYaw_ = 0;
+    float lookAround_ = 0;
     bool showRenderSettings_ = false;
 
     // Меши храним как unique_ptr: Mesh не копируется (внутри ComPtr),
