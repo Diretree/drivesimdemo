@@ -74,6 +74,34 @@ if(MSVC)
 endif()
 target_link_libraries(dsim PRIVATE imgui)
 
+# PhysX: исходники фиксированной ревизии, статическая сборка без CUDA.
+include(FetchContent)
+if(POLICY CMP0135)
+    cmake_policy(SET CMP0135 NEW)
+endif()
+FetchContent_Declare(physxsdk
+    URL https://codeload.github.com/NVIDIA-Omniverse/PhysX/tar.gz/f87feb8a733d81fe168e427656bdcc11be104187
+    URL_HASH SHA256=aff4f9f48ee18130bac6083d46bb712c46f9431b107c9f46eb08510823982424
+    SOURCE_SUBDIR physx)
+function(add_vehicle_sdk)
+    # SDK задаёт /std:c++14 и /WX. Ограничиваем стандарт этой областью:
+    # в C++20 побитовые операции его enum вызывают C5054.
+    set(CMAKE_CXX_STANDARD 14)
+    set(PX_GENERATE_GPU_PROJECTS OFF)
+    set(PX_GENERATE_STATIC_LIBRARIES ON)
+    FetchContent_MakeAvailable(physxsdk)
+    set(vehicle_dir "${physxsdk_SOURCE_DIR}/physx/snippets/snippetvehiclecommon")
+    add_library(vehicle_sdk STATIC
+        "${vehicle_dir}/base/Base.cpp"
+        "${vehicle_dir}/physxintegration/PhysXIntegration.cpp"
+        "${vehicle_dir}/enginedrivetrain/EngineDrivetrain.cpp")
+    target_include_directories(vehicle_sdk SYSTEM PUBLIC "${vehicle_dir}")
+    target_compile_definitions(vehicle_sdk PUBLIC PX_PHYSX_STATIC_LIB)
+    target_link_libraries(vehicle_sdk PUBLIC physx_lib)
+endfunction()
+add_vehicle_sdk()
+target_link_libraries(dsim PRIVATE vehicle_sdk)
+
 # Библиотеки Windows SDK:
 #   d3d11 — API DirectX 11, dxgi — swap chain и адаптеры, user32 — окна.
 target_link_libraries(dsim PRIVATE d3d11 dxgi user32)
