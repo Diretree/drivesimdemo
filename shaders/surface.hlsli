@@ -172,6 +172,10 @@ SurfaceData ReadSurface(VertexOutput input)
         // Светлая эмаль и подсветка номерного знака в сумерках.
         color *= albedoTexture.Sample(albedoSampler, input.uv).rgb;
         emission = lerp(0.52f, 0.20f, daylight);
+    } else if (kind == 14) {
+        // У автомобиля световоды ДХО видны и в полдень, в сумерках
+        // включается ближний свет. Уличные фонари остаются в группе 7.
+        emission = lerp(5.5f, 0.83f, smoothstep(0, 0.8f, daylight));
     }
     // Непрозрачная геометрия: свободный канал A хранит силу самосвечения.
     output.albedo = float4(color, emission);

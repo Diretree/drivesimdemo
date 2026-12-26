@@ -36,7 +36,7 @@ bool Game::BuildCar()
             const auto effect = part.at("effect").get<std::string>();
             const auto rgb = part.at("color").get<std::array<float,3>>();
             const auto type = effect == "finish" ? Surface::kAutoFinish :
-                              effect == "lamp" ? Surface::kLamp :
+                              effect == "lamp" ? Surface::kRunningLight :
                               effect == "brake" ? Surface::kBrakeLight :
                               effect == "plate" ? Surface::kPlate : Surface::kSolid;
             dsim::Material material(type, {rgb[0],rgb[1],rgb[2],1}, part.at("roughness").get<float>());

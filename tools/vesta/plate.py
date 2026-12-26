@@ -107,8 +107,8 @@ tex.location = (-400,200)
 plate.node_tree.links.new(tex.outputs['Color'],plate.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
 for front in (False,True):
     sign = -1 if front else 1
-    y = 2.159 if front else -2.172
-    h = .427 if front else .844
+    y = 2.174 if front else -2.176
+    h = .477 if front else .841
     box('Plate holder',seal,(0,y+sign*.012,h),(.544,.042,.134),.008)
     ob = mesh('Н838ЕК 763',[(sign*x,y-sign*.011,h+z) for x,z in
               [(-.26,-.056),(.26,-.056),(.26,.056),(-.26,.056)]],[(0,1,2,3)],plate,False)
