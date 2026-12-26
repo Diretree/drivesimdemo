@@ -206,6 +206,7 @@ private:
     // Текстуры принадлежат Game и переживают материалы в renderObjects_.
     dsim::gfx::Texture checkerTexture_;
     dsim::gfx::Texture stripesTexture_;
+    dsim::gfx::Texture cityDetail_;
     dsim::gfx::ConstantBuffer frameConstants_;  // b0: камера, режим и свет
     dsim::gfx::ConstantBuffer streetLightBuffer_;
     std::vector<DirectX::XMFLOAT3> lamps_;

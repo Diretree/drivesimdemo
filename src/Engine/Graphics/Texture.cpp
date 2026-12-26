@@ -88,15 +88,56 @@ bool Texture::LoadFromFile(ID3D11Device* device, ID3D11DeviceContext* context,
     texture->GetDesc(&desc);
     context->UpdateSubresource(texture.Get(), 0, nullptr, pixels.get(),
                                static_cast<UINT>(width) * 4u, 0);
+    if (!CreateMipChain(device, context, texture.Get(), 1)) return false;
+    LogWrite(LogLevel::Info, std::format("Texture loaded: {} ({}x{}, {} mip levels)",
+                                         ToUtf8(path), width, height, desc.MipLevels));
+    return true;
+}
 
+bool Texture::BakeDetailMap(ID3D11Device* device, ID3D11DeviceContext* context,
+                            ID3D11VertexShader* fullscreen, ID3D11PixelShader* generator)
+{
+    // 256 текселей на метр при повторе через 8 м. Линейные данные, без sRGB.
+    constexpr UINT kSide = 2048;
+    D3D11_TEXTURE2D_DESC desc {};
+    desc.Width = desc.Height = kSide;
+    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    desc.ArraySize = desc.SampleDesc.Count = 1;
+    desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    desc.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
+    ID3D11Texture2D* raw = nullptr;
+    DSIM_REQUIRE(device->CreateTexture2D(&desc, nullptr, &raw));
+    ComPtr<ID3D11Texture2D> texture;
+    texture.Attach(raw);
+    ID3D11RenderTargetView* target = nullptr;
+    DSIM_REQUIRE(device->CreateRenderTargetView(raw, nullptr, &target));
+    ComPtr<ID3D11RenderTargetView> view;
+    view.Attach(target);
+    const D3D11_VIEWPORT viewport {0, 0, kSide, kSide, 0, 1};
+    context->RSSetViewports(1, &viewport);
+    context->OMSetRenderTargets(1, &target, nullptr);
+    context->IASetInputLayout(nullptr);
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    context->VSSetShader(fullscreen, nullptr, 0);
+    context->PSSetShader(generator, nullptr, 0);
+    context->Draw(3, 0);
+    context->OMSetRenderTargets(0, nullptr, nullptr);
+    context->PSSetShader(nullptr, nullptr, 0);
+    return CreateMipChain(device, context, texture.Get(), 8);
+}
+
+bool Texture::CreateMipChain(ID3D11Device* device, ID3D11DeviceContext* context,
+                             ID3D11Texture2D* texture, UINT anisotropy)
+{
     ID3D11ShaderResourceView* rawView = nullptr;
-    DSIM_REQUIRE(device->CreateShaderResourceView(texture.Get(), nullptr, &rawView));
+    DSIM_REQUIRE(device->CreateShaderResourceView(texture, nullptr, &rawView));
     ComPtr<ID3D11ShaderResourceView> view;
     view.Attach(rawView);
     context->GenerateMips(view.Get());
 
     D3D11_SAMPLER_DESC samplerDesc {};
-    samplerDesc.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+    samplerDesc.Filter = anisotropy > 1 ? D3D11_FILTER_ANISOTROPIC : D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+    samplerDesc.MaxAnisotropy = anisotropy;
     samplerDesc.AddressU = D3D11_TEXTURE_ADDRESS_WRAP;
     samplerDesc.AddressV = D3D11_TEXTURE_ADDRESS_WRAP;
     samplerDesc.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
@@ -108,8 +149,6 @@ bool Texture::LoadFromFile(ID3D11Device* device, ID3D11DeviceContext* context,
 
     view_ = std::move(view);
     sampler_ = std::move(sampler);
-    LogWrite(LogLevel::Info, std::format("Texture loaded: {} ({}x{}, {} mip levels)",
-                                         ToUtf8(path), width, height, desc.MipLevels));
     return true;
 }
 

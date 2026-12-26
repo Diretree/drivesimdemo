@@ -3,6 +3,8 @@
 
 Texture2D albedoTexture : register(t0);
 SamplerState albedoSampler : register(s0);
+Texture2D cityDetail : register(t10);
+SamplerState detailSampler : register(s3);
 
 struct FragmentOutput
 {
@@ -46,29 +48,48 @@ FragmentOutput main(VertexOutput input)
     const float2 metres = input.uv * 8; // масштаб из MeshFactory
     const float2 footprint = fwidth(metres);
     const float pixel = max(footprint.x, footprint.y);
-    const float grain = (Noise(xz * 4) - 0.5f) * saturate(1 - length(fwidth(xz)) * 3);
     if (kind == 0) {
         color *= albedoTexture.Sample(albedoSampler, input.uv).rgb;
     } else if (kind == 2) {
-        // Газон: крупные пятна травы и мелкая фактура у камеры.
-        color *= 0.73f + 0.38f * Noise(xz / 13) + 0.16f * Noise(xz) + 0.22f * grain;
+        const float4 tex = cityDetail.Sample(detailSampler, xz / 8) - 0.5f;
+        float dry = smoothstep(0.25f, 0.85f, Noise(xz / 9) + tex.g * 0.7f);
+        color = lerp(color * float3(0.49f, 0.76f, 0.36f), color * float3(1.16f, 1, 0.68f), dry);
+        color *= 0.87f + 0.26f * Noise(xz) + 0.75f * tex.g + 0.9f * tex.r;
+        output.normal.xyz = normalize(normal + float3(tex.b, 0, tex.a) * 0.6f);
     } else if (kind == 3 || kind == 4) {
-        const float2 tile = abs(frac(xz / 0.6f) - 0.5f);
-        const float seam = smoothstep(0.465f, 0.5f, max(tile.x, tile.y));
-        float3 paving = float3(0.48f, 0.45f, 0.395f) *
-            (1 - 0.24f * seam * saturate(1 - length(fwidth(xz)) * 6) + 0.12f * grain);
+        const float4 tex = cityDetail.Sample(detailSampler, xz / 8) - 0.5f;
+        const float2 surface = kind == 4 ? float2(metres.x, (input.uv.y - 0.5f) * 14) : xz;
+        const float2 span = fwidth(surface);
+        const float2 tile = abs(frac(surface / 0.5f) - 0.5f) * 0.5f;
+        const float2 joint = saturate(0.5f + (tile - 0.243f) / max(span, 0.001f));
+        float variation = Hash(floor(surface * 2)) - 0.5f;
+        float3 paving = float3(0.43f, 0.40f, 0.355f) *
+            (1 + (0.18f * variation - 0.42f * max(joint.x, joint.y)) * saturate(1 - length(span) * 3)
+             + 0.35f * tex.g + 0.42f * tex.r);
+        output.normal.xyz = normalize(normal + float3(tex.b, 0, tex.a) * 0.32f);
         if (kind == 3) {
             color = paving;
         } else {
             // Бульвар: две полосы по 3,5 м, краевые линии и бордюр.
-            const float across = abs(input.uv.y - 0.5f) * 14;
-            const float aa = footprint.y * 1.75f;
+            const float across = abs(surface.y);
+            const float aa = span.y;
             const float dash = Coverage(abs(frac(metres.x / 9) - 0.5f) * 9 - 1.5f, footprint.x);
             float paint = max(Coverage(across - 0.075f, aa) * dash,
                               Coverage(abs(across - 3.5f) - 0.07f, aa));
-            color *= 0.91f + 0.18f * Noise(xz * 0.42f) + 0.32f * grain;
-            color = lerp(color, float3(0.88f, 0.86f, 0.77f), paint * saturate(1 - aa));
-            color = lerp(color, 0.65f.xxx, Coverage(3.9f - across, aa));
+            // Слегка заполированные полосы наката и пыль у края полотна.
+            const float tracks = 1 - smoothstep(0.06f, 0.46f, abs(abs(across - 1.75f) - 0.75f));
+            const float dust = smoothstep(3.25f, 4.f, across);
+            color *= 0.87f + 0.26f * Noise(xz * 0.42f) + 0.65f * tex.g + 0.98f * tex.r;
+            color *= 1 - 0.14f * tracks;
+            color += dust * float3(0.065f, 0.053f, 0.035f);
+            output.material.y = lerp(0.86f, 0.65f, tracks) + 0.14f * tex.g;
+            const float wear = saturate(0.92f + 0.85f * tex.g + tex.r);
+            color = lerp(color, float3(0.88f, 0.86f, 0.77f), paint * wear * saturate(1 - aa));
+            // Отдельные метровые секции бордюра с тёмным швом у асфальта.
+            const float gap = Coverage(abs(frac(metres.x) - 0.5f) - 0.012f, span.x);
+            const float curb = 0.56f + 0.19f * tex.g - 0.21f * gap * saturate(1 - span.x * 2);
+            color *= 1 - 0.42f * Coverage(abs(across - 3.89f) - 0.03f, aa);
+            color = lerp(color, curb.xxx, Coverage(3.9f - across, aa));
             color = lerp(color, paving, Coverage(4.1f - across, aa));
         }
     } else if (kind == 5 || kind == 6) {
@@ -78,30 +99,49 @@ FragmentOutput main(VertexOutput input)
             // Модули 3,2 × 3 м. Витрины магазинов шире жилых окон.
             const bool shop = kind == 6;
             float2 cell = metres / float2(3.2f, 3.0f);
-            float2 d = abs(frac(cell) - 0.5f) * float2(3.2f, 3.0f);
+            float2 local = (frac(cell) - 0.5f) * float2(3.2f, 3.0f);
+            float2 d = abs(local);
+            const float4 tex = cityDetail.Sample(detailSampler, metres / 8) - 0.5f;
             float2 edge = d - (shop ? float2(1.38f, 1.08f) : float2(0.90f, 0.78f));
             float frame = max(edge.x, edge.y);
-            float pane = Coverage(max(frame, 0.035f - d.x), pixel);
+            // Внутренние переплёты и верхняя фрамуга.
+            float bars = max(Coverage(d.x - 0.035f, footprint.x),
+                             Coverage(abs(local.y - (shop ? 0.56f : 0.39f)) - 0.027f, footprint.y));
+            float pane = Coverage(frame, pixel) * (1 - bars * (1 - smoothstep(0.10f, 0.29f, pixel)));
             float detail = 1 - smoothstep(0.65f, 2.8f, pixel);
             float seed = Hash(floor(cell) + floor(input.color.rg * 100));
             float3 glass = lerp(float3(0.036f, 0.067f, 0.088f), float3(0.20f, 0.32f, 0.41f), seed);
-            float3 wall = color * (1 - 0.18f * Coverage(min(1.59f - d.x, 1.48f - d.y), pixel));
+            float3 wall = color * (1 + 0.22f * tex.r + 0.32f * tex.g);
+            wall *= 1 - 0.4f * Coverage(min(1.58f - d.x, 1.48f - d.y), pixel);
+            // Оттенок неба сверху, тень откоса и шторы разной ширины.
+            const float curtains = smoothstep(0.82f - 0.42f * seed, 0.86f - 0.42f * seed, d.x);
+            glass *= 0.92f + 0.55f * local.y;
+            glass += float3(0.06f, 0.095f, 0.14f) * daylight * smoothstep(-0.4f, 0.6f, local.y);
+            if (!shop) glass = lerp(glass, float3(0.51f, 0.45f, 0.36f), curtains * 0.60f);
+            glass *= 1 - 0.42f * Coverage(-frame - 0.11f, pixel);
+            wall *= 1 - 0.36f * Coverage(frame - 0.16f, pixel);
             if (shop && d.y > 1.18f) wall = float3(0.68f, 0.18f, 0.055f);
-            wall = lerp(wall, 0.87f.xxx, Coverage(frame - 0.095f, pixel));
+            wall = lerp(wall, (shop ? 0.48f : 0.87f).xxx, Coverage(frame - 0.078f, pixel));
             float lit = step(0.71f, seed) * (1 - smoothstep(0.0f, 0.65f, daylight));
             glass = lerp(glass, float3(1, 0.57f, 0.22f), lit);
             emission = pane * lit * detail * 1.8f;
             color = lerp(color * (shop ? 0.55f : 0.77f), lerp(wall, glass, pane), detail);
-            color *= lerp(0.48f, 1, smoothstep(0.58f, 0.65f, input.worldPosition.y));
+            color *= lerp(0.39f, 1, smoothstep(0.56f, 0.60f, input.worldPosition.y));
             output.material.y = lerp(input.material.y, 0.28f, pane * detail);
         }
     } else if (kind == 7) {
         emission = 7 * (1 - smoothstep(0, 0.8f, daylight));
     } else if (kind == 8) {
-        // Неоднородная листва: крупные пятна и мелкая фактура вблизи.
-        float2 p = xz + input.worldPosition.y * float2(0.76f, -0.57f);
-        color *= 0.64f + 0.72f * Noise(p * 1.8f) +
-            (Noise(p * 9) - 0.5f) * saturate(1 - length(fwidth(p)) * 6);
+        // Три проекции сохраняют масштаб листвы на боках и снизу кроны.
+        float3 w = normal * normal;
+        w *= w;
+        w /= w.x + w.y + w.z;
+        const float3 p = input.worldPosition / 8;
+        const float4 tex = cityDetail.Sample(detailSampler, p.yz) * w.x
+                         + cityDetail.Sample(detailSampler, p.xz) * w.y
+                         + cityDetail.Sample(detailSampler, p.xy) * w.z - 0.5f;
+        color *= 0.73f + 0.54f * Noise(xz * 1.8f) + 1.5f * tex.g + 0.75f * tex.r;
+        output.normal.xyz = normalize(normal + float3(tex.b, tex.g, tex.a) * 0.85f);
     } else if (kind == 9) {
         // Габаритные огни светятся в темноте, тормоз усиливает их и днём.
         emission = 0.15f + 0.85f * (1 - daylight) + 4 * input.surface.z;

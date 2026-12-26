@@ -423,6 +423,10 @@ const dsim::Mesh* Game::AddMesh(std::unique_ptr<dsim::Mesh> mesh)
 bool Game::BuildCityScene(const dsim::CityBlock& block)
 {
     using dsim::Surface;
+    dsim::gfx::PixelShader detailShader;
+    if (!detailShader.LoadFromFile(device_.D3DDevice(), ExeDirectory() + L"shaders\\city-detail.frag.cso") ||
+        !cityDetail_.BakeDetailMap(device_.D3DDevice(), device_.Context(),
+                                   shadowDebugVertexShader_.Get(), detailShader.Get())) return false;
     // Разделяем покрытия на несколько сантиметров против мерцания D24.
     constexpr float kGroundY = 0.0f;
     constexpr float kParkY = 0.035f;
@@ -1269,6 +1273,12 @@ void Game::DrawScene(const FrameConstants& frame)
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     context->VSSetShader(vertexShader_.Get(), /*pClassInstances=*/nullptr, 0);
     context->PSSetShader(pixelShader_.Get(), /*pClassInstances=*/nullptr, 0);
+    if (cityLoaded_) {
+        auto* detail = cityDetail_.View();
+        auto* sampler = cityDetail_.Sampler();
+        context->PSSetShaderResources(10, 1, &detail);
+        context->PSSetSamplers(3, 1, &sampler);
+    }
     ID3D11SamplerState* sampler = shadowSampler_.Get();
     context->PSSetSamplers(1, 1, &sampler);
 
