@@ -91,6 +91,19 @@ FragmentOutput main(VertexOutput input)
             color *= 1 - 0.42f * Coverage(abs(across - 3.89f) - 0.03f, aa);
             color = lerp(color, curb.xxx, Coverage(3.9f - across, aa));
             color = lerp(color, paving, Coverage(4.1f - across, aa));
+            if (wetRoad > 0 && across < 3.86f) {
+                // Вода задерживается в колеях и у обочины. В луже рельеф
+                // асфальта скрыт под тонкой плёнкой, остаётся слабая рябь.
+                const float fill = Noise(xz * 0.63f) + 0.16f * Noise(xz * 2.4f)
+                                 + 0.13f * tracks + 0.16f * dust + 0.10f * tex.g;
+                const float puddle = smoothstep(0.61f, 0.77f, fill);
+                color *= lerp(0.58f, 0.89f, paint);
+                output.material.y = lerp(0.42f, 0.14f, puddle);
+                output.normal.xyz = normalize(normal + float3(tex.b, 0, tex.a) * lerp(0.11f, 0.016f, puddle));
+                // Альфа нормали: 0 — небо, 1 — поверхность, сверх 1 — доля отражения.
+                const float fade = 1 - smoothstep(18, 45, rcp(input.position.w));
+                output.normal.a += puddle * fade;
+            }
         }
     } else if (kind == 5 || kind == 6) {
         if (normal.y > 0.5f) {

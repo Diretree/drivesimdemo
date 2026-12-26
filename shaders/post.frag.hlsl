@@ -1,11 +1,14 @@
 // Финальный проход: HDR-яркость -> отображаемый цвет.
 #include "mesh.hlsli"
+#include "sky.hlsli"
 
 Texture2D<float4> hdrScene : register(t2);
 Texture2D<float4> bloomTexture : register(t3);
 SamplerState postSampler : register(s2);
 Texture2D<float> ssaoTexture : register(t6);
 Texture2D<float4> ambientTexture : register(t7);
+Texture2D<float4> normalBuffer : register(t4);
+Texture2D<float> depthBuffer : register(t5);
 
 float3 AcesFitted(float3 x)
 {
@@ -83,6 +86,56 @@ float3 ApplyFxaa(float2 uv, float3 center)
     return (lumaWider < lumaMin || lumaWider > lumaMax) ? inner : wider;
 }
 
+// SSR: в перспективной проекции 1/w после обратного преобразования даёт
+// расстояние вдоль оси камеры. Сравниваем глубины в метрах, а не в шкале D24.
+float3 WetReflection(int2 pixel, float2 uv, float3 base)
+{
+    const float4 surface = normalBuffer.Load(int3(pixel, 0));
+    if (surface.a <= 1) return base;
+    const float depth = depthBuffer.Load(int3(pixel, 0));
+    const float4 world = mul(float4(uv * float2(2, -2) + float2(-1, 1), depth, 1), invViewProj);
+    const float3 start = world.xyz / world.w;
+    const float3 incident = normalize(start - cameraPosition);
+    const float3 ray = reflect(incident, normalize(surface.xyz));
+    const float3 sky = SkyRadiance(ray, daylight, toSun);
+    float3 reflected = sky;
+    uint width, height;
+    depthBuffer.GetDimensions(width, height);
+    // Уплотняем пробы у машины и уточняем первое пересечение делением пополам.
+    float lo = 0.04f;
+    float hi = 0;
+    float2 hit = 0;
+    float gap = 0;
+    [loop]
+    for (int i = 1; i <= 32; ++i) {
+        const float distance = hi > 0 ? (lo + hi) * 0.5f : 0.12f * i + 0.055f * i * i;
+        const float4 probe = mul(float4(start + distance * ray, 1), viewProj);
+        if (probe.w <= 0) break;
+        const float2 ndc = probe.xy / probe.w;
+        if (any(abs(ndc) >= 1)) break;
+        const float2 sampleUv = ndc * float2(0.5f, -0.5f) + 0.5f;
+        const float z = depthBuffer.Load(int3(sampleUv * float2(width, height), 0));
+        const float sceneDepth = rcp(mul(float4(ndc, z, 1), invViewProj).w);
+        if (probe.w > sceneDepth && z < 1) {
+            hi = distance;
+            hit = sampleUv;
+            gap = probe.w - sceneDepth;
+        } else {
+            lo = distance;
+        }
+        if (hi > 0 && hi - lo < 0.06f) break;
+    }
+    if (hi > 0) {
+        const float2 border = min(hit, 1 - hit);
+        const float confidence = smoothstep(0, 0.06f, min(border.x, border.y))
+                               * (1 - smoothstep(0.25f, 1.2f, gap)) * (1 - smoothstep(10, 32, hi));
+        reflected = lerp(sky, hdrScene.SampleLevel(postSampler, hit, 0).rgb, confidence);
+    }
+    // При скользящем взгляде вода сильнее отражает свет (Френель).
+    const float weight = (surface.a - 1) * (0.12f + 0.52f * pow(saturate(1 + incident.y), 5));
+    return lerp(base, reflected, weight);
+}
+
 float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
 {
     const float4 scene = hdrScene.Load(int3(uint2(position.xy), 0));
@@ -91,5 +144,11 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
         return scene;
     }
     const float3 color = ToDisplay(scene.rgb, uv);
-    return float4(fxaaEnabled > 0.5f ? ApplyFxaa(uv, color) : color, scene.a);
+    float3 result = fxaaEnabled > 0.5f ? ApplyFxaa(uv, color) : color;
+    // Один луч на пиксель лужи. Пробы соседей FXAA повторно его не запускают.
+    if (wetRoad > 0) {
+        const float3 reflected = WetReflection(int2(position.xy), uv, scene.rgb);
+        result += ToDisplay(reflected, uv) - color;
+    }
+    return float4(result, scene.a);
 }

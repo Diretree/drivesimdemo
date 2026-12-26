@@ -59,7 +59,8 @@ struct FrameConstants // b0 — обновляется раз в кадр
     float bloomEnabled;
     float fxaaEnabled;
     float ssaoEnabled;
-    float ssaoPadding[3];
+    float wetRoad;
+    float padding[2];
 };
 
 // Второй поток вершин: одна запись на экземпляр. Порядок строк и параметров
@@ -91,6 +92,7 @@ static_assert(offsetof(FrameConstants, useAces) == 404);
 static_assert(offsetof(FrameConstants, bloomEnabled) == 408);
 static_assert(offsetof(FrameConstants, fxaaEnabled) == 412);
 static_assert(offsetof(FrameConstants, ssaoEnabled) == 416);
+static_assert(offsetof(FrameConstants, wetRoad) == 420);
 static_assert(offsetof(InstanceData, worldInvTranspose) == 64);
 static_assert(offsetof(InstanceData, baseColor) == 128);
 static_assert(offsetof(InstanceData, material) == 144);
@@ -268,6 +270,7 @@ private:
     bool debugGeometry_ = false;
     bool ssaoEnabled_ = true;
     bool cloudsEnabled_ = true;
+    bool wetRoad_ = false;
     bool useAces_ = false;
     bool bloomEnabled_ = true;
     bool fxaaEnabled_ = true;

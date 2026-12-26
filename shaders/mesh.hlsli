@@ -23,7 +23,8 @@ cbuffer PerFrame : register(b0)
     float bloomEnabled;
     float fxaaEnabled;
     float ssaoEnabled;
-    float3 ssaoPadding;
+    float wetRoad;
+    float2 padding;
 };
 
 // Оба VS используют один input layout. Даже если для тени достаточно

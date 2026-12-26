@@ -278,7 +278,7 @@ void Device::CreateDepthBuffer()
 void Device::CreateNormalBuffer()
 {
     // RGBA16F хранит отрицательные и положительные компоненты мировой нормали.
-    // Альфа = 0 обозначает фон, альфа = 1 — поверхность сцены.
+    // Альфа = 0 обозначает фон, 1 — поверхность, 1 + маска SSR — лужи.
     D3D11_TEXTURE2D_DESC desc {};
     desc.Width = width_;
     desc.Height = height_;

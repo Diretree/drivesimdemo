@@ -141,6 +141,7 @@ bool Game::OnInit()
             SetCityView({-178, 2.2f, -194}, -1.18f, 0.02f);
         }
         timeRunning_ = !profiling_ && !screenshotRequested_;
+        wetRoad_ = commandLine.find(L"--wet") != std::wstring::npos;
         if (commandLine.find(L"--night") != std::wstring::npos) SetTimeOfDay(22);
         else if (commandLine.find(L"--sunset") != std::wstring::npos) SetTimeOfDay(17.6f);
         if (simulation_ && !screenshotRequested_ && commandLine.find(L"--no-sound") == std::wstring::npos) {
@@ -836,6 +837,7 @@ void Game::HandleCameraInput(float deltaTime)
     // В городе перемотка идёт по суточной траектории, в демо меняем высоту.
     if (cityLoaded_) {
         if (input_.IsKeyJustPressed('T')) timeRunning_ = !timeRunning_;
+        if (input_.IsKeyJustPressed('P')) wetRoad_ = !wetRoad_;
         const int seek = int(input_.IsKeyDown(VK_F7)) - int(input_.IsKeyDown(VK_F6));
         if (seek) SetTimeOfDay(hour_ + seek * deltaTime * 2.f);
     } else {
@@ -995,6 +997,7 @@ void Game::OnRender()
     const float directLight = std::clamp(frameConstants.toSun.y / 0.12f, 0.0f, 1.0f);
     const float sunset = 1.0f - std::clamp(frameConstants.toSun.y / 0.35f, 0.0f, 1.0f);
     frameConstants.daylight = daylight;
+    frameConstants.wetRoad = wetRoad_ ? 1.f : 0.f;
     frameConstants.cloudsEnabled = cloudsEnabled_ ? 1.0f : 0.0f;
     frameConstants.useAces = useAces_ ? 1.0f : 0.0f;
     frameConstants.bloomEnabled = bloomEnabled_ ? 1.0f : 0.0f;
@@ -1173,6 +1176,10 @@ void Game::DrawPostProcess()
     context->PSSetShaderResources(6, 1, &ssao);
     ID3D11ShaderResourceView* ambient = ssaoEnabled_ && !debugNormals_ ? device_.AmbientView() : nullptr;
     context->PSSetShaderResources(7, 1, &ambient);
+    if (wetRoad_) {
+        ID3D11ShaderResourceView* geometry[] = {device_.GeometryNormalView(), device_.GeometryDepthView()};
+        context->PSSetShaderResources(4, 2, geometry);
+    }
     ID3D11SamplerState* sampler = device_.PostSampler();
     context->PSSetSamplers(2, 1, &sampler);
     ID3D11Buffer* frame = frameConstants_.Get();
@@ -1205,6 +1212,7 @@ void Game::DrawDebugUI()
                 ImGui::Checkbox("Run clock (T)", &timeRunning_);
                 if (ImGui::SliderFloat("Hour", &hour_, 0, 23.99f, "%.2f")) SetTimeOfDay(hour_);
                 ImGui::SliderFloat("Day (min)", &dayMinutes_, 1, 60, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+                ImGui::Checkbox("Wet road (P)", &wetRoad_);
                 ImGui::SeparatorText("Renderer");
             }
             ImGui::Text("FPS: %.1f", currentFps_);
