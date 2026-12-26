@@ -18,6 +18,9 @@ bool Game::BuildCar()
     using namespace DirectX;
     using dsim::Surface;
     const std::filesystem::path folder = ExeDirectory() + L"assets\\vesta";
+    if (!plateTexture_.LoadFromFile(device_.D3DDevice(), device_.Context(),
+                                    (folder / "plate.png").wstring(),
+                                    dsim::gfx::TextureColorSpace::kSrgb)) return false;
     try {
         std::ifstream file(folder / "model.json");
         const auto parts = nlohmann::json::parse(file);
@@ -39,6 +42,7 @@ bool Game::BuildCar()
             dsim::Material material(type, {rgb[0],rgb[1],rgb[2],1}, part.at("roughness").get<float>());
             material.pbr.metallic = part.at("metal").get<float>();
             material.pbr.coat = part.value("coat", 0.f);
+            if (type == Surface::kPlate) material.albedoTexture = &plateTexture_;
             const bool wheel = part.at("wheel").get<bool>();
             bodyLoaded |= !wheel;
             wheelsLoaded |= wheel;

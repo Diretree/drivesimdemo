@@ -170,6 +170,7 @@ SurfaceData ReadSurface(VertexOutput input)
         output.normal.a = 0.55f + 0.4f * saturate(input.surface.w);
     } else if (kind == 13) {
         // Светлая эмаль и подсветка номерного знака в сумерках.
+        color *= albedoTexture.Sample(albedoSampler, input.uv).rgb;
         emission = lerp(0.52f, 0.20f, daylight);
     }
     // Непрозрачная геометрия: свободный канал A хранит силу самосвечения.

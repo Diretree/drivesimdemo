@@ -301,7 +301,7 @@ path('Rear wiper',seal,lambda t:screen(False,.61*t,.17,.028),.012)
 oval('Wiper hub',black,screen(False,0,.17,.014),(.032,.035,.025))
 
 # Остальные части сцены используют те же поверхности привязки и материалы.
-for module in ('details','wheels','studio'):
+for module in ('details','plate','wheels','studio'):
     script = Path(__file__).with_name(module+'.py')
     exec(compile(script.read_text('utf-8'),str(script),'exec'))
 

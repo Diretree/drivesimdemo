@@ -28,6 +28,7 @@ for layer in car.children:
         reverse = matrix.determinant() > 0
         positions = [matrix @ vert.co for vert in data.vertices]
         normals = data.corner_normals
+        uv = data.uv_layers.active if ob.active_material.get('effect') == 'plate' else None
         for tri in data.loop_triangles:
             if tri.area < 1.e-12:
                 continue
@@ -36,7 +37,9 @@ for layer in car.children:
             for corner in (reversed(tuple(tri.loops)) if reverse else tri.loops):
                 p = positions[data.loops[corner].vertex_index]
                 n = (normal_matrix @ normals[corner].vector).normalized()
-                vertex = struct.pack('<8f',p.x,p.z,p.y,n.x,n.z,n.y,0,0)
+                # В DirectX начало текстурных координат слева вверху.
+                u,v = uv.data[corner].uv if uv else (0,1)
+                vertex = struct.pack('<8f',p.x,p.z,p.y,n.x,n.z,n.y,u,1-v)
                 indices.append(table.setdefault(vertex,len(table)))
         evaluated.to_mesh_clear()
 

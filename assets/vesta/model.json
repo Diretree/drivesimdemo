@@ -147,24 +147,11 @@
     "wheel": false,
     "effect": "plate",
     "color": [
-      0.97,
-      0.97,
-      0.94
+      1.0,
+      1.0,
+      1.0
     ],
-    "roughness": 0.41,
-    "coat": 0.0,
-    "metal": 0.0
-  },
-  {
-    "mesh": "BodyFlagBlue",
-    "wheel": false,
-    "effect": "solid",
-    "color": [
-      0.018,
-      0.075,
-      0.53
-    ],
-    "roughness": 0.53,
+    "roughness": 0.43,
     "coat": 0.0,
     "metal": 0.0
   },

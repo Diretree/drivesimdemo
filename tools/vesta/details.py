@@ -108,57 +108,25 @@ for s in (-1,1):
     for u in (.34,.90):
         oval('Park sensor',trim,end(False,s*u,.575,.004),(.012,.006,.012),12)
 
-# Начертание по координатам штрихов. У восьмёрки две замкнутые петли.
+# Объёмные заводские шильдики. Знаки регистрации рисуются в plate.py.
 letters = {
-    'Н':['0009','5059','0454'], 'Е':['50000959','0444'], 'К':['0009','0550','2459'],
-    '8':['104051534414030110','144455584919080514'],
-    '3':['01104051534424','445558491908'], '7':['005019'],
-    '6':['51402011030819495855441404'], 'R':['09004051534404','2459'],
-    'U':['000819495850'], 'S':['514010010314445558491908'],
+    'R':['09004051534404','2459'], 'S':['514010010314445558491908'],
     'L':['000959'],'A':['09203059','1646'],'D':['09003051583909'],
     'V':['00293950'],'E':['50000959','0444'],'T':['0050','2029'],'C':['5140100108194958'],
     'O':['104051584919080110'],
 }
 
-def lettering(text,x,y,z,w,h,stroke,mat,sign=1,spacing=1.36):
+def lettering(text,x,z,w,h,stroke,mat,spacing=1.36):
     for i,ch in enumerate(text):
         left = x + w*((i-(len(text)-1)/2)*spacing-.5)
         for path_data in letters[ch]:
             pts = []
             for a,b in zip(path_data[::2],path_data[1::2]):
-                px,pz = sign*(left+w*int(a)/5),z+h*(.5-int(b)/9)
-                py = end(False,px/width(tail,pz),pz,stroke)[1] if y is None else y
+                px,pz = left+w*int(a)/5,z+h*(.5-int(b)/9)
+                py = end(False,px/width(tail,pz),pz,stroke)[1]
                 pts.append((px,py,pz))
-            if y is None:
-                line('Letter '+ch,mat,pts,stroke)
-            else:
-                # Тонкий рельеф знака: объёмный круглый штрих с ребра
-                # заслонял соседние цифры при осмотре под острым углом.
-                ob = line('Letter '+ch,mat,[(a,0,c) for a,_,c in pts],stroke)
-                ob.location.y = y
-                ob.scale.y = .15
+            line('Letter '+ch,mat,pts,stroke)
 
-lettering('LADA',0,None,1.019,.034,.043,.005,chrome,spacing=3.63)
-lettering('VESTA',-.394,None,.783,.018,.024,.0027,chrome,spacing=1.62)
-lettering('CROSS',.394,None,.783,.018,.024,.0027,chrome,spacing=1.62)
-group('07 Registration')
-plate = material('Enamel',(.97,.97,.94),.41,0,0,'plate',.22)
-blue = material('FlagBlue',(.018,.075,.53),.53)
-for front in (False,True):
-    # Знак 520×112 мм. При взгляде спереди правая часть таблички идёт к -X.
-    sign = -1 if front else 1
-    y = 2.159 if front else -2.172
-    h = .427 if front else .844
-    box('Plate holder',seal,(0,y+sign*.012,h),(.549,.042,.142),.011)
-    box('Frame',seal,(0,y-sign*.011,h),(.52,.01,.112),.004)
-    box('Н838ЕК 763',plate,(0,y-sign*.017,h),(.511,.004,.103),.0019)
-    ink = y-sign*.02
-    box('Region rule',seal,(sign*.107,ink,h),(.003,.002,.102))
-    lettering('Н',-.22,ink,h-.006,.036,.059,.0054,seal,sign)
-    lettering('838',-.104,ink,h,.041,.078,.0059,seal,sign,1.39)
-    lettering('ЕК',.047,ink,h-.006,.036,.059,.0054,seal,sign,1.47)
-    lettering('763',.181,ink,h+.016,.031,.053,.0044,seal,sign,1.41)
-    lettering('RUS',.149,ink,h-.031,.014,.017,.0018,seal,sign,1.44)
-    box('Flag border',seal,(sign*.216,ink,h-.031),(.047,.002,.027))
-    for j,mat in enumerate((plate,blue,red)):
-        box('Tricolour',mat,(sign*.216,ink-sign*.0015,h-.023+j*(-.008)),(.044,.001,.008))
+lettering('LADA',0,1.019,.034,.043,.005,chrome,spacing=3.63)
+lettering('VESTA',-.394,.783,.018,.024,.0027,chrome,spacing=1.62)
+lettering('CROSS',.394,.783,.018,.024,.0027,chrome,spacing=1.62)
