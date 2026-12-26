@@ -30,7 +30,7 @@ struct Assembly
     std::vector<RenderObject>& objects;
     const dsim::Mesh* box;
     XMMATRIX placement;
-    BoundingBox bounds {};
+    BoundingBox bounds {{0, 0, 0}, {0, 0, 0}};
 
     void Part(XMFLOAT3 size, XMFLOAT3 center, XMFLOAT4 color, float range,
               Surface surface = Surface::kSolid) const
@@ -161,6 +161,7 @@ void Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
     }
     BoundingBox bounds;
     BoundingBox::CreateFromPoints(bounds, XMLoadFloat3(&lower), XMLoadFloat3(&upper));
+    if (simulation_) mapBuildings_.push_back({ring, bounds});
     const auto* landmark = std::find_if(std::begin(kLandmarks), std::end(kLandmarks),
         [&](const auto& entry) { return entry.id == building.id; });
     const bool named = landmark != std::end(kLandmarks) && landmark->edge < ring.size();

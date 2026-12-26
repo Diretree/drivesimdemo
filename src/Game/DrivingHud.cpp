@@ -83,7 +83,11 @@ void Game::DrawDrivingHud()
             draw->AddLine(project(path[i - 1]), project(path[i]), IM_COL32(76, 105, 109, 255), scale);
         }
     }
-    for (const auto& ring : mapBuildings_) {
+    for (const auto& [ring, bounds] : mapBuildings_) {
+        // Отсекаем невидимые дома до триангуляции в ImGui. От стрелки
+        // до границ карты 112 пикселей по ширине, до 59 по высоте.
+        if (std::abs(bounds.Center.x - x) > bounds.Extents.x + 112 / 0.7f ||
+            std::abs(bounds.Center.z - z) > bounds.Extents.z + 59 / 0.7f) continue;
         for (const auto& p : ring) draw->PathLineTo(project(p));
         draw->PathFillConcave(IM_COL32(96, 123, 134, 255));
     }

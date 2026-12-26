@@ -9,6 +9,7 @@
 #include <functional>
 #include <format>
 #include <numeric>
+#include <tuple>
 
 namespace game {
 namespace {
@@ -73,10 +74,18 @@ bool Game::InitInstances()
     if (renderObjects_.empty() || renderObjects_.size() > UINT_MAX / sizeof(InstanceData)) {
         return false;
     }
-    // Сортируем один раз: отбор видимых объектов сохраняет порядок групп.
-    std::sort(renderObjects_.begin(), renderObjects_.end(), [](const auto& a, const auto& b) {
+    // Внутри пары меш/текстура собираем рядом детали одного дома с одинаковой
+    // дальностью. Границы скопированы при создании деталей — сравниваем точно.
+    const auto detailKey = [](const RenderObject& object) {
+        const auto& c = object.lodBounds.Center;
+        const auto& e = object.lodBounds.Extents;
+        return std::tie(c.x, c.y, c.z, e.x, e.y, e.z, object.maxDistance);
+    };
+    std::sort(renderObjects_.begin(), renderObjects_.end(), [&](const auto& a, const auto& b) {
         if (a.mesh != b.mesh) return std::less<>{}(a.mesh, b.mesh);
-        return std::less<>{}(a.material.albedoTexture, b.material.albedoTexture);
+        if (a.material.albedoTexture != b.material.albedoTexture)
+            return std::less<>{}(a.material.albedoTexture, b.material.albedoTexture);
+        return detailKey(a) < detailKey(b);
     });
     for (auto& object : renderObjects_) {
         const float determinant = XMVectorGetX(XMMatrixDeterminant(object.world));
@@ -101,6 +110,19 @@ bool Game::InitInstances()
             { static_cast<float>(m.surface), XMMatrixIsIdentity(object.world) ? 0.0f : 1.0f, 0, 0 }
         };
     }
+    // Кузов, колёса и следы меняют координаты независимо друг от друга.
+    const auto fixed = [](const RenderObject& o) {
+        return o.carNode < 0 && o.material.surface != dsim::Surface::kSkid;
+    };
+    for (const auto& object : renderObjects_) {
+        if (!detailGroups_.empty() && fixed(object) && fixed(*detailGroups_.back().first) &&
+            detailKey(object) == detailKey(*detailGroups_.back().first)) {
+            ++detailGroups_.back().count;
+        } else {
+            detailGroups_.push_back({&object, 1});
+        }
+    }
+    dsim::LogWrite(dsim::LogLevel::Info, std::format("Scene LOD groups: {}", detailGroups_.size()));
     nearby_.reserve(renderObjects_.size());
     visible_.reserve(renderObjects_.size());
     D3D11_BUFFER_DESC desc {};
@@ -119,11 +141,10 @@ void Game::SelectDetailLevels(const DirectX::XMFLOAT3& eye)
     // Общий выбор LOD для геометрии и всех карт теней: скрытый балкон
     // нигде не бросает тень и расстояние считаем один раз за кадр.
     nearby_.clear();
-    for (const auto& object : renderObjects_) {
-        if (object.maxDistance < 0) continue;
-        if (!culling_ || DistanceSquared(object.lodBounds, eye) <= object.maxDistance * object.maxDistance) {
-            nearby_.push_back(&object);
-        }
+    for (const auto& [first, count] : detailGroups_) {
+        const float range = first->maxDistance;
+        if (range < 0 || (culling_ && DistanceSquared(first->lodBounds, eye) > range * range)) continue;
+        for (size_t i = 0; i < count; ++i) nearby_.push_back(first + i);
     }
     sceneStats_.distant = static_cast<uint32_t>(renderObjects_.size() - nearby_.size());
 }

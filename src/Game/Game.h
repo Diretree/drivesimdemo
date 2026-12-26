@@ -110,7 +110,7 @@ struct RenderObject
     dsim::Material material;
     float maxDistance = 3600.0f; // мелкие детали скрываем раньше основной геометрии
     // У деталей одного здания общая граница переключения LOD.
-    DirectX::BoundingBox lodBounds {};
+    DirectX::BoundingBox lodBounds {{0, 0, 0}, {0, 0, 0}};
     // Для статической сцены рассчитываем один раз при загрузке.
     DirectX::BoundingBox bounds {};
     InstanceData instance {};
@@ -221,6 +221,13 @@ private:
     dsim::gfx::ConstantBuffer streetLightBuffer_;
     std::vector<DirectX::XMFLOAT3> lamps_;
     dsim::ComPtr<ID3D11Buffer> instanceBuffer_;
+    // Непрерывные участки renderObjects_ с общей границей переключения LOD.
+    struct DetailGroup
+    {
+        const RenderObject* first;
+        size_t count;
+    };
+    std::vector<DetailGroup> detailGroups_;
     std::vector<const RenderObject*> nearby_;
     std::vector<const RenderObject*> visible_;
     DrawStats sceneStats_, shadowStats_;
@@ -261,7 +268,12 @@ private:
     float chaseYaw_ = 0;
     float lookAround_ = 0;
     bool showRenderSettings_ = false;
-    std::vector<std::vector<DirectX::XMFLOAT2>> mapBuildings_;
+    struct MapBuilding
+    {
+        std::vector<DirectX::XMFLOAT2> ring;
+        DirectX::BoundingBox bounds;
+    };
+    std::vector<MapBuilding> mapBuildings_;
     std::vector<std::vector<DirectX::XMFLOAT2>> mapPaths_;
     bool handbrake_ = false;
     bool timeRunning_ = false;

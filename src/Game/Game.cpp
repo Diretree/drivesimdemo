@@ -628,7 +628,6 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
         renderObjects_.push_back({ prism, world,
             { shop ? Surface::kShop : Surface::kFacade, color } });
         AddBuildingDetails(building, height, box);
-        if (simulation_) mapBuildings_.push_back(ring);
         if (simulation_ && !simulation_->AddBuilding(ring, height)) {
             dsim::LogWrite(dsim::LogLevel::Error, "PhysX: failed to create building walls");
             return false;
