@@ -173,7 +173,6 @@ def width(y,h):
     # по скруглению, ниже плечевой линии сохраняем почти плоскую панель.
     bottom = .052+.031*taper
     x = .862-.053*taper-bottom*smooth(.57,.215,h)-.052*smooth(shoulder,belt(y)+.048,h)
-    x -= .031*smooth(cowl,1.3,y)*smooth(belt(y)-.084,belt(y)+.014,h)
     x -= .024*smooth(1.59,2.025,-y)*smooth(.836,1.103,h)
     x += .012*exp(-((h-shoulder)/.088)**2)+.012*exp(-((abs(y)-axle)/.51)**2)*smooth(1,.75,h)
     # Две пары складок: от вершины вниз к арке и вверх к поясу.
@@ -195,6 +194,12 @@ def width(y,h):
     # Излом заднего крыла от верхней кромки арки к нижнему краю фонаря.
     x -= .014*smooth(1.46,1.87,-y)*exp(-((h-.72+.32*(y+1.57))/.048)**2)
     x -= .004*exp(-((h-.424+.024*y)/.042)**2)*smooth(1.05,.74,abs(y))
+    # На самом верху крыла единая дуга кромки капота. Если продолжать
+    # сюда расширение над колесом, оно даёт волну на линии разъёма.
+    if y>cowl:
+        edge = cubic(.8207,.814,.794,.7791,(y-cowl)/(nose-cowl))
+        depth = belt(y)-h
+        x = mix(x,edge+.73*depth,smooth(.103,0,depth)*smooth(cowl,cowl+.15,y))
     # Мягкое ограничение ширины без плоских пятен на вершине крыла.
     return .878 - .003*math.log1p(exp((.878-x)/.003))
 
@@ -207,6 +212,8 @@ def underside(y):
 
 def brow(a):
     # Общая линия стыка капота с решёткой и верхом фары.
+    if a>1:
+        return belt(nose-.84*(a-1))
     inner = .793+.012*a*a
     return mix(inner,belt(nose),smooth(.439,1,a))
 
@@ -227,7 +234,9 @@ def fascia(u,h,lift=0):
     # Площадка знака сопряжена с поясом бампера.
     reach += .013*smooth(.387,.452,h)*smooth(.577,.513,h)*(1-smooth(.2,.44,a))
     turn = .535*a*a+.465*a**5
-    y = mix(reach,nose,turn)+.033*exp(-((h-.591)/.091)**2)*smooth(.46,.79,a)*(1-a**9)
+    y = mix(reach,nose,turn)+.031*exp(-((h-.59)/.105)**2)*smooth(.46,.78,a)*(1-a**9)
+    # Вогнутая площадка противотуманной фары между двумя плечами скобы.
+    y -= .018*exp(-((h-.478)/.062)**2)*smooth(.57,.8,a)*smooth(.97,.855,a)
     angle = pi/2*smooth(.59,1,a)
     return (math.copysign(x+lift*sin(angle),u),y+lift*cos(angle),h)
 
@@ -302,7 +311,7 @@ def hood(u,v):
     return (x,y,z)
 
 def hood_joint(v):
-    return .977-.025*(1-v)**9
+    return .977-.025*(1-v)**12
 
 group('01 Body')
 hoodCols,hoodRows = 96,32
@@ -346,6 +355,10 @@ for s in (-1,1):
     breaks = [tail,-axle-arch,-axle+arch,axle-arch,axle+arch,nose]
     for j,(a,b) in enumerate(zip(breaks,breaks[1:])):
         def sheet(u,v):
+            # Равномерный угловой шаг на дуге уменьшает вытягивание
+            # треугольников у вертикальных концов арки.
+            if j%2:
+                u = .5-.5*cos(pi*u)
             y = mix(a,b,u)
             # Совпадающие ряды вершин по обе стороны стыка устраняют
             # светлые щели на крыльях, особенно заметные на выштамповке.

@@ -3,7 +3,8 @@ layer = bpy.data.collections.new('Studio')
 scene.collection.children.link(layer)
 scene.world = bpy.data.worlds.new('Studio world')
 scene.world.use_nodes = True
-scene.world.node_tree.nodes.get('Background').inputs[0].default_value = (.19,.215,.255,1)
+scene.world.node_tree.nodes.get('Background').inputs[0].default_value = (.145,.167,.195,1)
+scene.view_settings.exposure = -.25
 floor = material('Floor',(.115,.128,.145),.36)
 box('Floor',floor,(0,0,-.05),(200,200,.1))
 for i,(pos,watts,width,length) in enumerate([
@@ -15,7 +16,7 @@ for i,(pos,watts,width,length) in enumerate([
     # Широкий заполняющий свет не перекрывает отражения на стекле.
     # Форму крыши и боковин подчёркивают узкие полосы бокового света.
     ob = bpy.data.objects.new('Softbox',lamp)
-    if i != 5:
+    if i not in (2,5):
         ob.visible_glossy = False
     layer.objects.link(ob)
     ob.location = pos
