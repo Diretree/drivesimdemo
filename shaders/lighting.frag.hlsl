@@ -33,7 +33,7 @@ float3 Headlights(float3 position, float3 normal)
     float light = 0;
     [unroll]
     for (int i = 0; i < 2; ++i) {
-        const float3 beam = delta - carRight.xyz * (i == 0 ? -0.68f : 0.68f);
+        const float3 beam = delta - carRight.xyz * (i == 0 ? -0.69f : 0.69f);
         const float across = abs(dot(beam, carRight.xyz)) / along;
         const float cone = 1 - smoothstep(0.10f, 0.48f, across);
         light += cone * saturate(dot(normal, -normalize(beam)));
