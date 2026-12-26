@@ -97,6 +97,11 @@ FragmentOutput main(VertexOutput input)
         }
     } else if (kind == 7) {
         emission = 7 * (1 - smoothstep(0, 0.8f, daylight));
+    } else if (kind == 8) {
+        // Неоднородная листва: крупные пятна и мелкая фактура вблизи.
+        float2 p = xz + input.worldPosition.y * float2(0.76f, -0.57f);
+        color *= 0.64f + 0.72f * Noise(p * 1.8f) +
+            (Noise(p * 9) - 0.5f) * saturate(1 - length(fwidth(p)) * 6);
     }
     // Непрозрачная геометрия: свободный канал A хранит силу самосвечения.
     output.albedo = float4(color, emission);

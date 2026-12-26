@@ -120,6 +120,9 @@ struct DrawStats
     uint32_t outside = 0;
 };
 
+// b1 в lighting.frag.hlsl: позиция и вес восьми ближайших ламп.
+using StreetLights = std::array<DirectX::XMFLOAT4, 8>;
+
 class Game : public dsim::App
 {
 protected:
@@ -141,6 +144,8 @@ private:
     bool BuildCityScene(const dsim::CityBlock& block);
     void AddBuildingDetails(const dsim::CityBuilding& building, float height, const dsim::Mesh* box);
     void AddStage(const dsim::CityGreenArea& area, const dsim::Mesh* box, float height);
+    bool AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box, float roadY);
+    void UpdateStreetLights(const FrameConstants& frame);
     // Демо-сцена M2–M7: земля 200×200, кубы, сферы, куб из файла .dsmesh.
     bool BuildDemoScene();
     // Загружает меш на GPU, запоминает в meshes_, возвращает указатель.
@@ -195,6 +200,8 @@ private:
     dsim::gfx::Texture checkerTexture_;
     dsim::gfx::Texture stripesTexture_;
     dsim::gfx::ConstantBuffer frameConstants_;  // b0: камера, режим и свет
+    dsim::gfx::ConstantBuffer streetLightBuffer_;
+    std::vector<DirectX::XMFLOAT3> lamps_;
     dsim::ComPtr<ID3D11Buffer> instanceBuffer_;
     std::vector<const RenderObject*> visible_;
     DrawStats sceneStats_, shadowStats_;

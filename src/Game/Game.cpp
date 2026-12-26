@@ -215,7 +215,8 @@ bool Game::InitGraphics()
 
     // --- 4. Общие параметры кадра (b0) ---
     if (!frameConstants_.Create(device_.D3DDevice(), device_.Context(),
-                                sizeof(FrameConstants))) {
+                                sizeof(FrameConstants)) ||
+        !streetLightBuffer_.Create(device_.D3DDevice(), device_.Context(), sizeof(StreetLights))) {
         return false;
     }
 
@@ -545,19 +546,12 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
         ++buildingIndex;
     }
 
-    // --- 6. Скамейки: кубы на бульваре ---
-    // Ориентация осевая: в данных нет yaw — для блук-аута приемлемо.
+    // --- 6. Озеленение и уличная мебель ---
     dsim::LogWrite(dsim::LogLevel::Info, std::format("Instanced building shells: {}", boxCount));
-    for (const dsim::CityBench& bench : block.benches) {
-        // Сиденье 1.8 × 0.5 м, высота 0.6 м; стоит поверх бульвара.
-        const auto world = DirectX::XMMatrixScaling(1.8f, 0.6f, 0.5f) *
-            DirectX::XMMatrixTranslation(bench.x, kBoulevardY + 0.3f, bench.z);
-        renderObjects_.push_back({ box, world,
-            { Surface::kSolid, { 0.45f, 0.20f, 0.065f, 1.0f } }, 250.0f });
-    }
+    if (!AddStreetDetails(block, box, kBoulevardY)) return false;
 
     dsim::LogWrite(dsim::LogLevel::Info, std::format(
-        "City blockout: {} buildings, {} green areas, {} boulevards, "
+        "City: {} buildings (including stage), {} green areas, {} boulevards, "
         "{} paths, {} benches",
         block.buildings.size(), block.greenAreas.size(),
         block.boulevards.size(), block.paths.size(), block.benches.size()));
@@ -924,6 +918,7 @@ void Game::OnRender()
         0.020f + 0.170f * daylight,
         0.040f + 0.220f * daylight
     };
+    UpdateStreetLights(frameConstants);
     frameConstants.shadowTexel = shadowsEnabled_ ? 1.0f / dsim::kShadowSize : 0.0f;
     if (shadowsEnabled_ || debugShadow_) {
         frameConstants.cascadeEnds = cityLoaded_ ? dsim::kCityCascadeEnds : dsim::kCascadeEnds;
@@ -991,6 +986,8 @@ void Game::DrawLighting()
     context->PSSetShaderResources(8, 2, materials);
     ID3D11Buffer* frame = frameConstants_.Get();
     context->PSSetConstantBuffers(0, 1, &frame);
+    ID3D11Buffer* lights = streetLightBuffer_.Get();
+    context->PSSetConstantBuffers(1, 1, &lights);
     ID3D11SamplerState* shadowSampler = shadowSampler_.Get();
     context->PSSetSamplers(1, 1, &shadowSampler);
     context->IASetInputLayout(nullptr);

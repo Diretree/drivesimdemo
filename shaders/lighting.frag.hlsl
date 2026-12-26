@@ -9,6 +9,29 @@ Texture2D<float> depthBuffer : register(t5);
 Texture2D<float4> albedoBuffer : register(t8);
 Texture2D<float4> materialBuffer : register(t9);
 
+cbuffer StreetLights : register(b1)
+{
+    float4 lamps[8]; // xyz — положение, w — яркость с учётом времени суток и дальности
+};
+
+float3 LocalLight(float3 position, float3 normal)
+{
+    if (lamps[0].w <= 0) return 0;
+    float illumination = 0;
+    [unroll]
+    for (int i = 0; i < 8; ++i) {
+        float3 delta = lamps[i].xyz - position;
+        float d2 = max(dot(delta, delta), 1);
+        float3 direction = delta * rsqrt(d2);
+        // Лампа направлена вниз, мягкая граница пятна на расстоянии 17 м.
+        float falloff = saturate(1 - d2 / (17 * 17));
+        float cone = smoothstep(0.28f, 0.72f, direction.y);
+        illumination += lamps[i].w * saturate(dot(direction, normal)) * cone *
+                        falloff * falloff * 48 / d2;
+    }
+    return illumination * float3(1, 0.68f, 0.36f);
+}
+
 float SampleCascade(float3 worldPosition, uint cascade)
 {
     const float4 clip = mul(float4(worldPosition, 1.0f), lightViewProj[cascade]);
@@ -187,7 +210,7 @@ FragmentOutput main(float4 position : SV_Position)
         lighting = ShadeBlinnPhong(albedo.rgb, nDotL, nDotH, visibility, ambientLight,
                                    material.z, material.w, ambient);
     }
-    output.color = float4(lighting + albedo.rgb * albedo.a, 1.0f);
+    output.color = float4(lighting + albedo.rgb * (albedo.a + LocalLight(worldPosition, normal)), 1.0f);
     output.ambient = float4(ambient, 1.0f);
     return output;
 }
