@@ -38,10 +38,10 @@ FragmentOutput main(VertexOutput input)
     FragmentOutput output;
     const float3 normal = normalize(input.normal);
     output.normal = float4(normal, 1.0f);
-    output.material = float4(metallic, roughness, specularStrength, shininess);
-    float3 color = baseColor.rgb;
+    output.material = input.material;
+    float3 color = input.color.rgb;
     float emission = 0;
-    const uint kind = (uint)surfaceParams.x; // dsim::Surface
+    const uint kind = (uint)input.surface.x; // dsim::Surface
     const float2 xz = input.worldPosition.xz;
     const float2 metres = input.uv * 8; // масштаб из MeshFactory
     const float2 footprint = fwidth(metres);
@@ -83,7 +83,7 @@ FragmentOutput main(VertexOutput input)
             float frame = max(edge.x, edge.y);
             float pane = Coverage(max(frame, 0.035f - d.x), pixel);
             float detail = 1 - smoothstep(0.65f, 2.8f, pixel);
-            float seed = Hash(floor(cell) + floor(baseColor.rg * 100));
+            float seed = Hash(floor(cell) + floor(input.color.rg * 100));
             float3 glass = lerp(float3(0.036f, 0.067f, 0.088f), float3(0.20f, 0.32f, 0.41f), seed);
             float3 wall = color * (1 - 0.18f * Coverage(min(1.59f - d.x, 1.48f - d.y), pixel));
             if (shop && d.y > 1.18f) wall = float3(0.68f, 0.18f, 0.055f);
@@ -93,7 +93,7 @@ FragmentOutput main(VertexOutput input)
             emission = pane * lit * detail * 1.8f;
             color = lerp(color * (shop ? 0.55f : 0.77f), lerp(wall, glass, pane), detail);
             color *= lerp(0.48f, 1, smoothstep(0.58f, 0.65f, input.worldPosition.y));
-            output.material.y = lerp(roughness, 0.28f, pane * detail);
+            output.material.y = lerp(input.material.y, 0.28f, pane * detail);
         }
     } else if (kind == 7) {
         emission = 7 * (1 - smoothstep(0, 0.8f, daylight));

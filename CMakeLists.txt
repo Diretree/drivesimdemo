@@ -39,6 +39,7 @@ add_executable(dsim
     src/Engine/Scene/OrbitCamera.cpp
 
     src/Game/Game.cpp
+    src/Game/SceneInstances.cpp
 )
 
 # Исходники Engine/ и Game/ включаются как <Engine/Core/App.h>, <Game/Game.h>

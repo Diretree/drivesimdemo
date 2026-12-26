@@ -17,6 +17,7 @@
 #include <Engine/Scene/OrbitCamera.h>
 
 #include <DirectXMath.h>
+#include <DirectXCollision.h>
 
 #include <cstddef>
 #include <memory>
@@ -59,19 +60,18 @@ struct FrameConstants // b0 — обновляется раз в кадр
     float ssaoPadding[3];
 };
 
-struct ObjectConstants // b1 — обновляется для каждого объекта
+// Второй поток вершин: одна запись на экземпляр. Порядок строк и параметров
+// соответствует InstanceInput в mesh.hlsli и input layout в Game.cpp.
+struct InstanceData
 {
     DirectX::XMMATRIX world;
     DirectX::XMMATRIX worldInvTranspose;
     DirectX::XMFLOAT4 baseColor;
-    float specularStrength;
-    float shininess;
-    float metallic;
-    float roughness;
+    DirectX::XMFLOAT4 material;
     DirectX::XMFLOAT4 surface;
 };
 static_assert(sizeof(FrameConstants) == 432);
-static_assert(sizeof(ObjectConstants) == 176);
+static_assert(sizeof(InstanceData) == 176);
 static_assert(offsetof(FrameConstants, cameraPosition) == 64);
 static_assert(offsetof(FrameConstants, debugMode) == 76);
 static_assert(offsetof(FrameConstants, toSun) == 80);
@@ -89,24 +89,33 @@ static_assert(offsetof(FrameConstants, useAces) == 404);
 static_assert(offsetof(FrameConstants, bloomEnabled) == 408);
 static_assert(offsetof(FrameConstants, fxaaEnabled) == 412);
 static_assert(offsetof(FrameConstants, ssaoEnabled) == 416);
-static_assert(offsetof(ObjectConstants, worldInvTranspose) == 64);
-static_assert(offsetof(ObjectConstants, baseColor) == 128);
-static_assert(offsetof(ObjectConstants, specularStrength) == 144);
-static_assert(offsetof(ObjectConstants, shininess) == 148);
-static_assert(offsetof(ObjectConstants, metallic) == 152);
-static_assert(offsetof(ObjectConstants, roughness) == 156);
+static_assert(offsetof(InstanceData, worldInvTranspose) == 64);
+static_assert(offsetof(InstanceData, baseColor) == 128);
+static_assert(offsetof(InstanceData, material) == 144);
+static_assert(offsetof(InstanceData, surface) == 160);
 
 // Рендер-объект: меш + матрица мира + материал. Это минимальный «список сцены»:
 // на один меш могут ссылаться несколько рендер-объектов (разные трансформации
 // и материалы) — разделение «геометрия» (Mesh) и «экземпляр в сцене»
-// (RenderObject). В M8 список превратится в инстансинг, в M9+ — в граф сцены.
+// (RenderObject). Объекты с общим мешем и текстурой объединяем в один вызов.
 struct RenderObject
 {
     const dsim::Mesh* mesh = nullptr;
     DirectX::XMMATRIX world = DirectX::XMMatrixIdentity();
     dsim::Material material;
-    // Сцена статична: рассчитываем один раз в BuildScene после задания world.
-    DirectX::XMMATRIX worldInvTranspose = DirectX::XMMatrixIdentity();
+    float maxDistance = 3600.0f; // мелкие детали скрываем раньше основной геометрии
+    // Для статической сцены рассчитываем один раз при загрузке.
+    DirectX::BoundingBox bounds {};
+    InstanceData instance {};
+};
+
+struct DrawStats
+{
+    uint32_t draws = 0;
+    uint32_t vertices = 0;
+    uint32_t instances = 0;
+    uint32_t distant = 0;
+    uint32_t outside = 0;
 };
 
 class Game : public dsim::App
@@ -138,7 +147,10 @@ private:
     const dsim::Mesh* AddMesh(std::unique_ptr<dsim::Mesh> mesh);
     bool InitShadowMap();
     void RenderShadowMap(const FrameConstants& frameConstants);
-    void DrawScene();
+    void DrawScene(const FrameConstants& frame);
+    bool InitInstances();
+    void DrawInstances(const DirectX::XMMATRIX& viewProj, const DirectX::XMFLOAT3& eye,
+                       bool shadow, DrawStats& stats);
     void DrawLighting();
     void DrawSky();
     void DrawPostProcess();
@@ -180,7 +192,10 @@ private:
     dsim::gfx::Texture checkerTexture_;
     dsim::gfx::Texture stripesTexture_;
     dsim::gfx::ConstantBuffer frameConstants_;  // b0: камера, режим и свет
-    dsim::gfx::ConstantBuffer objectConstants_; // b1: трансформация и материал
+    dsim::ComPtr<ID3D11Buffer> instanceBuffer_;
+    std::vector<const RenderObject*> visible_;
+    DrawStats sceneStats_, shadowStats_;
+    bool culling_ = true;
     DirectionalLight sun_;
     // Угол высоты исходного направления (-0.4, 1, 0.6), в радианах.
     float sunElevation_ = 0.946f;

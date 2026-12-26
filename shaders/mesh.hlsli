@@ -1,4 +1,4 @@
-// Общая раскладка VS и PS. См. FrameConstants и ObjectConstants в Game.h.
+// Общая раскладка VS и PS. См. FrameConstants и InstanceData в Game.h.
 #pragma pack_matrix(row_major)
 
 static const uint kCascadeCount = 3;
@@ -26,16 +26,18 @@ cbuffer PerFrame : register(b0)
     float3 ssaoPadding;
 };
 
-cbuffer PerObject : register(b1)
+struct InstanceInput
 {
-    float4x4 world;
-    float4x4 worldInvTranspose;
-    float4 baseColor;
-    float specularStrength;
-    float shininess;
-    float metallic;
-    float roughness;
-    float4 surfaceParams;
+    float4 row0 : WORLD0;
+    float4 row1 : WORLD1;
+    float4 row2 : WORLD2;
+    float4 row3 : WORLD3;
+    float4 n0 : NORMALROW0;
+    float4 n1 : NORMALROW1;
+    float4 n2 : NORMALROW2;
+    float4 color : COLOR0;
+    float4 material : MATERIAL0;
+    float4 surface : SURFACE0;
 };
 
 // Растеризатор интерполирует мировую позицию, нормаль и UV для каждого пикселя.
@@ -45,4 +47,7 @@ struct VertexOutput
     float3 normal        : NORMAL;
     float2 uv            : TEXCOORD0;
     float3 worldPosition : TEXCOORD1;
+    nointerpolation float4 color : COLOR0;
+    nointerpolation float4 material : MATERIAL0;
+    nointerpolation float4 surface : SURFACE0;
 };

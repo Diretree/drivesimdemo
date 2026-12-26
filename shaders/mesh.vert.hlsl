@@ -32,9 +32,11 @@ struct VertexInput
     float2 uv       : TEXCOORD;
 };
 
-VertexOutput main(VertexInput input)
+VertexOutput main(VertexInput input, InstanceInput instance)
 {
     VertexOutput output;
+    const float4x4 world = float4x4(instance.row0, instance.row1, instance.row2, instance.row3);
+    const float3x3 worldInvTranspose = float3x3(instance.n0.xyz, instance.n1.xyz, instance.n2.xyz);
 
     // Цепочка local -> world -> clip. Строковая конвенция: mul(vector,
     // matrix), слева направо (поз * world * viewProj). Благодаря
@@ -49,6 +51,15 @@ VertexOutput main(VertexInput input)
     // Нормализуем в PS после интерполяции, перенос на нормаль не влияет.
     output.normal = mul(input.normal, (float3x3)worldInvTranspose);
     output.uv = input.uv;
+    output.color = instance.color;
+    output.material = instance.material;
+    output.surface = instance.surface;
+    // Для прямоугольных домов используем единичный куб. Переводим UV стены
+    // в тот же масштаб (8 м на повтор), что и у уникальных призм.
+    if ((instance.surface.x == 5 || instance.surface.x == 6) && instance.surface.y > 0) {
+        float width = abs(input.normal.x) > 0.5f ? length(instance.row2.xyz) : length(instance.row0.xyz);
+        output.uv = float2(input.uv.x * width, worldPosition.y) / 8;
+    }
 
     return output;
 }

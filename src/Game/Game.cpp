@@ -185,6 +185,11 @@ bool Game::InitGraphics()
     // position(12) + normal(12) + uv(8) = 32 байта на вершину, без padding.
     // Отличие от M1: POSITION — это float3 (локальные координаты меша),
     // а не float4 SV_Position (клип-пространство): вершины больше не «готовы».
+    // Слот 1 с шагом 1 продвигается при переходе к следующей копии меша.
+    const auto instanceRow = [](const char* semantic, UINT index, UINT offset) {
+        return D3D11_INPUT_ELEMENT_DESC{ semantic, index, DXGI_FORMAT_R32G32B32A32_FLOAT,
+                                         1, offset, D3D11_INPUT_PER_INSTANCE_DATA, 1 };
+    };
     const D3D11_INPUT_ELEMENT_DESC elements[] = {
         { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0,
           D3D11_INPUT_PER_VERTEX_DATA, 0 },
@@ -192,19 +197,20 @@ bool Game::InitGraphics()
           D3D11_INPUT_PER_VERTEX_DATA, 0 },
         { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 24,
           D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        instanceRow("WORLD", 0, 0), instanceRow("WORLD", 1, 16),
+        instanceRow("WORLD", 2, 32), instanceRow("WORLD", 3, 48),
+        instanceRow("NORMALROW", 0, 64), instanceRow("NORMALROW", 1, 80),
+        instanceRow("NORMALROW", 2, 96), instanceRow("COLOR", 0, 128),
+        instanceRow("MATERIAL", 0, 144), instanceRow("SURFACE", 0, 160),
     };
     if (!inputLayout_.Create(device_.D3DDevice(), elements, ARRAYSIZE(elements),
                              vertexShader_.Bytecode(), vertexShader_.BytecodeSize())) {
         return false;
     }
 
-    // --- 4. Констант-буферы: b0 per-frame, b1 per-object ---
+    // --- 4. Общие параметры кадра (b0) ---
     if (!frameConstants_.Create(device_.D3DDevice(), device_.Context(),
                                 sizeof(FrameConstants))) {
-        return false;
-    }
-    if (!objectConstants_.Create(device_.D3DDevice(), device_.Context(),
-                                 sizeof(ObjectConstants))) {
         return false;
     }
 
@@ -338,9 +344,7 @@ void Game::RenderShadowMap(const FrameConstants& frameConstants)
     context->PSSetShader(nullptr, nullptr, 0);
 
     ID3D11Buffer* frame = frameConstants_.Get();
-    ID3D11Buffer* objectBuffer = objectConstants_.Get();
     context->VSSetConstantBuffers(0, 1, &frame);
-    context->VSSetConstantBuffers(1, 1, &objectBuffer);
     FrameConstants lightFrame {};
     for (std::size_t i = 0; i < dsim::kCascadeCount; ++i) {
         auto* depth = shadowDepthViews_[i].Get();
@@ -348,22 +352,7 @@ void Game::RenderShadowMap(const FrameConstants& frameConstants)
         context->ClearDepthStencilView(depth, D3D11_CLEAR_DEPTH, 1.0f, 0);
         lightFrame.viewProj = frameConstants.lightViewProj[i];
         frameConstants_.Update(&lightFrame, sizeof(lightFrame));
-        for (const RenderObject& object : renderObjects_) {
-            const auto type = object.material.surface;
-            if (type == dsim::Surface::kGrass || type == dsim::Surface::kPaving ||
-                type == dsim::Surface::kRoad) {
-                continue; // покрытия принимают тень, но не закрывают свет соседям
-            }
-            ObjectConstants constants {};
-            constants.world = object.world;
-            objectConstants_.Update(&constants, sizeof(constants));
-            ID3D11Buffer* vertex = object.mesh->GetVertexBuffer();
-            const UINT stride = sizeof(dsim::MeshVertex);
-            const UINT offset = 0;
-            context->IASetVertexBuffers(0, 1, &vertex, &stride, &offset);
-            context->IASetIndexBuffer(object.mesh->GetIndexBuffer(), DXGI_FORMAT_R32_UINT, 0);
-            context->DrawIndexed(object.mesh->GetIndexCount(), 0, 0);
-        }
+        DrawInstances(lightFrame.viewProj, frameConstants.cameraPosition, true, shadowStats_);
     }
 }
 
@@ -387,26 +376,8 @@ bool Game::BuildScene()
         return false;
     }
 
-    if (cityLoaded_) {
-        // Клип-диапазон под масштаб города: дальность 3600 м (квартал ~1.1 км
-        // плюс запас орбиты), ближняя плоскость 1.0 м. Буфер глубины — D24
-        // (Device.cpp): с большой дальностью точность падает квадратично
-        // с расстоянием, поэтому городские поверхности разнесены по высоте
-        // (константы kGroundY..kBoulevardY в BuildCityScene) — см. комментарии
-        // там же.
-        orbitCamera_.SetClipRange(1.0f, 3600.0f);
-        freeCamera_.SetClipRange(1.0f, 3600.0f);
-    }
-
-    for (RenderObject& object : renderObjects_) {
-        // При нулевом масштабе обратной матрицы нет: не отправляем NaN на GPU.
-        const float determinant = DirectX::XMVectorGetX(DirectX::XMMatrixDeterminant(object.world));
-        if (determinant == 0.0f || !std::isfinite(determinant)) {
-            dsim::LogWrite(dsim::LogLevel::Error, "Scene: invalid world transform");
-            return false;
-        }
-        object.worldInvTranspose = DirectX::XMMatrixTranspose(
-            DirectX::XMMatrixInverse(nullptr, object.world));
+    if (!InitInstances()) {
+        return false;
     }
 
     dsim::LogWrite(dsim::LogLevel::Info,
@@ -511,15 +482,35 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
             { Surface::kRoad, { 0.095f, 0.104f, 0.115f, 1.0f } } });
     }
 
-    // --- 5. Здания: призмы из колец footprint (выдавливание) ---
-    // Геометрия уже в мировых координатах квартала: матрица мира — единичная.
+    // --- 5. Здания: общая коробка для прямоугольников, уникальные призмы для остальных ---
     // Здания без высоты в OSM получают высоту по умолчанию из meta (15 м).
     uint32_t buildingIndex = 0;
+    const auto* box = AddMesh(dsim::MeshFactory::CreateCube());
+    if (!box) return false;
+    unsigned boxCount = 0;
     for (const dsim::CityBuilding& building : block.buildings) {
         const float height = building.height > 0.0f
             ? building.height : block.defaultBuildingHeight;
-        auto mesh = dsim::MeshFactory::CreatePrism(building.footprint, height);
-        const dsim::Mesh* prism = AddMesh(std::move(mesh));
+        const auto& ring = building.footprint;
+        const dsim::Mesh* prism = nullptr;
+        auto world = DirectX::XMMatrixIdentity();
+        if (ring.size() == 4) {
+            // Сохраняем обе оси OSM, включая небольшой перекос. Если четвёртая
+            // точка не замыкает параллелограмм с точностью 5 см, оставляем призму.
+            const auto a = ring[0], b = ring[1], c = ring[2], d = ring[3];
+            const float dx = b.x - a.x, dz = b.y - a.y;
+            const float ux = d.x - a.x, uz = d.y - a.y;
+            const float area = dx * uz - dz * ux;
+            if (std::abs(area) > 0.01f && std::hypot(b.x + ux - c.x, b.y + uz - c.y) < 0.05f) {
+                // Положительный определитель сохраняет лицевые стороны треугольников.
+                const float sign = area > 0 ? 1.0f : -1.0f;
+                world = DirectX::XMMatrixSet(dx, 0, dz, 0, 0, height, 0, 0,
+                    ux * sign, 0, uz * sign, 0, (a.x + c.x) / 2, height / 2, (a.y + c.y) / 2, 1);
+                prism = box;
+                ++boxCount;
+            }
+        }
+        if (!prism) prism = AddMesh(dsim::MeshFactory::CreatePrism(ring, height));
         if (prism == nullptr) {
             dsim::LogWrite(dsim::LogLevel::Warn,
                            std::format("City: building #{} mesh failed, skipped",
@@ -536,23 +527,20 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
         if (building.kind == "school") color = {0.69f, 0.37f, 0.21f, 1};
         if (building.kind == "kindergarten") color = {0.86f, 0.68f, 0.27f, 1};
         if (building.kind == "hospital") color = {0.47f, 0.72f, 0.66f, 1};
-        renderObjects_.push_back({ prism, DirectX::XMMatrixIdentity(),
+        renderObjects_.push_back({ prism, world,
             { shop ? Surface::kShop : Surface::kFacade, color } });
         ++buildingIndex;
     }
 
     // --- 6. Скамейки: кубы на бульваре ---
     // Ориентация осевая: в данных нет yaw — для блук-аута приемлемо.
-    const dsim::Mesh* benchMesh = AddMesh(dsim::MeshFactory::CreateCube());
-    if (benchMesh == nullptr) {
-        return false;
-    }
+    dsim::LogWrite(dsim::LogLevel::Info, std::format("Instanced building shells: {}", boxCount));
     for (const dsim::CityBench& bench : block.benches) {
         // Сиденье 1.8 × 0.5 м, высота 0.6 м; стоит поверх бульвара.
         const auto world = DirectX::XMMatrixScaling(1.8f, 0.6f, 0.5f) *
             DirectX::XMMatrixTranslation(bench.x, kBoulevardY + 0.3f, bench.z);
-        renderObjects_.push_back({ benchMesh, world,
-            { Surface::kSolid, { 0.45f, 0.20f, 0.065f, 1.0f } } });
+        renderObjects_.push_back({ box, world,
+            { Surface::kSolid, { 0.45f, 0.20f, 0.065f, 1.0f } }, 250.0f });
     }
 
     dsim::LogWrite(dsim::LogLevel::Info, std::format(
@@ -856,6 +844,8 @@ void Game::OnUpdate(float deltaTime)
 
 void Game::OnRender()
 {
+    sceneStats_ = {};
+    shadowStats_ = {};
     // --- Камера -> viewProj ---
     const float aspect = static_cast<float>(device_.Width()) /
                          static_cast<float>(device_.Height());
@@ -940,7 +930,7 @@ void Game::OnRender()
     } else {
         DrawSky();
         device_.BeginGeometry();
-        DrawScene();
+        DrawScene(frameConstants);
         if (debugGeometry_) {
             DrawGeometryDebug();
         } else {
@@ -1092,6 +1082,11 @@ void Game::DrawDebugUI()
         ImGui::SetNextWindowSize(ImVec2(300, 0), ImGuiCond_FirstUseEver);
         if (ImGui::Begin("Render Debug")) {
             ImGui::Text("FPS: %.1f", currentFps_);
+            ImGui::Text("Scene: %u draws / %u vertices", sceneStats_.draws, sceneStats_.vertices);
+            ImGui::Text("CSM:   %u draws / %u vertices", shadowStats_.draws, shadowStats_.vertices);
+            ImGui::Text("Visible: %u / %zu", sceneStats_.instances, renderObjects_.size());
+            ImGui::Text("Outside: %u   Far: %u", sceneStats_.outside, sceneStats_.distant);
+            ImGui::Checkbox("Frustum + distance culling", &culling_);
             ImGui::SeparatorText("Camera (F1)");
             if (ImGui::RadioButton("Orbit", !freeCameraActive_)) {
                 freeCameraActive_ = false;
@@ -1172,7 +1167,7 @@ void Game::DrawSky()
     context->OMSetDepthStencilState(shadowDepthState_.Get(), 0);
 }
 
-void Game::DrawScene()
+void Game::DrawScene(const FrameConstants& frame)
 {
     ID3D11DeviceContext* context = device_.Context();
     context->IASetInputLayout(inputLayout_.Get());
@@ -1182,52 +1177,15 @@ void Game::DrawScene()
     ID3D11SamplerState* sampler = shadowSampler_.Get();
     context->PSSetSamplers(1, 1, &sampler);
 
-    // VS и PS читают общие буферы кадра (b0) и объекта (b1).
+    // VS и PS читают общий буфер кадра (b0).
     ID3D11Buffer* frameBuffer = frameConstants_.Get();
     context->VSSetConstantBuffers(/*StartSlot=*/0, /*NumBuffers=*/1, &frameBuffer);
     context->PSSetConstantBuffers(/*StartSlot=*/0, /*NumBuffers=*/1, &frameBuffer);
-    ID3D11Buffer* objectBuffer = objectConstants_.Get();
-    context->VSSetConstantBuffers(/*StartSlot=*/1, /*NumBuffers=*/1, &objectBuffer);
-    context->PSSetConstantBuffers(/*StartSlot=*/1, /*NumBuffers=*/1, &objectBuffer);
 
     // Wireframe (F3): отличается только FillMode; culling и depth — те же.
     context->RSSetState((wireframe_ ? rasterizerWireframe_ : rasterizerSolid_).Get());
 
-    // --- Рисуем все рендер-объекты списка сцены ---
-    for (const RenderObject& object : renderObjects_) {
-        // Материал хранит невладеющую ссылку на загруженную Game текстуру.
-        // Выставляем её для каждого draw: соседние объекты могут отличаться.
-        if (const auto* texture = object.material.albedoTexture) {
-            ID3D11ShaderResourceView* textureView = texture->View();
-            ID3D11SamplerState* textureSampler = texture->Sampler();
-            context->PSSetShaderResources(0, 1, &textureView);
-            context->PSSetSamplers(0, 1, &textureSampler);
-        }
-
-        // Обновляем матрицы и параметры материала перед рисованием объекта.
-        ObjectConstants objectConstants {};
-        objectConstants.world = object.world;
-        objectConstants.worldInvTranspose = object.worldInvTranspose;
-        objectConstants.baseColor = object.material.baseColor;
-        objectConstants.specularStrength = object.material.specularStrength;
-        objectConstants.shininess = object.material.shininess;
-        objectConstants.metallic = object.material.pbr.metallic;
-        objectConstants.roughness = object.material.pbr.roughness;
-        objectConstants.surface.x = static_cast<float>(object.material.surface);
-        objectConstants_.Update(&objectConstants, sizeof(objectConstants));
-
-        // Геометрия меша: вершинный и индексный буферы.
-        ID3D11Buffer* vertexBuffers[] = { object.mesh->GetVertexBuffer() };
-        const UINT stride = sizeof(dsim::MeshVertex); // 32 байта
-        const UINT offset = 0;
-        context->IASetVertexBuffers(/*StartSlot=*/0, /*NumBuffers=*/1, vertexBuffers,
-                                    &stride, &offset);
-        context->IASetIndexBuffer(object.mesh->GetIndexBuffer(),
-                                  DXGI_FORMAT_R32_UINT, /*Offset=*/0);
-
-        context->DrawIndexed(object.mesh->GetIndexCount(),
-                             /*StartIndexLocation=*/0, /*BaseVertexLocation=*/0);
-    }
+    DrawInstances(frame.viewProj, frame.cameraPosition, false, sceneStats_);
 }
 
 void Game::DrawShadowDebug()
