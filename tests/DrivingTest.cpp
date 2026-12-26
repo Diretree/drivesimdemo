@@ -29,5 +29,7 @@ int main()
     if (!(drive(150, {.throttle = true, .steer = 0.5f}).x > 1)) return 6;
     car.Reset();
     const auto impact = drive(420, {.throttle = true});
-    if (!(impact.z > 36 && impact.z < 39 && impact.y > 0.4f)) return 7;
+    // Передок упирается в ближнюю грань стены (половина толщины 8 см).
+    const float expected = 40 - 0.08f - dsim::DriveSimulation::kFront;
+    if (!(std::abs(impact.z - expected) < 0.1f && impact.y > 0.4f)) return 7;
 }

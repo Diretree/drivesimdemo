@@ -29,9 +29,19 @@ struct CarPose
 class DriveSimulation
 {
 public:
-    static constexpr float kWheelRadius = 0.31f;
+    // Vesta SW Cross: 205/50 R17. Статическая высота центра масс включает
+    // расстояние от оси до крепления (11 см) и ход под нагрузкой (12 см).
     static constexpr float kWheelWidth = 0.205f;
-    static constexpr float kWheelBase = 2.56f;
+    static constexpr float kWheelRadius = 17 * 0.0254f / 2 + kWheelWidth * 0.50f;
+    static constexpr float kWheelBase = 2.635f;
+    static constexpr float kTrack = 1.524f;
+    static constexpr float kWidth = 1.785f;
+    static constexpr float kRoof = 1.522f;
+    static constexpr float kHeight = 1.548f;
+    static constexpr float kClearance = 0.203f;
+    static constexpr float kRideHeight = kWheelRadius + 0.23f;
+    static constexpr float kFront = 2.185f;
+    static constexpr float kRear = 2.260f;
 
     DriveSimulation();
     ~DriveSimulation();

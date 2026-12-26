@@ -8,7 +8,7 @@ namespace dsim {
 void ConfigureHatchback(snippetvehicle::EngineDriveVehicle& car)
 {
     using namespace physx;
-    // Условный компактный хэтчбек. Единицы: метры, килограммы, секунды.
+    // Габариты универсала, силовая установка учебной машины M9.
     auto& base = car.mBaseParams;
     const PxU32 front[] = {0, 1}, rear[] = {2, 3};
     base.axleDescription.setToDefault();
@@ -18,15 +18,17 @@ void ConfigureHatchback(snippetvehicle::EngineDriveVehicle& car)
     base.frame.latAxis = PxVehicleAxes::ePosX;
     base.frame.vrtAxis = PxVehicleAxes::ePosY;
     base.scale.scale = 1;
-    base.rigidBodyParams.mass = 1250;
-    base.rigidBodyParams.moi = PxVec3(1750, 2050, 530); // инерция по трём осям, кг·м²
+    // Середина диапазона снаряжённой массы (1275–1395 кг). Инерция —
+    // оценка по габаритам относительно предыдущей машины, не заводской замер.
+    base.rigidBodyParams.mass = 1335;
+    base.rigidBodyParams.moi = PxVec3(2200, 2550, 595);
 
     // Геометрия Аккермана: в повороте внутреннее колесо идёт по меньшей дуге.
     auto& steering = base.ackermannParams[0];
     steering.wheelIds[0] = 0;
     steering.wheelIds[1] = 1;
     steering.wheelBase = DriveSimulation::kWheelBase;
-    steering.trackWidth = 1.5f;
+    steering.trackWidth = DriveSimulation::kTrack;
     steering.strength = 1;
     base.steerResponseParams.maxResponse = PxPi / 6; // 30 градусов
     base.brakeResponseParams[0].maxResponse = 1400; // Н·м на переднее колесо
@@ -122,10 +124,14 @@ void ConfigureHatchback(snippetvehicle::EngineDriveVehicle& car)
     static_cast<PxVehicleMultiWheelDriveDifferentialParams&>(drive.tankDifferentialParams)
         = drive.multiWheelDifferentialParams;
 
-    // Начало координат кузова в центре масс. Низ коробки в 16 см от дороги.
+    // Разные свесы: смещаем коробку назад относительно середины базы.
+    constexpr float kFront = DriveSimulation::kFront, kRear = DriveSimulation::kRear;
+    constexpr float kHalfHeight = (DriveSimulation::kRoof - DriveSimulation::kClearance) / 2;
+    constexpr float kCenterY = DriveSimulation::kClearance + kHalfHeight - DriveSimulation::kRideHeight;
     car.mPhysXParams.create(base.axleDescription, PxQueryFilterData(PxQueryFlag::eSTATIC),
-        nullptr, nullptr, 0, 1, PxTransform(PxIdentity), PxVec3(0.87f, 0.58f, 2.02f),
-        PxTransform(PxVec3(0, 0.20f, 0)));
+        nullptr, nullptr, 0, 1, PxTransform(PxIdentity),
+        PxVec3(DriveSimulation::kWidth / 2, kHalfHeight, (kFront + kRear) / 2),
+        PxTransform(PxVec3(0, kCenterY, (kFront - kRear) / 2)));
 }
 
 } // namespace dsim

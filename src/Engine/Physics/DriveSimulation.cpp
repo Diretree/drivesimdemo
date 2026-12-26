@@ -138,9 +138,8 @@ bool DriveSimulation::Init(DirectX::XMFLOAT3 start, float yaw)
         }
     }
     if (!foundBox) return false;
-    // 54 см: радиус колеса + 11 см до крепления + 12 см хода под нагрузкой.
-    s.start = PxTransform(PxVec3(start.x, start.y + 0.54f, start.z), PxQuat(yaw, PxVec3(0, 1, 0)));
-    s.car.setUpActor(*s.scene, s.start, "Hatchback");
+    s.start = PxTransform(PxVec3(start.x, start.y + kRideHeight, start.z), PxQuat(yaw, PxVec3(0, 1, 0)));
+    s.car.setUpActor(*s.scene, s.start, "Vesta SW Cross");
     s.context.setToDefault();
     s.context.frame = s.car.mBaseParams.frame;
     s.context.gravity = desc.gravity;
