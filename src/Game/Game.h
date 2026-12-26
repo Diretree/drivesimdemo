@@ -12,6 +12,7 @@
 #include <Engine/Graphics/Device.h>
 #include <Engine/Graphics/Shaders.h>
 #include <Engine/Graphics/Texture.h>
+#include <Engine/Physics/DriveSimulation.h>
 #include <Engine/Render/ShadowCascades.h>
 #include <Engine/Scene/FreeCamera.h>
 #include <Engine/Scene/OrbitCamera.h>
@@ -109,6 +110,7 @@ struct RenderObject
     // Для статической сцены рассчитываем один раз при загрузке.
     DirectX::BoundingBox bounds {};
     InstanceData instance {};
+    int carNode = -1; // -1 — город, 0 — кузов, 1..4 — колёса
 };
 
 struct DrawStats
@@ -168,6 +170,9 @@ private:
 
     // Читает ввод и двигает активную камеру (F1 — режим, F2/F3 — отладка).
     void HandleCameraInput(float deltaTime);
+    bool BuildCar(const dsim::Mesh* box);
+    void UpdateCar(float deltaTime);
+    void UpdateDrivingCamera(const dsim::CarPose& pose, float deltaTime);
     void SetCityView(const DirectX::XMFLOAT3& eye, float yaw, float pitch);
     void ProfileCity(float deltaTime);
 
@@ -228,7 +233,13 @@ private:
     dsim::OrbitCamera orbitCamera_;
     dsim::FreeCamera freeCamera_;
     dsim::FreeCamera streetStart_;
-    bool freeCameraActive_ = false;
+    enum class CameraMode { kOrbit, kFree, kChase, kHood };
+    CameraMode cameraMode_ = CameraMode::kOrbit;
+    bool Driving() const { return cameraMode_ == CameraMode::kChase || cameraMode_ == CameraMode::kHood; }
+    std::unique_ptr<dsim::DriveSimulation> simulation_;
+    std::vector<RenderObject*> carParts_;
+    bool snapCamera_ = true;
+    bool showRenderSettings_ = false;
 
     // Меши храним как unique_ptr: Mesh не копируется (внутри ComPtr),
     // но перемещается — vector<unique_ptr> безопасный контейнер.

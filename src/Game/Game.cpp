@@ -107,10 +107,10 @@ bool Game::OnInit()
     if (!InitDebugUI()) {
         return false;
     }
+    profiling_ = commandLine.find(L"--profile-city") != std::wstring::npos;
     if (!BuildScene()) {
         return false;
     }
-    profiling_ = commandLine.find(L"--profile-city") != std::wstring::npos;
     if (profiling_) {
         if (route_.size() < 2) {
             dsim::LogWrite(dsim::LogLevel::Error, "City profile requires a boulevard");
@@ -126,7 +126,11 @@ bool Game::OnInit()
         orbitCamera_.SetTarget({ 0.0f, 0.0f, 0.0f });
         orbitCamera_.SetDistance(640.0f);
         orbitCamera_.Orbit(0.5f, 0.38f);
-        freeCameraActive_ = commandLine.find(L"--street") != std::wstring::npos;
+        if (simulation_ && !profiling_ && commandLine.find(L"--overview") == std::wstring::npos) {
+            cameraMode_ = commandLine.find(L"--hood") != std::wstring::npos
+                ? CameraMode::kHood : CameraMode::kChase;
+        }
+        if (commandLine.find(L"--street") != std::wstring::npos) cameraMode_ = CameraMode::kFree;
         streetStart_ = freeCamera_;
         if (commandLine.find(L"--voskhod") != std::wstring::npos) {
             SetCityView({457, 5, -419}, -1.44f, 0);
@@ -500,6 +504,20 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
             { Surface::kRoad, { 0.095f, 0.104f, 0.115f, 1.0f } } });
     }
 
+    // Машина на правой полосе, в 8 м от начала, чтобы за ней поместилась камера.
+    if (route_.size() >= 2 && !profiling_) {
+        const float yaw = freeCamera_.GetYaw();
+        const float dx = std::sin(yaw), dz = std::cos(yaw);
+        constexpr float kLaneCenter = 1.75f;
+        const DirectX::XMFLOAT3 start {route_[0].x + 8 * dx + kLaneCenter * dz, kBoulevardY,
+                                       route_[0].y + 8 * dz - kLaneCenter * dx};
+        simulation_ = std::make_unique<dsim::DriveSimulation>();
+        if (!simulation_->Init(start, yaw) || !BuildCar(box)) {
+            dsim::LogWrite(dsim::LogLevel::Error, "Car initialization failed");
+            return false;
+        }
+    }
+
     // --- 5. Здания: общая коробка для прямоугольников, уникальные призмы для остальных ---
     // Здания без высоты в OSM получают высоту по умолчанию из meta (15 м).
     uint32_t buildingIndex = 0;
@@ -552,6 +570,10 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
         renderObjects_.push_back({ prism, world,
             { shop ? Surface::kShop : Surface::kFacade, color } });
         AddBuildingDetails(building, height, box);
+        if (simulation_ && !simulation_->AddBuilding(ring, height)) {
+            dsim::LogWrite(dsim::LogLevel::Error, "PhysX: failed to create building walls");
+            return false;
+        }
         ++buildingIndex;
     }
 
@@ -695,7 +717,7 @@ void Game::SetCityView(const DirectX::XMFLOAT3& eye, float yaw, float pitch)
 {
     freeCamera_.SetPosition(eye);
     freeCamera_.Look(yaw - freeCamera_.GetYaw(), pitch - freeCamera_.GetPitch());
-    freeCameraActive_ = true;
+    cameraMode_ = CameraMode::kFree;
 }
 
 void Game::HandleCameraInput(float deltaTime)
@@ -717,17 +739,19 @@ void Game::HandleCameraInput(float deltaTime)
 
     // Затянутый слайдер/поле ввода «держит» клавиатуру: игровые клавиши
     // (F6/F7 — солнце, WASD — камера) в этот момент не обрабатываем.
-    if (uiWantsKeyboard) {
+    if (uiWantsKeyboard || GetForegroundWindow() != MainWindow().Handle()) {
         return;
     }
 
     // --- Переключатели режимов (фронт: срабатывает один раз на нажатие) ---
     if (input_.IsKeyJustPressed(VK_F1)) {
-        freeCameraActive_ = !freeCameraActive_;
-        dsim::LogWrite(dsim::LogLevel::Info,
-                       freeCameraActive_
-                           ? "Camera: free (WASD + mouse drag)"
-                           : "Camera: orbit (mouse drag, wheel zoom)");
+        if (cameraMode_ == CameraMode::kFree) cameraMode_ = CameraMode::kOrbit;
+        else if (cameraMode_ == CameraMode::kOrbit && simulation_) cameraMode_ = CameraMode::kChase;
+        else cameraMode_ = CameraMode::kFree;
+    }
+    if (simulation_ && input_.IsKeyJustPressed('C')) {
+        cameraMode_ = cameraMode_ == CameraMode::kChase ? CameraMode::kHood : CameraMode::kChase;
+        snapCamera_ = true;
     }
     if (input_.IsKeyJustPressed(VK_F2)) {
         debugNormals_ = !debugNormals_;
@@ -781,13 +805,13 @@ void Game::HandleCameraInput(float deltaTime)
     MainWindow().ConsumeMouseDelta(mouseDX, mouseDY);
     const float wheelNotches = MainWindow().ConsumeWheelDelta();
 
-    if (!uiWantsMouse) {
+    if (!uiWantsMouse && !Driving()) {
         if (MainWindow().IsMouseLeftDown()) {
             // Ось Y экрана направлена ВНИЗ, а pitch положителен при взгляде
             // вверх -> знак delta Y инвертируем.
             const float yawDelta = mouseDX * kMouseSensitivity;
             const float pitchDelta = -mouseDY * kMouseSensitivity;
-            if (freeCameraActive_) {
+            if (cameraMode_ == CameraMode::kFree) {
                 freeCamera_.Look(yawDelta, pitchDelta);
             } else {
                 orbitCamera_.Orbit(yawDelta, pitchDelta);
@@ -796,12 +820,12 @@ void Game::HandleCameraInput(float deltaTime)
 
         // Колесо — зум только в орбитальном режиме (шаг мультипликативный,
         // см. OrbitCamera::Zoom: одинаковое ощущение и вблизи, и вдали).
-        if (wheelNotches != 0.0f && !freeCameraActive_) {
+        if (wheelNotches != 0.0f && cameraMode_ == CameraMode::kOrbit) {
             orbitCamera_.Zoom(wheelNotches > 0.0f ? 0.9f : 1.0f / 0.9f);
         }
     }
 
-    if (!freeCameraActive_) {
+    if (cameraMode_ != CameraMode::kFree) {
         return;
     }
 
@@ -849,6 +873,7 @@ void Game::OnUpdate(float deltaTime)
         ProfileCity(deltaTime);
     } else {
         HandleCameraInput(deltaTime);
+        if (simulation_) UpdateCar(deltaTime);
     }
 
     // Счётчик FPS: копим время и кадры, заголовок обновляем раз в 0.5 секунды.
@@ -859,7 +884,8 @@ void Game::OnUpdate(float deltaTime)
         const double fps = static_cast<double>(frameCounter_) / fpsTimer_;
         currentFps_ = static_cast<float>(fps); // для панели ImGui
         MainWindow().SetTitle(std::format(L"Driving Sim | {:.1f} FPS | {} | {} | {}{}",
-                                          fps, freeCameraActive_ ? L"Free cam" : L"Orbit cam",
+                                          fps, Driving() ? L"Driving" :
+                                              cameraMode_ == CameraMode::kFree ? L"Free cam" : L"Orbit cam",
                                           usePbr_ ? L"PBR" : L"Blinn-Phong",
                                           useAces_ ? L"ACES" : L"Reinhard",
                                           debugShadow_ ? L" | Shadow map" : L""));
@@ -878,7 +904,7 @@ void Game::OnRender()
                          static_cast<float>(device_.Height());
 
     dsim::Camera* camera = &orbitCamera_;
-    if (freeCameraActive_) {
+    if (cameraMode_ != CameraMode::kOrbit) {
         camera = &freeCamera_;
     }
 
@@ -887,7 +913,7 @@ void Game::OnRender()
         // Выше крыш приближаем диапазон глубины к сцене: при виде с высоты
         // километра near=1 м даёт шаг D24 около 6 см, near=20 м — около 3 мм.
         const float nearZ = (std::max)(1.0f, (camera->GetPosition().y - 60.0f) * 0.025f);
-        camera->SetClipRange(nearZ, 3600.0f);
+        camera->SetClipRange(cameraMode_ == CameraMode::kHood ? 0.15f : nearZ, 3600.0f);
     }
     const DirectX::XMMATRIX projection = camera->GetProjectionMatrix(aspect);
 
@@ -1111,8 +1137,25 @@ void Game::DrawDebugUI()
     // каждый кадр (иначе NewFrame/Render рассинхронизируются).
     // Подписи на английском: встроенный шрифт ImGui (ProggyClean) не содержит
     // кириллицу; русификация — отдельное решение (подключение TTF-шрифта).
-    if (debugUiVisible_) {
-        ImGui::SetNextWindowPos(ImVec2(12, 12), ImGuiCond_FirstUseEver);
+    if (debugUiVisible_ && Driving()) {
+        const auto pose = simulation_->GetPose();
+        ImGui::SetNextWindowPos(ImVec2(12, 12), ImGuiCond_Always);
+        ImGui::SetNextWindowBgAlpha(0.82f);
+        if (ImGui::Begin("Driving", nullptr, ImGuiWindowFlags_AlwaysAutoResize |
+            ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings)) {
+            ImGui::Text("%.0f km/h   %s%d   |   %.0f FPS", std::abs(pose.speed) * 3.6f,
+                        pose.gear < 0 ? "R" : pose.gear == 0 ? "N" : "D", std::abs(pose.gear), currentFps_);
+            ImGui::Text("W/S  Gas / brake    A/D  Steer");
+            ImGui::Text("Space  Handbrake    Q  D/R at stop");
+            ImGui::Text("C  Chase / hood     R  Reset");
+            ImGui::Text("F1  Free camera");
+            ImGui::Checkbox("Render settings", &showRenderSettings_);
+            ImGui::TextDisabled("%s", cityCopyright_.c_str());
+        }
+        ImGui::End();
+    }
+    if (debugUiVisible_ && (!Driving() || showRenderSettings_)) {
+        ImGui::SetNextWindowPos(ImVec2(Driving() ? 320.f : 12.f, 12), ImGuiCond_Appearing);
         ImGui::SetNextWindowSizeConstraints(ImVec2(300, 120),
             ImVec2(600, (std::max)(120.0f, ImGui::GetIO().DisplaySize.y - 24)));
         ImGui::SetNextWindowSize(ImVec2(320, 0), ImGuiCond_FirstUseEver);
@@ -1124,17 +1167,21 @@ void Game::DrawDebugUI()
             ImGui::Text("Outside: %u   Far: %u", sceneStats_.outside, sceneStats_.distant);
             ImGui::Checkbox("Frustum + distance culling", &culling_);
             ImGui::SeparatorText("Camera (F1)");
-            if (ImGui::RadioButton("Orbit", !freeCameraActive_)) {
-                freeCameraActive_ = false;
+            if (ImGui::RadioButton("Orbit", cameraMode_ == CameraMode::kOrbit)) {
+                cameraMode_ = CameraMode::kOrbit;
             }
             ImGui::SameLine();
-            if (ImGui::RadioButton("Free", freeCameraActive_)) {
-                freeCameraActive_ = true;
+            if (ImGui::RadioButton("Free", cameraMode_ == CameraMode::kFree)) {
+                cameraMode_ = CameraMode::kFree;
+            }
+            if (simulation_) {
+                ImGui::SameLine();
+                if (ImGui::Button("Drive (C)")) cameraMode_ = CameraMode::kChase;
             }
             if (cityLoaded_) {
                 if (ImGui::Button("Boulevard")) {
                     freeCamera_ = streetStart_;
-                    freeCameraActive_ = true;
+                    cameraMode_ = CameraMode::kFree;
                 }
                 ImGui::SameLine();
                 if (ImGui::Button("Stage")) SetCityView({82, 4, 49}, 1.76f, -0.07f);

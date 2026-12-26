@@ -39,6 +39,7 @@ add_executable(dsim
     src/Engine/Scene/OrbitCamera.cpp
 
     src/Game/Game.cpp
+    src/Game/Car.cpp
     src/Game/CityDetails.cpp
     src/Game/SceneInstances.cpp
 )

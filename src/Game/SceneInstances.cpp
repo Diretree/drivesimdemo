@@ -89,6 +89,9 @@ bool Game::InitInstances()
         BoundingBox::CreateFromPoints(local, vertices.size(), &vertices.front().position,
                                       sizeof(dsim::MeshVertex));
         local.Transform(object.bounds, object.world);
+        // После сортировки вектор сцены больше не меняет размер. У машины
+        // world и bounds остаются локальными относительно кузова или колеса.
+        if (object.carNode >= 0) carParts_.push_back(&object);
         if (object.lodBounds.Extents.y == 0) object.lodBounds = object.bounds;
         const auto& m = object.material;
         object.instance = {
@@ -133,7 +136,8 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawSta
                        type == dsim::Surface::kRoad)) {
             continue;
         }
-        if (culling_ && frustum.Outside(object->bounds)) {
+        const auto& bounds = object->carNode >= 0 ? object->lodBounds : object->bounds;
+        if (culling_ && frustum.Outside(bounds)) {
             ++stats.outside;
             continue;
         }
@@ -216,12 +220,12 @@ void Game::ProfileCity(float deltaTime)
         frameTimes_.clear();
         profileDraws_ = profileVertices_ = 0;
     }
-    freeCameraActive_ = profilePhase_ != 0;
+    cameraMode_ = profilePhase_ == 0 ? CameraMode::kOrbit : CameraMode::kFree;
     sunElevation_ = profilePhase_ == 2 ? -0.18f : 0.946f;
-    if (!freeCameraActive_) return;
+    if (cameraMode_ == CameraMode::kOrbit) return;
 
     // Ускоренный пролёт в метрах вдоль оси, с взглядом на 12 м вперёд.
-    // Это проверка рендера; модель ускорения машины появится в M9.
+    // Проверка рендера идёт независимо от симуляции автомобиля.
     const auto length = [](const auto& a, const auto& b) {
         return std::hypot(b.x - a.x, b.y - a.y);
     };
