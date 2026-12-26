@@ -96,6 +96,7 @@ bool Game::OnInit()
     // + RGBA8-строки); приложение продолжает работу. Используется
     // внешними скриптами-анализаторами пикселей (см. docs/PLAN.md, M2).
     screenshotRequested_ = commandLine.find(L"--screenshot") != std::wstring::npos;
+    captureUi_ = commandLine.find(L"--screenshot-ui") != std::wstring::npos;
 
     dsim::LogWrite(dsim::LogLevel::Info,
                    usePbr_ ? "Lighting: PBR" : "Lighting: Blinn-Phong");
@@ -139,7 +140,9 @@ bool Game::OnInit()
         if (commandLine.find(L"--fasol") != std::wstring::npos) {
             SetCityView({-178, 2.2f, -194}, -1.18f, 0.02f);
         }
-        if (commandLine.find(L"--night") != std::wstring::npos) sunElevation_ = -0.18f;
+        timeRunning_ = !profiling_ && !screenshotRequested_;
+        if (commandLine.find(L"--night") != std::wstring::npos) SetTimeOfDay(22);
+        else if (commandLine.find(L"--sunset") != std::wstring::npos) SetTimeOfDay(17.6f);
         if (simulation_ && !screenshotRequested_ && commandLine.find(L"--no-sound") == std::wstring::npos) {
             engineSound_.Init();
         }
@@ -262,7 +265,17 @@ bool Game::InitDebugUI()
     // Не пишем imgui.ini рядом с exe: раскладка панели — часть отладочной
     // сессии, а не сохранённая конфигурация пользователя.
     io.IniFilename = nullptr;
+    io.Fonts->AddFontDefaultVector();
     ImGui::StyleColorsDark();
+    auto& style = ImGui::GetStyle();
+    style.WindowRounding = 12;
+    style.FrameRounding = 5;
+    style.WindowPadding = {15, 13};
+    style.ItemSpacing = {9, 6};
+    style.Colors[ImGuiCol_WindowBg] = {0.034f, 0.066f, 0.091f, 0.95f};
+    style.Colors[ImGuiCol_TitleBgActive] = {0.06f, 0.22f, 0.25f, 1};
+    style.Colors[ImGuiCol_CheckMark] = {0.33f, 0.92f, 0.8f, 1};
+    style.Colors[ImGuiCol_SliderGrab] = style.Colors[ImGuiCol_CheckMark];
 
     if (!ImGui_ImplWin32_Init(MainWindow().Handle())) {
         return false;
@@ -517,6 +530,7 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
 
     // Машина на правой полосе, в 8 м от начала, чтобы за ней поместилась камера.
     if (route_.size() >= 2 && !profiling_) {
+        for (const auto& path : block.paths) mapPaths_.push_back(path.points);
         const float yaw = freeCamera_.GetYaw();
         const float dx = std::sin(yaw), dz = std::cos(yaw);
         constexpr float kLaneCenter = 1.75f;
@@ -588,6 +602,7 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
         renderObjects_.push_back({ prism, world,
             { shop ? Surface::kShop : Surface::kFacade, color } });
         AddBuildingDetails(building, height, box);
+        if (simulation_) mapBuildings_.push_back(ring);
         if (simulation_ && !simulation_->AddBuilding(ring, height)) {
             dsim::LogWrite(dsim::LogLevel::Error, "PhysX: failed to create building walls");
             return false;
@@ -738,6 +753,15 @@ void Game::SetCityView(const DirectX::XMFLOAT3& eye, float yaw, float pitch)
     cameraMode_ = CameraMode::kFree;
 }
 
+void Game::SetTimeOfDay(float hour)
+{
+    // Условное равноденствие: восход в 6:00, закат в 18:00. Сохраняем
+    // высоту полуденного солнца из M8. Перемотка работает в обе стороны.
+    hour_ = std::fmod(hour, 24.f);
+    if (hour_ < 0) hour_ += 24.f;
+    sunElevation_ = 0.946f * std::cos((hour_ - 12) * DirectX::XM_2PI / 24);
+}
+
 void Game::HandleCameraInput(float deltaTime)
 {
     // --- Взаимодействие с панелью ImGui ---
@@ -753,6 +777,10 @@ void Game::HandleCameraInput(float deltaTime)
     // не вводится в текстовые поля ImGui, конфликта нет.
     if (input_.IsKeyJustPressed(VK_OEM_3)) {
         debugUiVisible_ = !debugUiVisible_;
+    }
+    if (Driving() && input_.IsKeyJustPressed(VK_TAB) && GetForegroundWindow() == MainWindow().Handle()) {
+        showRenderSettings_ = !showRenderSettings_;
+        debugUiVisible_ = true;
     }
 
     // Затянутый слайдер/поле ввода «держит» клавиатуру: игровые клавиши
@@ -805,14 +833,16 @@ void Game::HandleCameraInput(float deltaTime)
     if (input_.IsKeyJustPressed('O')) {
         ssaoEnabled_ = !ssaoEnabled_;
     }
-    // Удержание F6/F7 опускает/поднимает солнце; азимут остаётся постоянным.
-    if (input_.IsKeyDown(VK_F6)) {
-        sunElevation_ -= kSunSpeed * deltaTime;
+    // В городе перемотка идёт по суточной траектории, в демо меняем высоту.
+    if (cityLoaded_) {
+        if (input_.IsKeyJustPressed('T')) timeRunning_ = !timeRunning_;
+        const int seek = int(input_.IsKeyDown(VK_F7)) - int(input_.IsKeyDown(VK_F6));
+        if (seek) SetTimeOfDay(hour_ + seek * deltaTime * 2.f);
+    } else {
+        if (input_.IsKeyDown(VK_F6)) sunElevation_ -= kSunSpeed * deltaTime;
+        if (input_.IsKeyDown(VK_F7)) sunElevation_ += kSunSpeed * deltaTime;
+        sunElevation_ = std::clamp(sunElevation_, kMinSunElevation, kMaxSunElevation);
     }
-    if (input_.IsKeyDown(VK_F7)) {
-        sunElevation_ += kSunSpeed * deltaTime;
-    }
-    sunElevation_ = std::clamp(sunElevation_, kMinSunElevation, kMaxSunElevation);
 
     // --- Мышь ---
     // Дельты копятся в Window::WndProc (WM_MOUSEMOVE), забираем один раз
@@ -895,6 +925,7 @@ void Game::OnUpdate(float deltaTime)
     if (profiling_) {
         ProfileCity(deltaTime);
     } else {
+        if (timeRunning_) SetTimeOfDay(hour_ + (std::min)(deltaTime, 0.1f) * 24.f / (60 * dayMinutes_));
         HandleCameraInput(deltaTime);
         if (simulation_) UpdateCar(deltaTime);
     }
@@ -950,14 +981,14 @@ void Game::OnRender()
     SelectDetailLevels(frameConstants.cameraPosition);
     frameConstants.debugMode = debugNormals_ ? 1.0f : 0.0f;
     frameConstants.usePbr = usePbr_ ? 1.0f : 0.0f;
-    // Сохраняем исходный азимут и меняем только высоту солнца.
-    const float horizontalLength = std::sqrt(sun_.toSun.x * sun_.toSun.x +
-                                              sun_.toSun.z * sun_.toSun.z);
+    // За сутки солнце делает полный оборот, исходный азимут соответствует полудню.
     const float cosElevation = std::cos(sunElevation_);
+    const float azimuth = std::atan2(sun_.toSun.x, sun_.toSun.z)
+                        - (hour_ - 12) * DirectX::XM_2PI / 24;
     frameConstants.toSun = {
-        sun_.toSun.x / horizontalLength * cosElevation,
+        std::sin(azimuth) * cosElevation,
         std::sin(sunElevation_),
-        sun_.toSun.z / horizontalLength * cosElevation
+        std::cos(azimuth) * cosElevation
     };
     // Упрощённая связь неба и света: сумерки занимают участок вокруг горизонта.
     const float daylight = std::clamp((frameConstants.toSun.y + 0.12f) / 0.32f, 0.0f, 1.0f);
@@ -1025,8 +1056,8 @@ void Game::OnRender()
         }
     }
 
-    // Снимок GPU-кадра до Present, включая режим F5. Делается ДО отрисовки
-    // панели ImGui: тестовые снапшоты не должны содержать UI.
+    // Снимок до Present. Только --screenshot-ui включает интерфейс в кадр.
+    if (captureUi_) DrawDebugUI();
     if (screenshotRequested_) {
         screenshotRequested_ = false;
         const std::wstring path = ExeDirectory() + L"frame.raw";
@@ -1036,7 +1067,8 @@ void Game::OnRender()
     }
 
     // Отладочная панель — поверх готового кадра (после постобработки).
-    DrawDebugUI();
+    if (!captureUi_) DrawDebugUI();
+    captureUi_ = false;
 
     device_.EndFrame();
 }
@@ -1158,33 +1190,23 @@ void Game::DrawDebugUI()
 {
     // Виджеты строим ТОЛЬКО если панель видимая; ImGui::Render() вызывается
     // каждый кадр (иначе NewFrame/Render рассинхронизируются).
-    // Подписи на английском: встроенный шрифт ImGui (ProggyClean) не содержит
-    // кириллицу; русификация — отдельное решение (подключение TTF-шрифта).
-    if (debugUiVisible_ && Driving()) {
-        const auto pose = simulation_->GetPose();
-        ImGui::SetNextWindowPos(ImVec2(12, 12), ImGuiCond_Always);
-        ImGui::SetNextWindowBgAlpha(0.82f);
-        if (ImGui::Begin("Driving", nullptr, ImGuiWindowFlags_AlwaysAutoResize |
-            ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings)) {
-            constexpr const char* kGears[] = {"R", "N", "D1", "D2", "D3", "D4", "D5"};
-            ImGui::Text("%.0f km/h   %s   %.0f rpm   |   %.0f FPS", std::abs(pose.speed) * 3.6f,
-                        kGears[pose.gear + 1], pose.rpm, currentFps_);
-            ImGui::Text("W/S  Gas / brake    A/D  Steer");
-            ImGui::Text("Space  Handbrake    Q  D/R at stop");
-            ImGui::Text("C  Chase / hood     R  Reset");
-            ImGui::Text("F1  Free camera     Drag  Look around");
-            if (engineSound_.Available()) ImGui::Checkbox("Mute (M)", &muted_);
-            ImGui::Checkbox("Render settings", &showRenderSettings_);
-            ImGui::TextDisabled("%s", cityCopyright_.c_str());
-        }
-        ImGui::End();
-    }
+    if (debugUiVisible_ && Driving()) DrawDrivingHud();
     if (debugUiVisible_ && (!Driving() || showRenderSettings_)) {
-        ImGui::SetNextWindowPos(ImVec2(Driving() ? 320.f : 12.f, 12), ImGuiCond_Appearing);
+        ImGui::SetNextWindowPos(ImVec2(12, 12), ImGuiCond_Appearing);
         ImGui::SetNextWindowSizeConstraints(ImVec2(300, 120),
             ImVec2(600, (std::max)(120.0f, ImGui::GetIO().DisplaySize.y - 24)));
-        ImGui::SetNextWindowSize(ImVec2(320, 0), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ImVec2(350, 0), ImGuiCond_FirstUseEver);
         if (ImGui::Begin("Render Debug")) {
+            if (simulation_) {
+                ImGui::Text("W/S gas / brake   A/D steer   Space handbrake");
+                ImGui::Text("Q D/R at stop    C camera    R reset");
+                if (engineSound_.Available()) ImGui::Checkbox("Mute (M)", &muted_);
+                ImGui::SeparatorText("Time of day");
+                ImGui::Checkbox("Run clock (T)", &timeRunning_);
+                if (ImGui::SliderFloat("Hour", &hour_, 0, 23.99f, "%.2f")) SetTimeOfDay(hour_);
+                ImGui::SliderFloat("Day (min)", &dayMinutes_, 1, 60, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+                ImGui::SeparatorText("Renderer");
+            }
             ImGui::Text("FPS: %.1f", currentFps_);
             ImGui::Text("Scene: %u draws / %u vertices", sceneStats_.draws, sceneStats_.vertices);
             ImGui::Text("CSM:   %u draws / %u vertices", shadowStats_.draws, shadowStats_.vertices);
@@ -1219,8 +1241,8 @@ void Game::DrawDebugUI()
 
             ImGui::SeparatorText("Lighting");
             ImGui::Checkbox("Object shadows", &shadowsEnabled_);
-            ImGui::SliderFloat("Sun elevation", &sunElevation_,
-                               kMinSunElevation, kMaxSunElevation, "%.2f");
+            if (!cityLoaded_) ImGui::SliderFloat("Sun elevation", &sunElevation_,
+                                                 kMinSunElevation, kMaxSunElevation, "%.2f");
             ImGui::Checkbox("Clouds (F8)", &cloudsEnabled_);
             ImGui::Checkbox("ACES tonemapping (F9)", &useAces_);
             ImGui::Checkbox("PBR (F4)", &usePbr_);

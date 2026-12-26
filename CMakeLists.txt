@@ -41,6 +41,7 @@ add_executable(dsim
 
     src/Game/Game.cpp
     src/Game/Car.cpp
+    src/Game/DrivingHud.cpp
     src/Game/CityDetails.cpp
     src/Game/SceneInstances.cpp
 )

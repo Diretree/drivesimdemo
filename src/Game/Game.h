@@ -181,6 +181,8 @@ private:
     // и панель поверх кадра (клавиша ` — показать/скрыть).
     bool InitDebugUI();
     void DrawDebugUI();
+    void DrawDrivingHud();
+    void SetTimeOfDay(float hour);
 
     // Удобная трансформация: масштаб вокруг начала координат, затем перенос.
     static DirectX::XMMATRIX MakeWorld(const DirectX::XMFLOAT3& position,
@@ -246,6 +248,12 @@ private:
     float chaseYaw_ = 0;
     float lookAround_ = 0;
     bool showRenderSettings_ = false;
+    std::vector<std::vector<DirectX::XMFLOAT2>> mapBuildings_;
+    std::vector<std::vector<DirectX::XMFLOAT2>> mapPaths_;
+    bool handbrake_ = false;
+    bool timeRunning_ = false;
+    float hour_ = 12;
+    float dayMinutes_ = 12; // длительность игровых суток в реальных минутах
 
     // Меши храним как unique_ptr: Mesh не копируется (внутри ComPtr),
     // но перемещается — vector<unique_ptr> безопасный контейнер.
@@ -269,6 +277,7 @@ private:
     bool cityLoaded_ = false;
     std::string cityCopyright_;
     bool screenshotRequested_ = false; // тестовый флаг --screenshot (см. OnInit)
+    bool captureUi_ = false;
     bool debugUiVisible_ = true;       // отладочная панель ImGui (клавиша `)
 
     // --profile-city: обзор и два пролёта по одной и той же оси OSM.

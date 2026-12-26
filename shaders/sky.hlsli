@@ -21,7 +21,9 @@ float3 SkyRadiance(float3 direction, float daylightAmount, float3 sunDirection)
                                  float3(0.004f, 0.009f, 0.025f), height);
     // У горизонта небо теплеет, пока солнце находится рядом с горизонтом.
     const float sunset = 1.0f - smoothstep(0.0f, 0.35f, abs(sunDirection.y));
-    const float horizonBand = pow(1.0f - height, 4.0f);
-    return lerp(nightSky, daySky, daylightAmount) +
-        float3(0.30f, 0.09f, 0.015f) * sunset * daylightAmount * horizonBand;
+    const float horizonBand = pow(1.0f - height, 3.0f);
+    // У горизонта тёплый свет проходит более длинный путь через атмосферу.
+    const float3 dusk = lerp(float3(0.10f, 0.09f, 0.24f), float3(1.22f, 0.43f, 0.15f),
+                            horizonBand);
+    return lerp(nightSky, lerp(daySky, dusk + mie, sunset), daylightAmount);
 }

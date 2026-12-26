@@ -56,8 +56,9 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
         // Низкие облака постепенно исчезают у горизонта.
         const float opacity = smoothstep(0.48f, 0.66f, noise) *
                               smoothstep(0.02f, 0.20f, direction.y) * 0.85f;
-        const float3 cloudColor = lerp(float3(0.025f, 0.035f, 0.055f),
-                                       float3(1.0f, 1.05f, 1.10f), daylight);
+        const float3 litCloud = lerp(float3(1.1f, 0.48f, 0.30f), float3(1.0f, 1.05f, 1.10f),
+                                     smoothstep(0, 0.3f, toSun.y));
+        const float3 cloudColor = lerp(float3(0.025f, 0.035f, 0.055f), litCloud, daylight);
         // Плотные облака частично закрывают диск солнца.
         color = lerp(color, cloudColor, opacity);
     }

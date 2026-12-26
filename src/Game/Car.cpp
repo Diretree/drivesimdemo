@@ -137,6 +137,7 @@ void Game::UpdateCar(float deltaTime)
         input.steer = float(input_.IsKeyDown('D')) - float(input_.IsKeyDown('A'));
         input.handbrake = input_.IsKeyDown(VK_SPACE);
     }
+    handbrake_ = input.handbrake;
     simulation_->Advance(deltaTime, input);
     const auto pose = simulation_->GetPose();
     engineSound_.Update(pose.rpm, input.throttle && !input.brake, control && !muted_, deltaTime);
