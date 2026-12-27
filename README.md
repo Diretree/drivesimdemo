@@ -179,6 +179,9 @@ cmake --build --preset vs2026-x64-debug
 # Пролёт по всей оси OSM днём и ночью с автоматическим выходом.
 cmake --build --preset vs2026-x64-release
 .\build\Release\dsim.exe --profile-city
+
+# Пролёт у тополей: 8 секунд, 2560×1440 без VSync, результаты в dsim.log.
+.\build\Release\dsim.exe --profile-trees
 ```
 
 В режиме вождения **Shift + газ** даёт 8% тяги для маневрирования.

@@ -107,6 +107,8 @@ bool Game::OnInit()
     dsim::LogWrite(dsim::LogLevel::Info,
                    usePbr_ ? "Lighting: PBR" : "Lighting: Blinn-Phong");
 
+    profileTrees_ = commandLine.find(L"--profile-trees") != std::wstring::npos;
+    if (profileTrees_) debugUiVisible_ = false;
     if (!InitGraphics()) {
         return false;
     }
@@ -114,7 +116,7 @@ bool Game::OnInit()
     if (!InitDebugUI()) {
         return false;
     }
-    profiling_ = commandLine.find(L"--profile-city") != std::wstring::npos;
+    profiling_ = profileTrees_ || commandLine.find(L"--profile-city") != std::wstring::npos;
     profileDrive_ = !profiling_ && commandLine.find(L"--profile-drive") != std::wstring::npos;
     if (!BuildScene()) {
         return false;
@@ -197,7 +199,11 @@ bool Game::InitGraphics()
     // --- 1. Устройство + swap chain (depth buffer создаётся внутри Device) ---
     dsim::gfx::DeviceConfig deviceConfig {};
     deviceConfig.window = MainWindow().Handle();
-    deviceConfig.vsync = true;
+    deviceConfig.vsync = !profileTrees_;
+    if (profileTrees_) {
+        deviceConfig.width = 2560;
+        deviceConfig.height = 1440;
+    }
     // width/height = 0 -> Device сам возьмёт клиентскую область окна.
     if (!device_.Init(deviceConfig)) {
         return false;
@@ -1567,6 +1573,7 @@ void Game::DrawShadowDebug()
 
 void Game::OnResize(uint32_t width, uint32_t height)
 {
+    if (profileTrees_) return; // размер рендера фиксирован на время замера
     // Device пересоздаёт и backbuffer, и depth buffer под новый размер.
     device_.Resize(width, height);
 }

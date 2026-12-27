@@ -353,6 +353,7 @@ private:
 
     // --profile-city: обзор и два пролёта по одной и той же оси OSM.
     bool profiling_ = false;
+    bool profileTrees_ = false;
     bool startAtSber_ = false;
     bool profileDrive_ = false;
     std::vector<DirectX::XMFLOAT2> route_;

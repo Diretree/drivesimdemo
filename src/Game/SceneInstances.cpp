@@ -251,7 +251,7 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawSta
 void Game::ProfileCity(float deltaTime)
 {
     // deltaTime относится к ПРЕДЫДУЩЕМУ кадру, включая Present. После
-    // переключения камеры даём полсекунды на прогрев. Замеры идут с VSync.
+    // переключения камеры даём полсекунды на прогрев. Только деревья — без VSync.
     constexpr float kWarmup = 0.5f;
     constexpr float kDuration[] = {3, 8, 8};
     constexpr const char* kNames[] = {"overview", "street", "night"};
@@ -261,7 +261,7 @@ void Game::ProfileCity(float deltaTime)
         profileVertices_ += sceneStats_.vertices + shadowStats_.vertices;
     }
     phaseTime_ += deltaTime;
-    const float duration = profileDrive_ ? 10.f : kDuration[profilePhase_];
+    const float duration = profileTrees_ ? 8.f : profileDrive_ ? 10.f : kDuration[profilePhase_];
     if (phaseTime_ >= kWarmup + duration && !frameTimes_.empty()) {
         const auto count = frameTimes_.size();
         const double seconds = std::accumulate(frameTimes_.begin(), frameTimes_.end(), 0.0);
@@ -269,10 +269,11 @@ void Game::ProfileCity(float deltaTime)
         std::nth_element(frameTimes_.begin(), percentile, frameTimes_.end());
         dsim::LogWrite(dsim::LogLevel::Info, std::format(
             "Profile {}: {}x{}, {} frames, {:.1f} FPS, p95 {:.2f} ms, avg {} draws / {} vertices (scene + CSM)",
-            profileDrive_ ? "drive" : kNames[profilePhase_], device_.Width(), device_.Height(), count,
+            profileTrees_ ? "trees" : profileDrive_ ? "drive" : kNames[profilePhase_],
+            device_.Width(), device_.Height(), count,
             static_cast<double>(count) / seconds, *percentile * 1000, profileDraws_ / count,
             profileVertices_ / count));
-        if (profileDrive_ || ++profilePhase_ == std::size(kDuration)) {
+        if (profileTrees_ || profileDrive_ || ++profilePhase_ == std::size(kDuration)) {
             profiling_ = false;
             PostMessageW(MainWindow().Handle(), WM_CLOSE, 0, 0);
             return;
@@ -282,6 +283,13 @@ void Game::ProfileCity(float deltaTime)
         profileDraws_ = profileVertices_ = 0;
     }
     if (profileDrive_) return;
+    if (profileTrees_) {
+        // Камера на краю тротуара, 12 м/с в сторону перехода, взгляд вдоль тополей.
+        const float x = 4 + 12 * (std::max)(phaseTime_ - kWarmup, 0.f);
+        sunElevation_ = 0.946f;
+        SetCityView({x, 1.8f, -2.2f - 0.142f * x}, 2.02f, 0.13f);
+        return;
+    }
     cameraMode_ = profilePhase_ == 0 ? CameraMode::kOrbit : CameraMode::kFree;
     sunElevation_ = profilePhase_ == 2 ? -0.18f : 0.946f;
     if (cameraMode_ == CameraMode::kOrbit) return;
