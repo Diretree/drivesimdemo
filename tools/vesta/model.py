@@ -248,7 +248,7 @@ def fascia(u,h,lift=0):
     y += .046*exp(-((h-.549)/.165)**2)*smooth(.463,.801,a)*(1-a**9)
     y += .025*smooth(.26,.44,a)*smooth(.75,.565,a)*smooth(.685,.549,h)*smooth(.224,.35,h)
     # Вогнутая площадка противотуманной фары между двумя плечами скобы.
-    y -= .011*exp(-((h-.466)/.062)**2)*smooth(.57,.8,a)*smooth(.97,.855,a)
+    y -= .024*exp(-((h-.527)/.088)**2)*smooth(.543,.652,a)*smooth(.98,.826,a)
     angle = pi/2*smooth(.59,1,a)
     return (math.copysign(x+lift*sin(angle),u),y+lift*cos(angle),h)
 
@@ -338,8 +338,12 @@ hoodCols,hoodRows = 96,32
 bonnet = grid('Hood',pearl,hoodCols,hoodRows,lambda u,v:hood(2*u-1,v),(0,0,1),1)
 panel_gaps(bonnet,np.array([.81*(abs(2*i/hoodCols-1)-hood_joint(j/hoodRows))
             for j in range(hoodRows+1) for i in range(hoodCols+1)]))
-grid('Hood hem',pearl,128,5,lambda u,v:Vector(hood(2*u-1,1)).lerp(
-     Vector(fascia(2*u-1,brow(abs(2*u-1))-.009)),v),(0,1,-1))
+def hood_hem(u,v):
+    a = 2*u-1
+    # Скруглённый нижний подворот капота над фарами и решёткой.
+    height = brow(abs(a))-.016*v
+    return fascia(a,height,.025*(1-smooth(.591,.86,abs(a)))*(1-v**3))
+grid('Hood hem',pearl,128,8,hood_hem,(0,1,-1))
 grid('Black roof',black,30,22,lambda u,v:roof(2*u-1,v),(0,0,1),1)
 # Передние углы защиты заканчиваются внутри скруглённого бампера.
 box('Undertray',seal,(0,.068,.243),(1.24,3.556,.08),.035)
@@ -567,7 +571,7 @@ for s in (-1,1):
         return p
     grid('D pillar cap',black,18,6,support,(s,0,0))
     # Под торцом спойлера закрываем и боковую грань до стекла.
-    grid('D pillar return',black,12,4,lambda u,v:support(0,u).lerp(
+    grid('D pillar return',seal,12,4,lambda u,v:support(0,u).lerp(
         Vector(screen(False,s*(.998-.148*u),.69,.006)),v),(0,-1,0))
 path('High mount brake lamp',stop,lambda t:Vector(spoiler(.39+.22*t,1))+Vector((0,-.002,-.013)),.009)
 path('Rear wiper',seal,lambda t:screen(False,.61*t,.17,.028),.012)
