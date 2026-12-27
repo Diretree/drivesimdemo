@@ -160,6 +160,9 @@ bool Game::OnInit()
         if (commandLine.find(L"--parking") != std::wstring::npos) {
             SetCityView({-130, 9.5f, 18}, 0.91f, -0.54f);
         }
+        if (commandLine.find(L"--crossing") != std::wstring::npos) {
+            SetCityView({75, 2.7f, -6.2f}, 1.712f, -0.085f);
+        }
         if (profileDrive_) cameraMode_ = CameraMode::kChase;
         timeRunning_ = !profiling_ && !profileDrive_ && !screenshotRequested_;
         wetRoad_ = commandLine.find(L"--wet") != std::wstring::npos;
@@ -709,7 +712,7 @@ bool Game::BuildCityScene(dsim::CityBlock& block)
 
     // --- 6. Озеленение и уличная мебель ---
     dsim::LogWrite(dsim::LogLevel::Info, std::format("Instanced building shells: {}", boxCount));
-    if (!AddStreetDetails(block, box)) return false;
+    if (!AddStreetDetails(block, box) || !AddCrossing(box, kBoulevardY)) return false;
 
     dsim::LogWrite(dsim::LogLevel::Info, std::format(
         "City: {} buildings (including stage), {} green areas, {} boulevards, "
@@ -1400,6 +1403,8 @@ void Game::DrawDebugUI()
                 ImGui::SameLine();
                 if (ImGui::Button("Bend")) SetCityView({-137, 19, 3}, -0.68f, -0.82f);
                 if (ImGui::Button("Parking")) SetCityView({-130, 9.5f, 18}, 0.91f, -0.54f);
+                ImGui::SameLine();
+                if (ImGui::Button("Crossing")) SetCityView({75, 2.7f, -6.2f}, 1.712f, -0.085f);
                 ImGui::TextDisabled("Hold Alt for slow flight");
             }
 

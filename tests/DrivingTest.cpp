@@ -65,4 +65,11 @@ int main()
     if (!(blocked.z < 0.3f && std::abs(car.GetPose().speed) < 0.2f)) return 13;
     const auto climbed = drive(120, {.throttle = true});
     if (!(climbed.z > 3.5f && climbed.y > start.y + 0.05f)) return 14;
+
+    // За бордюром — поперечное ограждение той же высоты и толщины, что у перехода.
+    constexpr float kFenceZ = 12;
+    if (!car.AddObstacle({0, 0.51f, kFenceZ}, {6, 0.86f, 0.06f}, 0)) return 15;
+    const auto atFence = drive(90, {.throttle = true});
+    const float stopZ = kFenceZ - 0.03f - dsim::DriveSimulation::kFront;
+    if (!(std::abs(atFence.z - stopZ) < 0.1f && atFence.y > start.y)) return 16;
 }

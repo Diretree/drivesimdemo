@@ -465,6 +465,59 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box)
     return true;
 }
 
+bool Game::AddCrossing(const dsim::Mesh* box, float roadY)
+{
+    using namespace DirectX;
+    // У перехода почти прямая ось. Привязываем локальные смещения к отрезку
+    // маршрута, на котором находится центр зебры. +X вправо, +Z вдоль дороги.
+    float remaining = kCrossing;
+    for (size_t i = 1; i < route_.size(); ++i) {
+        const auto a = route_[i - 1], b = route_[i];
+        const float length = std::sqrt(DistanceSq(a, b));
+        if (remaining > length) {
+            remaining -= length;
+            continue;
+        }
+        const float yaw = std::atan2(b.x - a.x, b.y - a.y);
+        const float t = remaining / length;
+        const auto world = XMMatrixRotationY(yaw) * XMMatrixTranslation(
+            std::lerp(a.x, b.x, t), roadY, std::lerp(a.y, b.y, t));
+        const Assembly crossing {renderObjects_, box, world};
+        const auto obstacle = [&](XMFLOAT3 center, XMFLOAT3 size) {
+            if (!simulation_) return true;
+            XMFLOAT3 position;
+            XMStoreFloat3(&position, XMVector3TransformCoord(XMLoadFloat3(&center), world));
+            return simulation_->AddObstacle(position, size, yaw);
+        };
+        // Проём оставляем шире разметки на длину скосов бордюра.
+        constexpr float kGap = 2 + dsim::RoadAccess::kRamp;
+        constexpr XMFLOAT4 kYellow {0.98f, 0.62f, 0.025f, 1};
+        constexpr XMFLOAT4 kGalvanized {0.43f, 0.46f, 0.48f, 1};
+        const auto railing = [&](float x, float from, float to) {
+            // Секции длиной 3 м, две перекладины и общие стойки.
+            constexpr float kPitch = 3;
+            constexpr float kRange = 190;
+            for (float z = from; z <= to; z += kPitch)
+                crossing.Part({0.055f, 0.86f, 0.055f}, {x, 0.43f, z}, kYellow, kRange);
+            for (float h : {0.49f, 0.84f})
+                crossing.Part({0.05f, 0.05f, to - from}, {x, h, (from + to) / 2}, kYellow, kRange);
+            // Упрощённый сплошной барьер для кузова, без контакта с подвеской.
+            return obstacle({x, 0.43f, (from + to) / 2}, {0.06f, 0.86f, to - from});
+        };
+        for (const float side : {-1.f, 1.f}) {
+            if (!railing(side * 4.29f, -kGap - 51, -kGap) ||
+                !railing(side * 4.29f, kGap, kGap + 24)) return false;
+            const float x = side * 4.86f, z = -side * 2.65f;
+            crossing.Part({0.075f, 2.6f, 0.075f}, {x, 1.3f, z}, kGalvanized, 210);
+            crossing.Part({0.91f, 0.91f, 0.045f}, {x, 2.75f, z}, kGalvanized, 210,
+                          Surface::kCrossingSign);
+            if (!obstacle({x, 1.3f, z}, {0.075f, 2.6f, 0.075f})) return false;
+        }
+        break;
+    }
+    return true;
+}
+
 void Game::UpdateStreetLights(const FrameConstants& frame)
 {
     StreetLights lights {};

@@ -55,6 +55,35 @@ float Noise(float2 p)
                 lerp(Hash(cell + float2(0, 1)), Hash(cell + 1), t.x), t.y);
 }
 
+float Stroke(float2 p, float2 a, float2 b, float radius, float aa)
+{
+    float2 segment = b - a;
+    float t = saturate(dot(p - a, segment) / dot(segment, segment));
+    return Coverage(length(p - a - segment * t) - radius, aa);
+}
+
+// Пиктограмма на двустороннем щите. Начало координат в центре, Y вверх.
+float3 CrossingSign(float2 p)
+{
+    float aa = max(fwidth(p.x), fwidth(p.y));
+    float square = max(abs(p.x), abs(p.y));
+    float3 color = lerp(float3(0.82f, 1, 0.018f), 0.93f.xxx, Coverage(square - 0.37f, aa));
+    color = lerp(color, float3(0.012f, 0.085f, 0.52f), Coverage(square - 0.35f, aa));
+    float triangleEdge = max(-0.26f - p.y, (abs(p.x) * 1.73f + p.y - 0.30f) * 0.5f);
+    float triangleMask = Coverage(triangleEdge, aa);
+    color = lerp(color, 0.95f.xxx, triangleMask);
+    float2 hip = float2(0.025f, -0.07f), neck = float2(-0.025f, 0.053f);
+    float ink = Coverage(length(p - float2(-0.04f, 0.125f)) - 0.038f, aa);
+    ink = max(ink, Stroke(p, hip, neck, 0.032f, aa));
+    ink = max(ink, Stroke(p, neck, float2(-0.106f, -0.047f), 0.017f, aa));
+    ink = max(ink, Stroke(p, neck, float2(0.083f, -0.012f), 0.017f, aa));
+    ink = max(ink, Stroke(p, hip, float2(-0.081f, -0.185f), 0.022f, aa));
+    ink = max(ink, Stroke(p, hip, float2(0.139f, -0.185f), 0.022f, aa));
+    float stripe = abs(frac(p.x * 10 + 0.5f) - 0.5f) * 0.1f;
+    ink = max(ink, Coverage(max(stripe - 0.029f, abs(p.y + 0.235f) - 0.02f), aa));
+    return lerp(color, 0.012f.xxx, ink * triangleMask);
+}
+
 SurfaceData ReadSurface(VertexOutput input)
 {
     SurfaceData output;
@@ -124,6 +153,10 @@ SurfaceData ReadSurface(VertexOutput input)
             float paint = max(Coverage(across - 0.075f, aa) * dash,
                               Coverage(abs(across - 3.5f) - 0.07f, aa));
             paint *= 1 - central;
+            // Зебра шириной 4 м: рисуем прямо на асфальте, без наложения мешей.
+            float crosswalk = Coverage(abs(metres.x - input.surface.z) - 2, footprint.x);
+            float bar = abs(frac(across / 0.9f + 0.5f) - 0.5f) * 0.9f;
+            paint = max(paint, crosswalk * Coverage(bar - 0.23f, aa) * Coverage(across - 3.48f, aa));
             // Неровный стык двух проходов асфальтоукладчика и поперечные трещины.
             float seamOffset = (Noise(float2(surface.x * 0.24f, 1)) - 0.5f) * 0.19f
                              + tex.g * 0.06f + tex.r * 0.025f;
@@ -225,6 +258,9 @@ SurfaceData ReadSurface(VertexOutput input)
             color *= lerp(0.39f, 1, smoothstep(0.56f, 0.60f, input.worldPosition.y));
             output.material.y = lerp(input.material.y + 0.15f * tex.g, 0.28f, pane * detail);
         }
+    } else if (kind == 18) {
+        color = CrossingSign(input.uv - 0.5f);
+        emission = 0.22f * (1 - daylight);
     } else if (kind == 7) {
         emission = 7 * (1 - smoothstep(0, 0.8f, daylight));
     } else if (kind == 8) {

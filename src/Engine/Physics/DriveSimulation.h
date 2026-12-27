@@ -54,6 +54,8 @@ public:
     bool Init(DirectX::XMFLOAT3 start, float yaw, float groundY);
     bool AddRoad(std::span<const DirectX::XMFLOAT3> positions, std::span<const uint32_t> indices);
     bool AddBuilding(std::span<const DirectX::XMFLOAT2> ring, float height);
+    // Неподвижные препятствия, по которым колёса не должны ездить.
+    bool AddObstacle(DirectX::XMFLOAT3 center, DirectX::XMFLOAT3 size, float yaw);
     void Reset();
     void ToggleReverse();
     // Задний ход сейчас включён? ToggleReverse переключает его только почти

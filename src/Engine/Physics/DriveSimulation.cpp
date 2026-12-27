@@ -223,6 +223,21 @@ bool DriveSimulation::AddRoad(std::span<const DirectX::XMFLOAT3> positions,
     return true;
 }
 
+bool DriveSimulation::AddObstacle(DirectX::XMFLOAT3 center, DirectX::XMFLOAT3 size, float yaw)
+{
+    auto& s = *impl_;
+    const PxTransform pose(PxVec3(center.x, center.y, center.z), PxQuat(yaw, PxVec3(0, 1, 0)));
+    Owner<PxRigidStatic> obstacle(s.physics->createRigidStatic(pose));
+    if (!obstacle) return false;
+    const PxBoxGeometry box(size.x / 2, size.y / 2, size.z / 2);
+    auto* shape = PxRigidActorExt::createExclusiveShape(*obstacle, box, *s.material);
+    if (!shape) return false;
+    shape->setFlag(PxShapeFlag::eSCENE_QUERY_SHAPE, false);
+    s.scene->addActor(*obstacle);
+    s.scenery.push_back(std::move(obstacle));
+    return true;
+}
+
 bool DriveSimulation::AddBuilding(std::span<const DirectX::XMFLOAT2> ring, float height)
 {
     auto& s = *impl_;

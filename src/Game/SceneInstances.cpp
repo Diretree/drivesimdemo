@@ -1,4 +1,5 @@
 #include "Game.h"
+#include "Boulevard.h"
 
 #include <Engine/Core/HrCheck.h>
 #include <Engine/Core/Log.h>
@@ -109,6 +110,8 @@ bool Game::InitInstances()
             { m.pbr.metallic, m.pbr.roughness, m.specularStrength, m.shininess },
             { static_cast<float>(m.surface), XMMatrixIsIdentity(object.world) ? 0.0f : 1.0f, 0, m.pbr.coat }
         };
+        // Координата разметки совпадает с центром понижений с обеих сторон.
+        if (m.surface == dsim::Surface::kRoad) object.instance.surface.z = kCrossing;
     }
     // Кузов, колёса и следы меняют координаты независимо друг от друга.
     const auto fixed = [](const RenderObject& o) {
