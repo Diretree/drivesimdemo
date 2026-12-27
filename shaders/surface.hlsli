@@ -212,6 +212,8 @@ SurfaceData ReadSurface(VertexOutput input)
             float bars = max(Coverage(d.x - 0.035f, footprint.x),
                              Coverage(abs(local.y - (shop ? 0.56f : 0.39f)) - 0.027f, footprint.y));
             float pane = Coverage(frame, pixel) * (1 - bars * (1 - smoothstep(0.10f, 0.29f, pixel)));
+            // У павильонов один этаж; под свесом крыши остаётся полоса кирпича.
+            if (kind == 17 && input.worldPosition.y >= 3) pane = 0;
             float detail = 1 - smoothstep(0.65f, 2.8f, pixel);
             float seed = Hash(floor(cell) + floor(input.color.rg * 100));
             float3 glass = lerp(float3(0.036f, 0.067f, 0.088f), float3(0.20f, 0.32f, 0.41f), seed);
@@ -250,7 +252,8 @@ SurfaceData ReadSurface(VertexOutput input)
             wall *= 1 - 0.36f * Coverage(frame - 0.16f, pixel);
             if (shop && d.y > 1.18f) wall = kind == 17 ? float3(0.43f, 0.05f, 0.025f)
                                                        : float3(0.68f, 0.18f, 0.055f);
-            wall = lerp(wall, (shop ? 0.48f : 0.87f).xxx, Coverage(frame - 0.078f, pixel));
+            if (kind != 17 || input.worldPosition.y < 3)
+                wall = lerp(wall, (shop ? 0.48f : 0.87f).xxx, Coverage(frame - 0.078f, pixel));
             float lit = step(0.71f, seed) * (1 - smoothstep(0.0f, 0.65f, daylight));
             glass = lerp(glass, float3(1, 0.57f, 0.22f), lit);
             emission = pane * lit * detail * 1.8f;
@@ -258,6 +261,15 @@ SurfaceData ReadSurface(VertexOutput input)
             color *= lerp(0.39f, 1, smoothstep(0.56f, 0.60f, input.worldPosition.y));
             output.material.y = lerp(input.material.y + 0.15f * tex.g, 0.28f, pane * detail);
         }
+    } else if (kind == 19) {
+        // Рёбра кровельного листа идут по скату. Вдали оставляем средний цвет.
+        float u = input.uv.x / 0.18f;
+        float fade = 1 - smoothstep(0.18f, 0.65f, fwidth(u));
+        float rib = smoothstep(0.36f, 0.45f, abs(frac(u) - 0.5f));
+        color *= 0.98f + 0.08f * Noise(xz * 0.8f) - 0.18f * rib * fade;
+        float3 across = normalize(cross(float3(0, 1, 0), normal));
+        output.normal.xyz = normalize(normal + across * (0.18f * sin(u * 6.283185f) * fade));
+        output.material.y = 0.46f;
     } else if (kind == 18) {
         color = CrossingSign(input.uv - 0.5f);
         emission = 0.22f * (1 - daylight);

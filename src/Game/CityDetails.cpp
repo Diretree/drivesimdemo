@@ -137,9 +137,70 @@ void AddEntrance(const Assembly& wall, float x, bool shop)
         }
     }
 }
+
+// Локальная ось X идёт вдоль витрин, +Z — от улицы в глубину магазина.
+// Треугольники соседних скатов имеют разные нормали вдоль конька.
+void AddHip(dsim::Mesh& mesh, XMFLOAT2 center, float width, float depth, float rise)
+{
+    const bool turn = depth > width;
+    const float x = (turn ? depth : width) / 2, z = (turn ? width : depth) / 2;
+    const XMFLOAT3 a {-x, 0, -z}, b {x, 0, -z}, c {x, 0, z}, d {-x, 0, z};
+    const XMFLOAT3 e {z - x, rise, 0}, f {x - z, rise, 0};
+    auto face = [&](XMFLOAT3 p, XMFLOAT3 q, XMFLOAT3 r, bool alongX) {
+        const auto origin = XMLoadFloat3(&p);
+        const auto n = XMVector3Cross(XMLoadFloat3(&q) - origin, XMLoadFloat3(&r) - origin);
+        if (XMVectorGetY(n) <= 0) return; // у квадратной кровли конёк вырождается в точку
+        XMFLOAT3 normal;
+        XMStoreFloat3(&normal, XMVector3Normalize(n));
+        if (turn) normal = {normal.z, normal.y, -normal.x};
+        for (auto v : {p, q, r}) {
+            const float u = alongX ? v.x : v.z;
+            if (turn) v = {v.z, v.y, -v.x};
+            v.x += center.x;
+            v.z += center.y;
+            mesh.GetIndices().push_back(mesh.GetVertexCount());
+            mesh.GetVertices().push_back({v, normal, {u, v.y}});
+        }
+    };
+    face(a, e, f, true);  face(a, f, b, true);
+    face(b, f, c, false);
+    face(c, f, e, true);  face(c, e, d, true);
+    face(d, e, a, false);
+}
+
+bool AddBankFence(const Assembly& wall, dsim::DriveSimulation* simulation)
+{
+    // Вдоль парковки, с проходом 5,2 м по центру козырька.
+    constexpr XMFLOAT4 kIron {0.17f, 0.21f, 0.22f, 1};
+    constexpr float kPanel = 2.4f, kWidth = 4 * kPanel;
+    for (float side : {-1.f, 1.f}) {
+        const float x = side * (2.6f + kWidth / 2);
+        const auto placement = XMMatrixTranslation(x, 0, -2.55f) * wall.placement;
+        const Assembly fence {wall.objects, wall.box, placement, wall.bounds};
+        for (int i = -2; i <= 2; ++i) {
+            const float post = kPanel * i;
+            fence.Part({0.09f, 1.48f, 0.09f}, {post, 0.74f, 0}, kIron, kBalconyRange);
+            fence.Part({0.14f, 0.07f, 0.14f}, {post, 1.48f, 0}, kSteel, 70);
+            if (i == 2) continue;
+            for (int j = 1; j < 14; ++j) {
+                const float bar = post + j * kPanel / 14;
+                fence.Part({0.026f, 1.23f, 0.026f}, {bar, 0.78f, 0}, kIron, 70);
+            }
+        }
+        for (float h : {0.22f, 1.04f, 1.29f})
+            fence.Part({kWidth, 0.042f, 0.045f}, {0, h, 0}, kIron, kBalconyRange);
+        if (simulation) {
+            XMFLOAT3 center;
+            XMStoreFloat3(&center, XMVector3TransformCoord(XMVectorSet(0, 0.74f, 0, 1), placement));
+            const float yaw = std::atan2(XMVectorGetX(placement.r[2]), XMVectorGetZ(placement.r[2]));
+            if (!simulation->AddObstacle(center, {kWidth, 1.48f, 0.09f}, yaw)) return false;
+        }
+    }
+    return true;
+}
 } // namespace
 
-void Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, const dsim::Mesh* box)
+bool Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, const dsim::Mesh* box)
 {
     using namespace DirectX;
     const auto& ring = building.footprint;
@@ -167,6 +228,7 @@ void Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
         [&](const auto& entry) { return entry.id == building.id; });
     const bool named = landmark != std::end(kLandmarks) && landmark->edge < ring.size();
     if (named) mainWall = landmark->edge;
+    const bool pavilion = building.id == 168318434 || building.id == 168318433;
     for (size_t i = 0; i < ring.size(); ++i) {
         auto a = ring[i], b = ring[(i + 1) % ring.size()];
         if (area < 0) std::swap(a, b); // наружу всегда смотрит локальная ось -Z
@@ -175,13 +237,37 @@ void Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
         const float yaw = std::atan2(a.y - b.y, b.x - a.x);
         const Assembly wall { renderObjects_, box, XMMatrixRotationY(yaw) *
             XMMatrixTranslation((a.x + b.x) / 2, 0, (a.y + b.y) / 2), bounds };
-        wall.Part({length, 0.38f, 0.26f}, {0, height + 0.15f, 0}, kConcrete, kFacadeRange);
+        if (pavilion) {
+            constexpr XMFLOAT4 kTrim {0.24f, 0.034f, 0.021f, 1};
+            wall.Part({length, 0.18f, 0.24f}, {0, height - 0.06f, 0}, kTrim, kFacadeRange);
+            if (i == mainWall) {
+                // Глубина торгового зала 7 м, свес 40 см. Задние крылья
+                // по выступам двух контуров OSM, с более низким коньком.
+                auto roof = std::make_unique<dsim::Mesh>();
+                AddHip(*roof, {0, 3.5f}, length + 0.8f, 7.8f, 1.48f);
+                if (building.id == 168318434) {
+                    AddHip(*roof, {-5.8f, 10.1f}, 7.7f, 10.8f, 1.12f);
+                    AddHip(*roof, {6.9f, 7.6f}, 5.3f, 5.2f, 0.84f);
+                } else {
+                    AddHip(*roof, {6.55f, 10.1f}, 6.8f, 11.1f, 1.12f);
+                }
+                const auto* mesh = AddMesh(std::move(roof));
+                if (!mesh) return false;
+                renderObjects_.push_back({mesh, XMMatrixTranslation(0, height + 0.04f, 0) * wall.placement,
+                    {Surface::kRoofSheet, {0.62f, 0.064f, 0.036f, 1}}});
+                wall.Part({length + 0.8f, 0.15f, 7.8f}, {0, height - 0.035f, 3.5f}, kTrim, 3600);
+                wall.Part({length - 7, 0.10f, 0.16f}, {0, height + 1.52f, 3.5f}, kTrim, kFacadeRange);
+            }
+        } else {
+            wall.Part({length, 0.38f, 0.26f}, {0, height + 0.15f, 0}, kConcrete, kFacadeRange);
+        }
         if (i == mainWall && named) {
             const float halfSign = 6 * landmark->width / (9.f * landmark->label.size() + 3);
             const float signY = building.name == "Восход" || height < 4
                 ? height + halfSign : 2.75f + halfSign;
             AddSign(wall, landmark->label, landmark->width, signY, landmark->color);
             AddEntrance(wall, 0, true);
+            if (building.id == 168318222 && !AddBankFence(wall, simulation_.get())) return false;
             // Площадка перед входом; ниже покрытия бульвара и дорожек.
             wall.Part({(std::min)(length, 18.f), 0.06f, 5}, {0, 0.03f, -2.5f},
                       kConcrete, kFacadeRange, Surface::kPaving);
@@ -195,7 +281,7 @@ void Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
         const float span = length / static_cast<float>(sections);
         for (int section = 0; section < sections; ++section) {
             const float x = (section + 0.5f) * span - length / 2;
-            AddEntrance(wall, x, building.kind == "retail");
+            AddEntrance(wall, x, pavilion || building.kind == "retail");
             if (!residential || span < 14) continue;
             for (float side : {-1.0f, 1.0f}) {
                 const float center = x + side * span * 0.27f;
@@ -213,6 +299,7 @@ void Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
             }
         }
     }
+    return true;
 }
 
 void Game::AddStage(const dsim::CityGreenArea& area, const dsim::Mesh* box, float height)

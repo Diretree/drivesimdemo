@@ -160,6 +160,9 @@ bool Game::OnInit()
         if (commandLine.find(L"--parking") != std::wstring::npos) {
             SetCityView({-130, 9.5f, 18}, 0.91f, -0.54f);
         }
+        if (commandLine.find(L"--shops") != std::wstring::npos) {
+            SetCityView({-77, 3.1f, 13}, 1.16f, -0.02f);
+        }
         if (commandLine.find(L"--crossing") != std::wstring::npos) {
             SetCityView({75, 2.7f, -6.2f}, 1.712f, -0.085f);
         }
@@ -702,7 +705,7 @@ bool Game::BuildCityScene(dsim::CityBlock& block)
             color = {0.76f, 0.75f, 0.69f, 1};
         }
         renderObjects_.push_back({ prism, world, {surface, color} });
-        AddBuildingDetails(building, height, box);
+        if (!AddBuildingDetails(building, height, box)) return false;
         if (simulation_ && !simulation_->AddBuilding(ring, height)) {
             dsim::LogWrite(dsim::LogLevel::Error, "PhysX: failed to create building walls");
             return false;
@@ -1403,6 +1406,8 @@ void Game::DrawDebugUI()
                 ImGui::SameLine();
                 if (ImGui::Button("Bend")) SetCityView({-137, 19, 3}, -0.68f, -0.82f);
                 if (ImGui::Button("Parking")) SetCityView({-130, 9.5f, 18}, 0.91f, -0.54f);
+                ImGui::SameLine();
+                if (ImGui::Button("Shops")) SetCityView({-77, 3.1f, 13}, 1.16f, -0.02f);
                 ImGui::SameLine();
                 if (ImGui::Button("Crossing")) SetCityView({75, 2.7f, -6.2f}, 1.712f, -0.085f);
                 ImGui::TextDisabled("Hold Alt for slow flight");

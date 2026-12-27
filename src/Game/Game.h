@@ -157,7 +157,7 @@ private:
     bool BuildScene();
     // Геометрия квартала в метрах и экземпляры повторяющихся секций.
     bool BuildCityScene(dsim::CityBlock& block);
-    void AddBuildingDetails(const dsim::CityBuilding& building, float height, const dsim::Mesh* box);
+    bool AddBuildingDetails(const dsim::CityBuilding& building, float height, const dsim::Mesh* box);
     void AddStage(const dsim::CityGreenArea& area, const dsim::Mesh* box, float height);
     bool AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box);
     bool AddCrossing(const dsim::Mesh* box, float roadY);
