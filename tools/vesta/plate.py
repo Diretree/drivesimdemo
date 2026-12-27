@@ -114,7 +114,8 @@ tex.location = (-400,200)
 plate.node_tree.links.new(tex.outputs['Color'],plate.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
 for front in (False,True):
     sign = -1 if front else 1
-    y = 2.174 if front else -2.176
+    # Знак задаёт край переднего свеса, сзади он на 73 мм глубже бампера.
+    y = frontLimit-.011 if front else -rearLimit+.084
     h = .477 if front else .841
     box('Plate holder',seal,(0,y+sign*.012,h),(.544,.042,.134),.008)
     ob = mesh('Н838ЕК 763',[(sign*x,y-sign*.011,h+z) for x,z in

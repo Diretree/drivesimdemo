@@ -22,11 +22,14 @@ scene.render.resolution_percentage = 100
 scene.view_settings.view_transform = 'AgX'
 scene.view_settings.look = 'AgX - Medium High Contrast'
 axle, track, radius = 1.3175, 1.524, .3184
-nose, tail, cowl = 1.707, -2.04, .877
+frontLimit, rearLimit = axle+.862, axle+.927
+roofHeight, antennaHeight = 1.526, 1.537
+nose, tail, cowl = 1.707, -2.04, .903
 arch = .382
 car = bpy.data.collections.new('Vesta SW Cross NG')
 scene.collection.children.link(car)
-car['dimensions_mm'] = [4445,1785,1522]
+car['dimensions_mm'] = [round(1000*(frontLimit+rearLimit)),1785,round(1000*roofHeight)]
+car['height_with_antenna_mm'] = round(1000*antennaHeight)
 car['wheelbase_mm'] = 2635
 car['track_mm'] = 1524
 car['clearance_mm'] = 203
@@ -162,7 +165,8 @@ def box(name, mat, center, size, bevel=0):
 
 def belt(y):
     t = max(0,y-cowl)
-    return 1.052-.057*y-.049*t-.052*t*t-.087*smooth(-1.65,tail,y)
+    return (1.05-.059*y-.009*smooth(0,cowl,y)-.036*t-.048*t*t
+            -.043*smooth(-.3,-1.62,y)-.046*smooth(-1.65,tail,y))
 
 def setback(h):
     # Верхний угол фары уходит назад относительно нижнего. Ниже уровня
@@ -186,6 +190,9 @@ def width(y,h):
     # по скруглению, ниже плечевой линии сохраняем почти плоскую панель.
     bottom = .052+.031*taper
     x = .862-.053*taper-bottom*smooth(.57,.215,h)-.052*smooth(shoulder,belt(y)+.048,h)
+    # По сечениям GLB боковины наиболее полные ниже ручек, а к нижней
+    # кромке стекла заметно сходятся внутрь. Затухание до обеих арок.
+    x += (.015*smooth(.37,.59,h)-.032*smooth(.638,.962,h))*smooth(1.34,.83,abs(y))
     x -= .024*smooth(1.59,2.025,-y)*smooth(.836,1.103,h)
     x += .012*exp(-((h-shoulder)/.088)**2)+.012*exp(-((abs(y)-axle)/.51)**2)*smooth(1,.75,h)
     # Две пары складок: от вершины вниз к арке и вверх к поясу.
@@ -245,7 +252,8 @@ def fascia(u,h,lift=0):
         x = cubic(.688,.688+.172/3,width(nose,h),width(nose,h),(a-.8)/.2)
     # На виде сбоку пояс под номером выдвинут вперёд относительно
     # верхней решётки. Под фарами бампер образует выпуклую щёку.
-    reach = 2.154-.081*smooth(.552,.718,h)-.019*smooth(.55,.325,h)
+    # Плоскость номера вынесена на 31 мм относительно пояса бампера.
+    reach = frontLimit-.031-.081*smooth(.552,.718,h)-.019*smooth(.55,.325,h)
     reach -= .029*smooth(.292,.198,h)
     # Площадка знака сопряжена с поясом бампера.
     reach += .01*smooth(.32,.425,h)*smooth(.578,.508,h)*(1-smooth(.2,.44,a))
@@ -278,7 +286,7 @@ def end(front,u,h,lift=0):
     inset += .026*(1-smooth(.348,.499,a))*smooth(.702,.786,h)*smooth(1,.955,h)
     # Ребро под надписью LADA затухает до начала рассеивателя.
     inset -= .016*exp(-((h-.973)/.019)**2)*smooth(.67,.35,a)
-    reach = 2.26+y-inset
+    reach = rearLimit+y-inset
     length = reach*(1-.245*a*a-.755*a**5)
     # Чуть выпуклая панель под фонарём распределяет поворот по дуге.
     # На обоих концах добавка и её первая производная равны нулю.
@@ -297,29 +305,38 @@ def end(front,u,h,lift=0):
     return (math.copysign(x+lift*sin(angle),u),y-length-lift*cos(angle),z)
 
 def pillar(front,t):
-    return (cubic(cowl,.656,.283,-.141,t) if front else
+    return (cubic(cowl,.691,.392,.082,t) if front else
             cubic(tail,-1.842,-1.623,-1.414,t))
 
 def roof_edge(y):
-    # Одна дуга на всю длину крыши, включая верх спойлера.
-    return 1.478-.033*(y+.422)**2-.014*smooth(-.83,-1.84,y)
+    # Сечения Vesta.glb после совмещения осей и нормировки по высоте.
+    # Гребень примерно на 390 мм позади середины базы. Дальше к спойлеру
+    # дуга переходит в почти прямой скат, спереди — в лобовое стекло.
+    dy = y+.403
+    drop = .212*dy*dy if dy>0 else .109*dy*dy-.109*min(0,dy+.59)**2
+    return roofHeight-.044-drop
 
 def roof_width(y):
     # Полуширина в плоскости крыши. К пятой двери сходятся и рейлинги,
     # и боковины, и кромки спойлера. У стекла сзади остаётся около 1,08 м.
-    return .592-.05*smooth(-.32,-1.49,y)
+    return .592-.05*smooth(-.57,-1.49,y)-.02*smooth(-.22,.31,y)
 
 def cabin(u,y,t,extra=0):
     # Почти прямая образующая задней стойки, небольшая выпуклость у дверей.
-    bow = mix(.082,.036,smooth(-1.26,-1.76,y))
+    bow = mix(.065,.036,smooth(-1.26,-1.76,y))
     x = mix(width(y,belt(y)),roof_width(y),t)+bow*t*(1-t)
-    blend = mix(t+.83*t**4*(1-t),t+.14*t*(1-t),smooth(-1.35,-1.65,y))
-    return (u*(x+extra),y,mix(belt(y),roof_edge(y),blend))
+    blend = t+mix(.69*t**4,.14*t,smooth(-1.35,-1.65,y))*(1-t)
+    blend += .19*t*(1-t)*smooth(-.21,.489,y)
+    # После стыка с крышей плавно уменьшаем наклон верхней границы
+    # сечения, чтобы не получить излом на рамке передней двери.
+    start = pillar(True,1)
+    along = y if y<=start else start+.088*(1-exp(-(y-start)/.088))
+    return (u*(x+extra),y,mix(belt(y),roof_edge(along),blend))
 
 def screen(front,u,t,lift=0):
     y = pillar(front,t)
     x,_,z = cabin(u,y,t)
-    shift = ((.166-.038*t)*(1-u*u) if front else
+    shift = ((.202-.074*t)*(1-u*u) if front else
              mix(end(False,u,belt(tail))[1]-tail,-.084*(1-u*u),t))
     if not front:
         x += (end(False,u,belt(tail))[0]-u*width(tail,belt(tail)))*(1-t)
@@ -337,7 +354,7 @@ def hood(u,v):
     # расходится к ветровому стеклу и затухает до перегиба капота.
     bow = 1-smooth(.583,.919,a)
     y = mix(y0,y1,v)+(y1-y0)*.77*(1-v)*v**4*bow
-    z = cubic(z0,z0-.048,z1+.099,z1,v)
+    z = cubic(z0,z0-.033,z1+.123,z1,v)
     x = mix(x0,x1,v)
     rail = .676-.124*v
     folds = .018*smooth(rail-.049,rail+.035,a)*(1-smooth(rail+.038,.96,a))
@@ -348,7 +365,7 @@ def hood(u,v):
     along = mix(cowl,nose,v)
     x += u*f*(width(along,belt(along))-mix(width(cowl,belt(cowl)),width(nose,belt(nose)),v))
     y += f*(fender_y(along,belt(along))-mix(cowl,fender_y(nose,belt(nose)),v))
-    z += f*(belt(along)-cubic(belt(cowl),belt(cowl)-.048,belt(nose)+.099,belt(nose),v))
+    z += f*(belt(along)-cubic(belt(cowl),belt(cowl)-.033,belt(nose)+.123,belt(nose),v))
     return (x,y,z)
 
 def hood_joint(v):
@@ -390,10 +407,11 @@ for front in (True,False):
         return (x*(1-.28*v),mix(y1,1.704 if front else -1.684,v),mix(z,.225,v))
     grid('Bumper underside',seal,108,2,apron,(0,0,-1))
     grid('Glazing frit',black,64,24,lambda u,v:screen(front,2*u-1,v),out)
+    glassWidth = .931 if front else .956
     grid('Windshield' if front else 'Rear glass',glass,64,26,
-         lambda u,v:screen(front,(2*u-1)*(.956-.053*(2*v-1)**8),mix(.045,.852,v),.004),out)
+         lambda u,v:screen(front,(2*u-1)*(glassWidth-.053*(2*v-1)**8),mix(.045,.852,v),.004),out)
     for s in (-1,1):
-        grid('Screen surround',pearl,6,36,lambda u,v:screen(front,s*mix(.96-.018*v,1,u),
+        grid('Screen surround',pearl,6,36,lambda u,v:screen(front,s*mix(glassWidth+.004-.018*v,1,u),
              v,.006*(1-u)),out)
         if not front:
             grid('Spoiler return',black,10,5,lambda u,v:screen(False,s*mix(.912,1,u),
@@ -473,7 +491,7 @@ for s in (-1,1):
             # в месте выхода на горизонталь получается острый угол.
             rounded = v+v**10*(1-v)
             top = mix(.003,.815,rounded) if frame else mix(.036,.784,rounded)
-            b = pillar(True,top)-.105-.065*v**4-.057*v**14-.03*(1-v)**8
+            b = pillar(True,top)-.105-.042*v**4-.034*v**14-.03*(1-v)**8
             if not frame:
                 a = [a+.024,-1.002+.131*v**2.6,-.097-.068*t][w]
                 b = [-1.177+.304*t,-.265-.028*t,b-.024][w]
@@ -500,7 +518,7 @@ for s in (-1,1):
                 y = cubic(-1.08,-.891,-.746,-.618,q)
                 h = cubic(.737,.541,.334,.334,q)
         else:
-            a,b = (-.184,-.144) if door==1 else (.832,.849)
+            a,b = (-.184,-.144) if door==1 else (cowl-.045,.849)
             y = cubic(a,a+.037,b+.036,b,t)
             h = mix(belt(a),.324-.018*b,t)
         # Шов следует и по чёрной накладке ниже окрашенного листа.
@@ -529,7 +547,7 @@ for s in (-1,1):
     def pillar_joint(t):
         y = pillar(True,t)
         # Аналогичный загиб у переднего верхнего угла окна.
-        y -= .045+.081*(t/.848)**5
+        y -= .045+.046*(t/.848)**5
         return cabin(s,y,t,.002)
     # Обвод двери идёт по возрастанию Y от задней стойки к передней.
     frame = [cabin(s,-1.167+.253*t,.817*t,.01) for t in np.linspace(0,1,37)]
@@ -544,45 +562,53 @@ for s in (-1,1):
     extra = ys-np.clip(ys,y[0],y[-1])
     panel_gaps(pillars,(hs-np.interp(ys,y,h)-extra*slope)/np.hypot(1,slope))
     for y in (-.997,.021):
-        h = belt(y)-.083
+        h = belt(y)-.108
         oval('Handle pocket',pearl,side(y,h,.001),(.012,.069,.035))
         oval('Recess shadow',trim,side(y,h-.005,.007),(.009,.051,.021))
-        box('Handle',pearl,side(y,h+.003,.015),(.031,.207,.034),.015)
-        box('Handle joint',trim,side(y-.071,h+.003,.0298),(.003,.003,.025))
+        box('Handle',pearl,side(y,h+.003,.006),(.031,.207,.034),.015)
+        box('Handle joint',trim,side(y-.071,h+.003,.0208),(.003,.003,.025))
     path('Sill insert',seal,lambda t:side(mix(-.618,.849,t),.324-.018*mix(-.618,.849,t),.016),.002)
     if s>0:
         line('Fuel door',trim,[side(-1.49+.111*math.copysign(abs(cos(a))**.35,cos(a)),
              .884+.082*math.copysign(abs(sin(a))**.35,sin(a)),.001) for a in [i*pi/24 for i in range(48)]],.0018,True)
-    oval('Mirror stalk',black,(s*.855,.638,1.063),(.104,.069,.026))
+    # Положение корпусов по стойке и ширина с зеркалами около 1,96 м.
+    oval('Mirror stalk',black,(s*.814,.638,1.03),(.098,.069,.026))
     def mirror(u,v):
         a = 2*pi*u
         r = 1-.19*v*v
-        return (s*(.925+.107*math.copysign(abs(cos(a))**.61,cos(a))*r),
-                .552+.138*v-.023*(cos(a)+1),1.13+.065*math.copysign(abs(sin(a))**.81,sin(a))*r)
+        return (s*(.887+.092*math.copysign(abs(cos(a))**.61,cos(a))*r),
+                .552+.153*v-.023*(cos(a)+1),1.086+.06*math.copysign(abs(sin(a))**.81,sin(a))*r)
     grid('Mirror housing',black,48,8,mirror,(-s,0,0))
     for v,mat in [(0,glass),(1,black)]:
         grid('Mirror face',mat,48,8,lambda u,t:Vector(mirror(u,v)).lerp(
-            Vector((s*.925,.529+.138*v,1.13)),t)+Vector((0,(2*v-1)*.033*t*(2-t),0)),(0,2*v-1,0))
+            Vector((s*.887,.529+.153*v,1.086)),t)+Vector((0,(2*v-1)*.033*t*(2-t),0)),(0,2*v-1,0))
     path('Mirror repeater',silver,lambda t:Vector(mirror(.995+.015*t,1)).lerp(
-         Vector((s*.879,.687,1.117)),t)+Vector((0,.038*sin(pi*t),0)),.005)
+         Vector((s*.86,.691,1.079)),t)+Vector((0,.029*sin(pi*t),0)),.005)
     path('Hood shut line',seal,lambda t:Vector(hood(s*hood_joint(t),t))+
          Vector((0,0,.0015)),.0023,80)['studio_only'] = True
     oval('Washer nozzle',seal,hood(s*.44,.114),(.009,.013,.006),12)
     def rail(t):
         x,y,h = roof(s*.865,t)
-        return (x,y,h+.044*smooth(0,.153,t)*smooth(1,.804,t))
-    path('Roof rail',silver,rail,.0149,64)
+        return (x,y,h+.029*smooth(0,.153,t)*smooth(1,.804,t))
+    path('Roof rail',silver,rail,.012,64)
     path('Wiper',seal,lambda t:screen(True,s*(.04+.76*t),.05+.016*t,.012),.008)
 
 group('04 Tailgate')
-oval('Antenna base',black,(0,-1.314,1.498),(.036,.105,.015))
-grid('Shark fin',black,32,12,lambda u,v:(.032*cos(2*pi*u)*(1-.86*v),
-     -1.31+.092*sin(2*pi*u)*(1-.88*v)-.057*v,1.498+.05*v),(-1,0,0))
+def crown(y):
+    # На продольной оси крыши стекло сдвигает оба края сетки по Y.
+    a,b = pillar(False,1),pillar(True,1)
+    return roof_edge(mix(a,b,(y-a+.084)/(b+.128-a+.084)))+.044
+base = oval('Antenna base',black,(0,-1.314,crown(-1.314)),(.036,.105,.012))
+base.rotation_euler.x = math.atan((crown(-1.209)-crown(-1.419))/.21)
+def fin(u,v):
+    y = -1.31+.092*sin(2*pi*u)*(1-.88*v)-.057*v
+    return (.032*cos(2*pi*u)*(1-.86*v),y,mix(crown(y)-.004,antennaHeight,v))
+grid('Shark fin',black,32,12,fin,(-1,0,0))
 def spoiler(u,v):
     a = 2*u-1
     y = mix(pillar(False,1),-1.683,v)
     return (roof_width(y)*a*(1-.022*v*v),y-(.084+.01*v)*(1-a*a),
-            roof_edge(y)+.044*(1-a*a)-.018*v**4)
+            roof_edge(y)+.044*(1-a*a)-.006*v**4)
 lip = grid('Roof spoiler',black,54,10,spoiler,(0,0,1))
 lip.modifiers.new('Lip thickness','SOLIDIFY').thickness = .038
 fillet = lip.modifiers.new('Rounded lip','BEVEL')

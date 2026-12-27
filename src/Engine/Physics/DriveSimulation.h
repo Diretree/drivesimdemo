@@ -36,12 +36,14 @@ public:
     static constexpr float kWheelBase = 2.635f;
     static constexpr float kTrack = 1.524f;
     static constexpr float kWidth = 1.785f;
-    static constexpr float kRoof = 1.522f;
-    static constexpr float kHeight = 1.548f;
+    static constexpr float kRoof = 1.526f;
+    static constexpr float kHeight = 1.537f; // по антенне
     static constexpr float kClearance = 0.203f;
     static constexpr float kRideHeight = kWheelRadius + 0.23f;
-    static constexpr float kFront = 2.185f;
-    static constexpr float kRear = 2.260f;
+    // Начало координат кузова — середина базы. К половине базы добавляем
+    // свес от соответствующей оси по размерной схеме SW Cross.
+    static constexpr float kFront = kWheelBase / 2 + 0.862f;
+    static constexpr float kRear = kWheelBase / 2 + 0.927f;
 
     DriveSimulation();
     ~DriveSimulation();
