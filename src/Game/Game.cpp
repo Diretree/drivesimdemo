@@ -166,6 +166,9 @@ bool Game::OnInit()
         if (commandLine.find(L"--facade") != std::wstring::npos) {
             SetCityView({-16, 5, 20}, 0.82f, 0.17f);
         }
+        if (commandLine.find(L"--trees") != std::wstring::npos) {
+            SetCityView({63, 1.8f, -9}, 2.02f, 0.32f);
+        }
         if (commandLine.find(L"--crossing") != std::wstring::npos) {
             SetCityView({75, 2.7f, -6.2f}, 1.712f, -0.085f);
         }
@@ -240,6 +243,7 @@ bool Game::InitGraphics()
     DSIM_REQUIRE(device_.D3DDevice()->CreateBlendState(&blend, &rawBlend));
     rainBlend_.Attach(rawBlend);
     if (!shadowVertexShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\shadow.vert.cso") ||
+        !foliageShadow_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\foliage-shadow.frag.cso") ||
         !shadowDebugVertexShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\shadow-debug.vert.cso") ||
         !shadowDebugPixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\shadow-debug.frag.cso") ||
         !InitShadowMap()) {
@@ -444,6 +448,7 @@ void Game::RenderShadowMap(const FrameConstants& frameConstants)
     ID3D11Buffer* frame = frameConstants_.Get();
     context->VSSetConstantBuffers(0, 1, &frame);
     FrameConstants lightFrame {};
+    lightFrame.wind = frameConstants.wind;
     for (std::size_t i = 0; i < dsim::kCascadeCount; ++i) {
         auto* depth = shadowDepthViews_[i].Get();
         context->OMSetRenderTargets(0, nullptr, depth);
@@ -506,6 +511,8 @@ bool Game::BuildCityScene(dsim::CityBlock& block)
                                    shadowDebugVertexShader_.Get(), detailShader.Get())) return false;
     // Порядок соответствует t12–t23 в surface.hlsli. Только цвет хранится в sRGB.
     using dsim::gfx::TextureColorSpace;
+    if (!sprig_.LoadFromFile(device_.D3DDevice(), device_.Context(),
+            ExeDirectory() + L"assets\\city\\vegetation\\sprig.png", TextureColorSpace::kLinear)) return false;
     constexpr const wchar_t* kGround[] = {L"clean_asphalt", L"rough_concrete",
                                          L"sparse_grass", L"brown_mud_dry"};
     constexpr const wchar_t* kMaps[] = {L"_diff", L"_nor_dx", L"_arm"};
@@ -1046,6 +1053,8 @@ void Game::OnUpdate(float deltaTime)
 {
     // Состояния клавиш обновляем ДО чтения (см. Input.h — фронт-детекция).
     input_.Update();
+    // Цикл в 32 с: в шейдере используются целые кратные фазы.
+    if (!screenshotRequested_) windPhase_ = std::fmod(windPhase_ + deltaTime * DirectX::XM_2PI / 32, DirectX::XM_2PI);
     if (raining_ && (!screenshotRequested_ || profileDrive_)) rainTime_ = std::fmod(rainTime_ + deltaTime, 32.f);
 
     // Кадр ImGui: сначала бэкенды (время, шрифты), затем NewFrame — он
@@ -1139,6 +1148,7 @@ void Game::OnRender()
     frameConstants.wetRoad = wetRoad_ || raining_ ? 1.f : 0.f;
     frameConstants.rain = raining_ ? 1.f : 0.f;
     frameConstants.rainTime = rainTime_;
+    frameConstants.wind = {windPhase_, raining_ ? 1.6f : 1.f, 0, 0};
     frameConstants.cloudsEnabled = cloudsEnabled_ ? 1.0f : 0.0f;
     frameConstants.useAces = useAces_ ? 1.0f : 0.0f;
     frameConstants.bloomEnabled = bloomEnabled_ ? 1.0f : 0.0f;
@@ -1429,6 +1439,7 @@ void Game::DrawDebugUI()
                 if (ImGui::Button("Facade")) SetCityView({-16, 5, 20}, 0.82f, 0.17f);
                 ImGui::SameLine();
                 if (ImGui::Button("Crossing")) SetCityView({75, 2.7f, -6.2f}, 1.712f, -0.085f);
+                if (ImGui::Button("Trees")) SetCityView({63, 1.8f, -9}, 2.02f, 0.32f);
                 ImGui::TextDisabled("Hold Alt for slow flight");
             }
 

@@ -46,6 +46,7 @@ add_executable(dsim
     src/Game/Menu.cpp
     src/Game/Settings.cpp
     src/Game/CityDetails.cpp
+    src/Game/Vegetation.cpp
     src/Game/SceneInstances.cpp
 )
 
@@ -150,7 +151,7 @@ message(STATUS "Using fxc: ${FXC_EXE}")
 # Имена шейдеров без расширения. Соглашение об именовании: имя.vert.hlsl /
 # имя.frag.hlsl (см. AGENTS.md). Профиль компиляции — по суффиксу.
 # M2: triangle.vert/frag заменены на mesh.vert/mesh.frag (шейдеры сцены).
-set(SHADER_NAMES mesh.vert mesh.frag lighting.frag shadow.vert shadow-debug.vert shadow-debug.frag
+set(SHADER_NAMES mesh.vert mesh.frag lighting.frag shadow.vert foliage-shadow.frag shadow-debug.vert shadow-debug.frag
                  sky.frag post.frag bloom-extract.frag bloom-blur.frag geometry-debug.frag ssao.frag
                  city-detail.frag rain.vert rain.frag environment.frag)
 set(SHADER_BLOBS "")

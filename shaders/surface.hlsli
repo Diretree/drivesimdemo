@@ -292,6 +292,20 @@ SurfaceData ReadSurface(VertexOutput input)
         emission = 0.22f * (1 - daylight);
     } else if (kind == 7) {
         emission = 7 * (1 - smoothstep(0, 0.8f, daylight));
+    } else if (kind == 22) {
+        // Рисунок следует развёртке ствола; побелка ограничена мировой высотой.
+        float2 bark = input.uv * float2(42, 3.2f);
+        bark.x += 1.7f * Noise(bark * 0.35f);
+        float grain = Noise(bark) + 0.43f * Noise(bark * 3);
+        float wash = 1 - smoothstep(1.05f, 1.15f, input.worldPosition.y + 0.12f * grain);
+        color = lerp(color, float3(0.73f, 0.72f, 0.64f), wash) * (0.32f + 0.85f * grain);
+        output.normal.xyz = normalize(normal + cross(normal, float3(0, 1, 0)) * (grain - 0.7f) * 0.6f);
+    } else if (kind == 23) {
+        float4 twig = albedoTexture.Sample(albedoSampler, input.uv);
+        CutSprig(twig.a);
+        color *= twig.r * (0.68f + 0.64f * smoothstep(3, 15, input.worldPosition.y));
+        // Нулевой показатель блика отмечает тонкую листву в G-buffer.
+        output.material.w = 0;
     } else if (kind == 8) {
         // Три проекции сохраняют масштаб листвы на боках и снизу кроны.
         float3 w = normal * normal;

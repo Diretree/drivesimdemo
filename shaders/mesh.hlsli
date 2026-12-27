@@ -26,6 +26,7 @@ cbuffer PerFrame : register(b0)
     float wetRoad;
     float rain;
     float rainTime;
+    float4 wind;
 };
 
 // Оба VS используют один input layout. Даже если для тени достаточно
@@ -54,7 +55,22 @@ struct InstanceInput
 float4 TransformPosition(VertexInput vertex, InstanceInput instance)
 {
     const float4x4 world = float4x4(instance.row0, instance.row1, instance.row2, instance.row3);
-    return mul(float4(vertex.position, 1.0f), world);
+    float4 p = mul(float4(vertex.position, 1.0f), world);
+    if (instance.surface.x == 22 || instance.surface.x == 23) {
+        float phase = dot(instance.row3.xz, float2(0.13f, 0.07f));
+        float gust = 0.65f + 0.35f * sin(3 * wind.x - phase);
+        float bend = smoothstep(1, 17, p.y) * 0.30f * sin(9 * wind.x - phase);
+        if (instance.surface.x == 23)
+            bend += 0.065f * vertex.uv.y * sin(43 * wind.x + p.x + 2 * p.y);
+        p.xz += float2(1, 0.46f) * (wind.y * gust * bend);
+    }
+    return p;
+}
+
+// Одинаковое отсечение прозрачных пикселей у листьев и их теней.
+void CutSprig(float alpha)
+{
+    clip(alpha - 0.38f);
 }
 
 // Растеризатор интерполирует мировую позицию, нормаль и UV для каждого пикселя.

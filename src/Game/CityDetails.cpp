@@ -1,5 +1,6 @@
 #include "Game.h"
 #include "Boulevard.h"
+#include "Vegetation.h"
 
 #include <Engine/Assets/MeshFactory.h>
 #include <Engine/Core/Log.h>
@@ -534,7 +535,16 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box)
         }
         return false;
     };
-    const auto plant = [&](Point p) {
+    auto wood = std::make_unique<dsim::Mesh>();
+    auto foliage = std::make_unique<dsim::Mesh>();
+    auto detail = std::make_unique<dsim::Mesh>();
+    BuildPoplar(*wood, *foliage, *detail);
+    const auto* trunk = AddMesh(std::move(wood));
+    const auto* canopy = AddMesh(std::move(foliage));
+    const auto* twigs = AddMesh(std::move(detail));
+    if (!trunk || !canopy || !twigs) return false;
+    size_t poplars = 0;
+    const auto plant = [&](Point p, bool roadside = false) {
         // Проезжая часть с тротуарами занимает по 7 м с каждой стороны.
         if (NearLine(p, block.boulevards, 8.5f) || NearLine(p, block.paths, 2.2f)) return;
         for (const auto& building : block.buildings) {
@@ -559,6 +569,15 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box)
         // вырубка у въездов не переставляла деревья в остальных дворах.
         if (nearAccess(p, 2)) return;
         ++planted;
+        if (roadside && p.x > -152 && p.x < 196) {
+            ++poplars;
+            dsim::Material green(Surface::kSprig, {0.078f + tone * 0.09f, 0.29f + tone * 0.11f, 0.041f, 1});
+            green.albedoTexture = &sprig_;
+            renderObjects_.push_back({trunk, placement, {Surface::kBark, {0.135f, 0.105f, 0.076f, 1}}, 1600});
+            renderObjects_.push_back({canopy, placement, green, 1600});
+            renderObjects_.push_back({twigs, placement, green, 95});
+            return;
+        }
         const Assembly tree {renderObjects_, box, placement};
         tree.Part({0.38f, 5, 0.38f}, {0, 2.5f, 0}, {0.16f, 0.085f, 0.04f, 1}, 1600);
         // Основной объём и две боковые ветви с общей геометрией кроны.
@@ -584,7 +603,7 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box)
             for (; offset < length; offset += 11, ++sample) {
                 const Point center {a.x + dx * offset, a.y + dz * offset};
                 for (float side : {-1.0f, 1.0f}) {
-                    plant({center.x - side * dz * 10, center.y + side * dx * 10});
+                    plant({center.x - side * dz * 10, center.y + side * dx * 10}, true);
                     if (sample % 3 != 0) continue;
                     // Стойка на краю тротуара, консоль над асфальтом.
                     const Point p {center.x - side * dz * 4.5f, center.y + side * dx * 4.5f};
@@ -618,7 +637,7 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box)
         }
     }
     dsim::LogWrite(dsim::LogLevel::Info,
-        std::format("Street: {} trees, {} lamps", planted, lamps_.size()));
+        std::format("Street: {} trees ({} poplars), {} lamps", planted, poplars, lamps_.size()));
     return true;
 }
 

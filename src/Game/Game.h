@@ -64,6 +64,7 @@ struct FrameConstants // b0 — обновляется раз в кадр
     float wetRoad;
     float rain;
     float rainTime;
+    DirectX::XMFLOAT4 wind; // фаза, амплитуда и резерв
 };
 
 // Второй поток вершин: одна запись на экземпляр. Порядок строк и параметров
@@ -76,7 +77,7 @@ struct InstanceData
     DirectX::XMFLOAT4 material;
     DirectX::XMFLOAT4 surface;
 };
-static_assert(sizeof(FrameConstants) == 432);
+static_assert(sizeof(FrameConstants) == 448);
 static_assert(sizeof(InstanceData) == 176);
 static_assert(offsetof(FrameConstants, cameraPosition) == 64);
 static_assert(offsetof(FrameConstants, debugMode) == 76);
@@ -239,6 +240,8 @@ private:
     dsim::gfx::PixelShader bloomExtractShader_;
     dsim::gfx::PixelShader bloomBlurShader_;
     dsim::gfx::VertexShader shadowVertexShader_;
+    dsim::gfx::PixelShader foliageShadow_;
+    dsim::gfx::Texture sprig_;
     dsim::gfx::VertexShader shadowDebugVertexShader_;
     dsim::gfx::PixelShader shadowDebugPixelShader_;
     dsim::gfx::PixelShader geometryDebugPixelShader_;
@@ -335,6 +338,7 @@ private:
     bool wetRoad_ = false;
     bool raining_ = false;
     float rainTime_ = 0;
+    float windPhase_ = 0;
     bool useAces_ = false;
     bool bloomEnabled_ = true;
     bool fxaaEnabled_ = true;

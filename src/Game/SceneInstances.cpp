@@ -99,6 +99,11 @@ bool Game::InitInstances()
         BoundingBox::CreateFromPoints(local, vertices.size(), &vertices.front().position,
                                       sizeof(dsim::MeshVertex));
         local.Transform(object.bounds, object.world);
+        if (object.material.surface == dsim::Surface::kSprig || object.material.surface == dsim::Surface::kBark) {
+            // Запас на отклонение вершины при порывах.
+            object.bounds.Extents.x += 0.65f;
+            object.bounds.Extents.z += 0.35f;
+        }
         // После сортировки вектор сцены больше не меняет размер. У машины
         // world и bounds остаются локальными относительно кузова или колеса.
         if (object.carNode >= 0) carParts_.push_back(&object);
@@ -212,7 +217,9 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawSta
                visible_[end]->material.albedoTexture == texture) {
             ++end;
         }
-        if (!shadow && texture) {
+        const bool cutout = texture == &sprig_;
+        if (shadow && cutout) context->PSSetShader(foliageShadow_.Get(), nullptr, 0);
+        if ((!shadow || cutout) && texture) {
             auto* view = texture->View();
             auto* sampler = texture->Sampler();
             context->PSSetShaderResources(0, 1, &view);
@@ -225,6 +232,7 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawSta
         context->IASetIndexBuffer(mesh->GetIndexBuffer(), DXGI_FORMAT_R32_UINT, 0);
         const UINT count = end - first;
         context->DrawIndexedInstanced(mesh->GetIndexCount(), count, 0, 0, first);
+        if (shadow && cutout) context->PSSetShader(nullptr, nullptr, 0);
         ++stats.draws;
         stats.instances += count;
         stats.vertices += mesh->GetVertexCount() * count;

@@ -234,7 +234,8 @@ FragmentOutput main(float4 position : SV_Position)
     // У перспективной матрицы DirectXMath clip.w — глубина вдоль взгляда
     // камеры. Из матрицы viewProj для неё нужен только четвёртый столбец.
     const float viewDepth = mul(float4(worldPosition, 1.0f), viewProj).w;
-    const float visibility = nDotL > 0.0f ? SunVisibility(worldPosition, viewDepth) : 1.0f;
+    const bool leaf = material.w == 0;
+    const float visibility = nDotL > 0.0f || leaf ? SunVisibility(worldPosition, viewDepth) : 1.0f;
     const float3 ambientLight = AmbientFromSky(normal);
     float3 lighting;
     float3 ambient;
@@ -269,8 +270,10 @@ FragmentOutput main(float4 position : SV_Position)
         }
     } else {
         lighting = ShadeBlinnPhong(albedo.rgb, nDotL, nDotH, visibility, ambientLight,
-                                   material.z, material.w, ambient);
+                                   material.z, max(material.w, 1), ambient);
     }
+    // Рассеянный свет, проходящий через лист со стороны солнца.
+    if (leaf) lighting += albedo.rgb * sunColor * (0.17f * sunIntensity * visibility * saturate(-dot(normal, toSun)));
     float3 highlights;
     const float3 local = LocalLight(worldPosition, normal, ray, gloss, highlights) + Headlights(worldPosition, normal);
     output.color = float4(lighting + albedo.rgb * (albedo.a + local) + highlights, 1.0f);
