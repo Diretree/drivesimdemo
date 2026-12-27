@@ -210,22 +210,51 @@ for s in (-1,1):
     headlamp()
     foglamp()
 
-oval('Badge backing',black,(0,2.098,.681),(.13,.027,.059),48)
-for r,mat in [(.008,chrome),(.003,silver)]:
-    line('Badge surround',mat,[(.127*cos(i*pi/40),2.12+r,.681+.052*sin(i*pi/40))
-         for i in range(80)],r,True)
-# Широкие полированные грани ладьи.
-for left,right in [
-    ([(.056,.672),(.033,.697),(.026,.739),(.016,.747)],
-     [(.037,.672),(.011,.691),(.008,.722),(-.012,.744)]),
-    ([(.008,.742),(-.027,.728),(-.053,.709),(-.041,.7)],
-     [(.011,.727),(-.008,.716),(-.024,.706),(-.004,.7)]),
-    ([(.075,.675),(.012,.684),(-.053,.691),(-.081,.697)],
-     [(.063,.666),(-.008,.664),(-.048,.671),(-.06,.681)])]:
-    def badge(u,v):
-        (a,b),(c,d) = spline(left,u),spline(right,u)
-        return (mix(a,c,v),2.129+.004*sin(pi*v),mix(b,d,v)-.026)
-    grid('Boat',chrome,16,5,badge,(0,1,0))
+def emblem():
+    # Опорные точки сняты с крупного плана № 8, начало координат слева
+    # сверху. При взгляде спереди +X Blender направлен влево на фото.
+    def at(x,z,relief):
+        h = .681+(79-z)*.00085
+        return ((188-x)*.00081,fascia(0,h)[1]+relief,h)
+
+    def oval_ring(u,v,outer,inner,depth,crown):
+        a = 2*pi*u
+        rx = mix(outer[0],inner[0],v)
+        rz = mix(outer[1],inner[1],v)
+        return at(188+rx*cos(a),79+rz*sin(a),depth+crown*sin(pi*v))
+
+    # У обода боковые участки шире верхнего и нижнего. Фаска
+    # и плоская центральная вставка дают разные блики при повороте.
+    grid('Badge base',seal,96,10,lambda u,v:oval_ring(u,v,(166,72),(0,0),.023,.001),(0,1,0))
+    grid('Badge bevel',graphite,96,4,lambda u,v:oval_ring(u,v,(169,75),(158,68),.009+.016*v,0),(0,1,0))
+    grid('Badge surround',chrome,96,10,lambda u,v:oval_ring(u,v,(150,60),(123,50),.025,.005),(0,1,0))
+
+    def facet(name,sections,depth,crown):
+        def surface(u,v,t=1):
+            x1,z1,x2,z2 = spline(sections,u)
+            return at(mix(x1,x2,v),mix(z1,z2,v),mix(.022,depth+crown*sin(pi*v),t))
+        count = 8*(len(sections)-1)
+        grid(name,chrome,count,8,surface,(0,1,0))
+        # Возвращаем грани рельефа к подложке, чтобы при взгляде
+        # вдоль решётки между парусом и эмалью не было просвета.
+        center = Vector(surface(.5,.5))
+        for side in (0,1):
+            grid(name+' side',silver,count,1,lambda u,t:surface(u,side,t),
+                 Vector(surface(.5,side))-center)
+            grid(name+' end',silver,8,1,lambda v,t:surface(side,v,t),
+                 Vector(surface(side,.5))-center)
+
+    # Узкая мачта ограничивает треугольный просвет слева от паруса.
+    facet('Mast',[(147,28,155,28),(132,61,141,61),(117,97,128,95)],.029,.002)
+    facet('Sail',[(151,26,239,24),(165,48,232,51),(165,64,211,74),
+          (151,80,183,91),(126,90,151,98),(118,92,118,98)],.029,.004)
+    # Между парусом и корпусом остаётся видна чёрная подложка.
+    facet('Hull',[(114,108,109,124),(159,109,158,132),(194,106,197,132),
+          (222,94,224,131),(234,92,249,127)],.03,.004)
+    facet('Prow',[(216,88,228,104),(218,80,234,96),(230,75,235,85),
+          (259,75,257,84)],.031,.002)
+
+emblem()
 
 def tail_light():
     # Две части фонаря разделены швом пятой двери. Световод идёт

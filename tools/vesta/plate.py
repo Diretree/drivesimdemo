@@ -17,78 +17,85 @@ def print_plate():
         patch[a*a+b*b <= (r*scale)**2] = color
 
     def glyph(ch,x,y,w,h,t):
-        def bar(a,b,c,d):
-            # Плоский штрих с прямыми концами, координаты от 0 до 1.
-            a,b,c,d = a*w,b*h,c*w,d*h
-            dy,dx = np.ogrid[:h*scale,:w*scale]
-            dx,dy = (dx+.5)/scale-a,(dy+.5)/scale-b
-            along = dx*(c-a)+dy*(d-b)
-            cross = dx*(d-b)-dy*(c-a)
-            length2 = (c-a)**2+(d-b)**2
-            image[y*scale:(y+h)*scale,x*scale:(x+w)*scale][
-                (along>=0)&(along<=length2)&(cross**2<=t*t*length2/4)] = ink
-        def loop(top,bottom):
-            r = min(w*.35,(bottom-top)*.43)
-            rect(x,y+top,w,bottom-top,r)
-            rect(x+t,y+top+t,w-2*t,bottom-top-2*t,r-t,245)
+        # Штрихи рисуем по осевым кривым в долях ширины и высоты знака.
+        # Размер пера в мм одинаков на вертикалях и диагоналях.
+        patch = image[y*scale:(y+h)*scale,x*scale:(x+w)*scale]
+        iy,ix = np.ogrid[:h*scale,:w*scale]
+        px,py = (ix+.5)/scale,(iy+.5)/scale
+        def stroke(start,*segments):
+            a,b = start
+            for segment in segments:
+                # Пара координат задаёт отрезок, шесть — кубическую дугу.
+                if len(segment)==2:
+                    steps = [segment]
+                else:
+                    c,d,e,f,g,k = segment
+                    steps = [(cubic(a,c,e,g,v),cubic(b,d,f,k,v)) for v in np.linspace(0,1,25)[1:]]
+                for c,d in steps:
+                    dx,dy = (c-a)*w,(d-b)*h
+                    u,v = px-a*w,py-b*h
+                    along = np.clip((u*dx+v*dy)/(dx*dx+dy*dy),0,1)
+                    patch[(u-along*dx)**2+(v-along*dy)**2 <= (t/2)**2] = ink
+                    a,b = c,d
+        def bowl(top,bottom,margin=0):
+            # У восьмёрки верхняя петля чуть уже нижней. Обе округлые.
+            rx,ry = w*(.5-margin),h*(bottom-top)/2
+            dx,dy = px-w/2,py-h*(top+bottom)/2
+            patch[((dx/rx)**2+(dy/ry)**2<=1)&
+                  ((dx/(rx-t))**2+(dy/(ry-t))**2>=1)] = ink
         if ch in 'НЕКR':
-            rect(x,y,t,h)
-        if ch in 'НЕ':
-            rect(x,y+(h-t)/2,w if ch=='Н' else w-4,t)
-            if ch=='Н':
-                rect(x+w-t,y,t,h)
-            else:
-                rect(x,y,w,t)
-                rect(x,y+h-t,w,t)
+            rect(x,y,t,h,2 if t>4 else 1)
+        if ch=='Н':
+            rect(x+w-t,y,t,h,2)
+            rect(x+t/2,y+(h-t)/2,w-t,t)
+        elif ch=='Е':
+            for dy,length in [(0,w),((h-t)/2,w-4),(h-t,w)]:
+                rect(x,y+dy,length,t,2)
         elif ch=='К':
-            bar(.12,.59,.94,0)
-            bar(.41,.44,.94,1)
+            stroke((.14,.5),(.392,.5),(.95,.004))
+            stroke((.472,.44),(.96,.994))
         elif ch=='7':
-            rect(x,y,w,t)
-            bar(.9,.08,.23,1)
-        elif ch in '836':
-            mid = (h-t)/2
-            loop(mid,h)
-            if ch=='6':
-                rect(x,y,w,mid+t,w*.37)
-                rect(x+t,y+t,w-2*t,mid,w*.37-t,245)
-                rect(x+t,y+t*1.52,w-t,mid+t-t*1.52,0,245)
-                loop(mid,h)
-                rect(x,y+mid-t,t,t*3)
-            else:
-                loop(0,mid+t)
-            if ch=='3':
-                rect(x,y+1.6*t,w*.44,h-3.2*t,0,245)
+            rect(x,y,w-1,t,2)
+            stroke((.867,.085),(.31,1.04))
+        elif ch=='8':
+            bowl(0,.554,.044)
+            bowl(.416,1)
+        elif ch=='3':
+            stroke((.147,.222),(.26,.003,.834,.03,.834,.256),
+                   (.834,.4,.685,.465,.434,.465),
+                   (.697,.448,.872,.53,.872,.708),
+                   (.872,.966,.271,1.007,.115,.777))
+        elif ch=='6':
+            stroke((.691,.01),(.418,.172,.124,.458,.124,.702))
+            bowl(.397,1)
         elif ch=='R':
-            loop(0,h*.6)
-            bar(.44,.55,.92,1)
+            stroke((.11,.09),(.58,.09),(.976,.09,.976,.51,.58,.51),(.11,.51))
+            stroke((.46,.51),(.96,.965))
         elif ch=='U':
-            loop(0,h)
-            rect(x+t,y,w-2*t,h/2,0,245)
-            rect(x,y,t,h/2)
-            rect(x+w-t,y,t,h/2)
+            stroke((.1,0),(.1,.575),(.1,1.031,.9,1.031,.9,.575),(.9,0))
         elif ch=='S':
-            loop(0,(h+t)/2)
-            loop((h-t)/2,h)
-            rect(x+w/2,y+t*1.24,w/2,h/2-t*1.24,0,245)
-            rect(x,y+h/2,w/2,h/2-t*1.24,0,245)
-            rect(x+t,y+(h-t)/2,w-2*t,t)
+            stroke((.878,.21),(.8,.011,.126,.041,.126,.274),
+                   (.126,.579,.89,.365,.89,.703),(.89,.959,.24,1.013,.09,.765))
 
-    rect(2,2,516,108,8)
-    rect(5,5,510,102,5,245)
-    rect(366,4,3,104)
-    glyph('Н',20,29,39,58,9)
+    rect(2,2,516,108,13)
+    rect(6,6,508,100,9,245)
+    rect(364,4,3,104)
+    # Три цифры региона, общий нижний край основной надписи.
+    # Круглые крепления печатаются на той же текстуре, что и рамка.
+    for x in (24,496):
+        rect(x-7,49,14,14,7)
+    glyph('Н',43,36,39,56,9)
     for i,c in enumerate('838'):
-        glyph(c,76+57*i,13,44,78,10)
+        glyph(c,96+49*i,20,42,72,10)
     for i,c in enumerate('ЕК'):
-        glyph(c,250+54*i,29,39,58,9)
+        glyph(c,251+51*i,36,40,56,9)
     for i,c in enumerate('763'):
-        glyph(c,382+44*i,11,34,52,7)
+        glyph(c,376+38*i,16,31,52,8)
     for i,c in enumerate('RUS'):
-        glyph(c,382+19*i,74,15,20,3)
-    rect(449,70,48,28)
+        glyph(c,375+19*i,78,15,17,3)
+    rect(435,76,45,21)
     for i,color in enumerate([(255,255,255),(0,56,161),(212,30,44)]):
-        rect(451,72+i*8,44,8,0,color)
+        rect(436,77+i*6.25,43,6.5,0,color)
     image = image.reshape(224,2,1040,2,3).mean(axis=(1,3)).astype(np.uint8)
     def chunk(tag,data):
         return struct.pack('>I',len(data))+tag+data+struct.pack('>I',zlib.crc32(tag+data))
