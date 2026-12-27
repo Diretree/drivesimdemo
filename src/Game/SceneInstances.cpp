@@ -1,5 +1,6 @@
 #include "Game.h"
 #include "Boulevard.h"
+#include "Vegetation.h"
 
 #include <Engine/Core/HrCheck.h>
 #include <Engine/Core/Log.h>
@@ -99,7 +100,8 @@ bool Game::InitInstances()
         BoundingBox::CreateFromPoints(local, vertices.size(), &vertices.front().position,
                                       sizeof(dsim::MeshVertex));
         local.Transform(object.bounds, object.world);
-        if (object.material.surface == dsim::Surface::kSprig || object.material.surface == dsim::Surface::kBark) {
+        if (object.material.surface == dsim::Surface::kSprig || object.material.surface == dsim::Surface::kBark ||
+            object.material.surface == dsim::Surface::kBirch || object.material.surface == dsim::Surface::kBlade) {
             // Запас на отклонение вершины при порывах.
             object.bounds.Extents.x += 0.65f;
             object.bounds.Extents.z += 0.35f;
@@ -117,6 +119,9 @@ bool Game::InitInstances()
         };
         // Координата разметки совпадает с центром понижений с обеих сторон.
         if (m.surface == dsim::Surface::kRoad) object.instance.surface.z = kCrossing;
+        // Цвет земли берётся из карт покрытия, свободные каналы задают тропу.
+        if (m.surface == dsim::Surface::kGrass)
+            object.instance.baseColor = {kTrailStart.x, kTrailStart.y, kTrailEnd.x, kTrailEnd.y};
     }
     // Кузов, колёса и следы меняют координаты независимо друг от друга.
     const auto fixed = [](const RenderObject& o) {
@@ -160,7 +165,10 @@ void Game::SelectDetailLevels(const DirectX::XMFLOAT3& eye)
         const float inset = fade * fade * (3 - 2 * fade);
         for (size_t i = 0; i < count; ++i) {
             auto& object = first[i];
-            if (object.facadeDepthRatio > 0) {
+            if (object.material.surface == dsim::Surface::kBlade) {
+                if (inset >= 0.99f) continue;
+                object.instance.world.r[1] = DirectX::XMVectorScale(object.world.r[1], 1 - inset);
+            } else if (object.facadeDepthRatio > 0) {
                 if (inset >= 0.99f) continue;
                 auto& world = object.instance.world;
                 const auto axis = object.world.r[2];

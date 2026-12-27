@@ -56,12 +56,14 @@ float4 TransformPosition(VertexInput vertex, InstanceInput instance)
 {
     const float4x4 world = float4x4(instance.row0, instance.row1, instance.row2, instance.row3);
     float4 p = mul(float4(vertex.position, 1.0f), world);
-    if (instance.surface.x == 22 || instance.surface.x == 23) {
+    if (instance.surface.x >= 22 && instance.surface.x <= 25) {
         float phase = dot(instance.row3.xz, float2(0.13f, 0.07f));
         float gust = 0.65f + 0.35f * sin(3 * wind.x - phase);
         float bend = smoothstep(1, 17, p.y) * 0.30f * sin(9 * wind.x - phase);
         if (instance.surface.x == 23)
             bend += 0.065f * vertex.uv.y * sin(43 * wind.x + p.x + 2 * p.y);
+        if (instance.surface.x == 25)
+            bend = 0.058f * vertex.uv.y * sin(21 * wind.x - phase + p.z);
         p.xz += float2(1, 0.46f) * (wind.y * gust * bend);
     }
     return p;

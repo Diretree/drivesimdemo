@@ -535,15 +535,24 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box)
         }
         return false;
     };
-    auto wood = std::make_unique<dsim::Mesh>();
-    auto foliage = std::make_unique<dsim::Mesh>();
-    auto detail = std::make_unique<dsim::Mesh>();
-    BuildPoplar(*wood, *foliage, *detail);
-    const auto* trunk = AddMesh(std::move(wood));
-    const auto* canopy = AddMesh(std::move(foliage));
-    const auto* twigs = AddMesh(std::move(detail));
-    if (!trunk || !canopy || !twigs) return false;
+    struct TreeMeshes { const dsim::Mesh *trunk, *canopy, *twigs; };
+    TreeMeshes poplar {}, birch {};
+    for (auto species : {Species::kPoplar, Species::kBirch}) {
+        auto wood = std::make_unique<dsim::Mesh>();
+        auto foliage = std::make_unique<dsim::Mesh>();
+        auto detail = std::make_unique<dsim::Mesh>();
+        BuildTree(*wood, *foliage, *detail, species);
+        auto& tree = species == Species::kPoplar ? poplar : birch;
+        tree = {AddMesh(std::move(wood)), AddMesh(std::move(foliage)), AddMesh(std::move(detail))};
+        if (!tree.trunk || !tree.canopy || !tree.twigs) return false;
+    }
+    const auto leafy = [&](XMFLOAT4 color) {
+        dsim::Material material(Surface::kSprig, color);
+        material.albedoTexture = &sprig_;
+        return material;
+    };
     size_t poplars = 0;
+    size_t birches = 0;
     const auto plant = [&](Point p, bool roadside = false) {
         // Проезжая часть с тротуарами занимает по 7 м с каждой стороны.
         if (NearLine(p, block.boulevards, 8.5f) || NearLine(p, block.paths, 2.2f)) return;
@@ -569,13 +578,17 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box)
         // вырубка у въездов не переставляла деревья в остальных дворах.
         if (nearAccess(p, 2)) return;
         ++planted;
-        if (roadside && p.x > -152 && p.x < 196) {
-            ++poplars;
-            dsim::Material green(Surface::kSprig, {0.078f + tone * 0.09f, 0.29f + tone * 0.11f, 0.041f, 1});
-            green.albedoTexture = &sprig_;
-            renderObjects_.push_back({trunk, placement, {Surface::kBark, {0.135f, 0.105f, 0.076f, 1}}, 1600});
-            renderObjects_.push_back({canopy, placement, green, 1600});
-            renderObjects_.push_back({twigs, placement, green, 95});
+        if (p.x > -152 && p.x < 196 && (roadside || std::abs(p.y - (4.5f - 0.142f*p.x)) < 32)) {
+            if (roadside) ++poplars;
+            else ++birches;
+            const auto& tree = roadside ? poplar : birch;
+            const auto world = roadside ? placement : XMMatrixScaling(0.79f, 0.78f, 0.79f) * placement;
+            const auto green = leafy({(roadside ? 0.078f : 0.16f) + tone * 0.09f,
+                                      0.29f + tone * 0.11f, 0.041f, 1});
+            const auto bark = roadside ? Surface::kBark : Surface::kBirch;
+            renderObjects_.push_back({tree.trunk, world, {bark, {0.135f, 0.105f, 0.076f, 1}}, 1600});
+            renderObjects_.push_back({tree.canopy, world, green, 1600});
+            renderObjects_.push_back({tree.twigs, world, green, 95});
             return;
         }
         const Assembly tree {renderObjects_, box, placement};
@@ -636,8 +649,46 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box)
             if (park || unit(random) < 0.12f) plant(p);
         }
     }
-    dsim::LogWrite(dsim::LogLevel::Info,
-        std::format("Street: {} trees ({} poplars), {} lamps", planted, poplars, lamps_.size()));
+    auto grass = std::make_unique<dsim::Mesh>();
+    auto bush = std::make_unique<dsim::Mesh>();
+    BuildGrass(*grass);
+    BuildShrub(*bush);
+    const auto* patch = AddMesh(std::move(grass));
+    const auto* shrub = AddMesh(std::move(bush));
+    if (!patch || !shrub) return false;
+    std::mt19937 lawn(1605);
+    // Газон вдоль южной аллеи. У трёхметровых дорожек оставляем запас
+    // под радиус куста или пучка травы. Разрывы сохраняют подходы к зебре.
+    size_t patches = 0, shrubs = 0;
+    for (float x = -132; x < 135; x += 0.88f) {
+        const float alley = -15.16f - 0.147f * (x - 24.48f);
+        for (int row = 0; row < 7; ++row) {
+            const bool hedge = row == 0 && (x < -82 || (x > -45 && x < 44) || x > 98);
+            const bool cluster = row == 1 && std::sin(x * 0.46f) > 0.81f;
+            const bool woody = hedge || cluster;
+            if (!woody && unit(lawn) < 0.34f) continue;
+            Point p {x + unit(lawn) * 0.42f, alley + 2.7f + row * 0.89f + unit(lawn) * 0.4f};
+            if (NearLine(p, block.paths, 2.48f) || NearLine(p, block.boulevards, 8.3f) ||
+                DistanceSq(p, Closest(p, kTrailStart, kTrailEnd)) < 1.44f) continue;
+            if (woody && std::any_of(trees.begin(), trees.end(),
+                    [&](Point tree) { return DistanceSq(tree, p) < 1.7f; })) continue;
+            const float size = 0.72f + 0.36f * unit(lawn);
+            const auto world = XMMatrixScaling(size, size, size) * XMMatrixRotationY(unit(lawn) * XM_2PI)
+                             * XMMatrixTranslation(p.x, 0, p.y);
+            if (woody) {
+                renderObjects_.push_back({shrub, world, leafy({0.12f, 0.28f + unit(lawn)*0.12f, 0.038f, 1}), 175});
+                ++shrubs;
+            } else {
+                const float dry = unit(lawn);
+                renderObjects_.push_back({patch, world, {Surface::kBlade,
+                    {0.115f + 0.17f*dry, 0.23f + 0.06f*dry, 0.045f, 1}}, 48});
+                ++patches;
+            }
+        }
+    }
+    dsim::LogWrite(dsim::LogLevel::Info, std::format(
+        "Street: {} trees ({} poplars, {} birches), {} lamps, {} shrubs, {} grass patches",
+        planted, poplars, birches, lamps_.size(), shrubs, patches));
     return true;
 }
 

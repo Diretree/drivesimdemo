@@ -170,6 +170,9 @@ cmake --build --preset vs2026-x64-debug
 # Тополя у пешеходного перехода, усиленный ветер с --rain.
 .\build\Debug\dsim.exe --trees
 
+# Кусты, трава и тропа от пешеходной аллеи к переходу.
+.\build\Debug\dsim.exe --alley
+
 # Свободная камера на высоте панорамной съёмки, без машины перед камерой.
 .\build\Debug\dsim.exe --kulibina
 
@@ -181,7 +184,7 @@ cmake --build --preset vs2026-x64-release
 В режиме вождения **Shift + газ** даёт 8% тяги для маневрирования.
 Отпустите Shift, удерживая газ, чтобы попробовать заехать на бордюр.
 Модификатор отключён, если Shift назначен на газ или тормоз.
-В панели Camera есть точки сравнения Sber, Midpoint, Magnit, Bend, Parking, Shops, Facade, Crossing и Trees.
+В панели Camera есть точки сравнения Sber, Midpoint, Magnit, Bend, Parking, Shops, Facade, Crossing, Trees и Alley.
 Для обзора запустите с `--overview`. `--voskhod` открывает вид на «Восход»,
 `--fasol` — на «Фасоль». Для кадра с интерфейсом используйте `--screenshot-ui`
 вместо `--screenshot` (снимок записывается в `frame.raw` рядом с exe).

@@ -124,6 +124,12 @@ SurfaceData ReadSurface(VertexOutput input)
         // Пятна высохшей земли от нескольких сантиметров до нескольких метров.
         float dry = smoothstep(0.51f, 0.75f, Noise(xz / 6) * 0.65f + Noise(xz) * 0.35f
                                + tex.g * 0.52f + tex.r * 0.32f);
+        if (kind == 2) {
+            float2 ab = input.color.zw - input.color.xy;
+            float2 ap = xz - input.color.xy;
+            float trail = length(ap - ab * saturate(dot(ap, ab) / dot(ab, ab)));
+            dry = max(dry, 1 - smoothstep(0.33f, 0.79f, trail + tex.g * 0.42f));
+        }
         color = lerp(grass.color * float3(1.25f, 1.65f, 1.15f), soil.color, dry);
         float2 slope = lerp(grass.slope, soil.slope, dry);
         output.normal.xyz = normalize(normal + float3(slope.x, 0, slope.y) * 0.72f);
@@ -292,6 +298,13 @@ SurfaceData ReadSurface(VertexOutput input)
         emission = 0.22f * (1 - daylight);
     } else if (kind == 7) {
         emission = 7 * (1 - smoothstep(0, 0.8f, daylight));
+    } else if (kind == 25) {
+        color *= 0.51f + 0.66f * input.uv.y;
+    } else if (kind == 24) {
+        // Береста: тёмные поперечные штрихи и грубая кора у основания.
+        float marks = Noise(input.uv * float2(9, 26));
+        float white = smoothstep(0.12f, 1.8f, input.worldPosition.y + marks * 0.6f);
+        color = lerp(color, float3(0.72f, 0.69f, 0.59f), white * (1 - smoothstep(0.63f, 0.84f, marks)));
     } else if (kind == 22) {
         // Рисунок следует развёртке ствола; побелка ограничена мировой высотой.
         float2 bark = input.uv * float2(42, 3.2f);

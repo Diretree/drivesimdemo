@@ -166,6 +166,9 @@ bool Game::OnInit()
         if (commandLine.find(L"--facade") != std::wstring::npos) {
             SetCityView({-16, 5, 20}, 0.82f, 0.17f);
         }
+        if (commandLine.find(L"--alley") != std::wstring::npos) {
+            SetCityView({64, 1.35f, -21}, 1.37f, -0.07f);
+        }
         if (commandLine.find(L"--trees") != std::wstring::npos) {
             SetCityView({63, 1.8f, -9}, 2.02f, 0.32f);
         }
@@ -1440,6 +1443,8 @@ void Game::DrawDebugUI()
                 ImGui::SameLine();
                 if (ImGui::Button("Crossing")) SetCityView({75, 2.7f, -6.2f}, 1.712f, -0.085f);
                 if (ImGui::Button("Trees")) SetCityView({63, 1.8f, -9}, 2.02f, 0.32f);
+                ImGui::SameLine();
+                if (ImGui::Button("Alley")) SetCityView({64, 1.35f, -21}, 1.37f, -0.07f);
                 ImGui::TextDisabled("Hold Alt for slow flight");
             }
 
