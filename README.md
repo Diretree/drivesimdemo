@@ -151,11 +151,18 @@ cmake --build --preset vs2026-x64-debug
 # Старт на бульваре; для ночного освещения добавьте --night.
 .\build\Debug\dsim.exe --street
 
+# От поворота у Сбербанка в сторону «Магнита» (около 352 м).
+.\build\Debug\dsim.exe --sber
+
+# Свободная камера на высоте панорамной съёмки, без машины перед камерой.
+.\build\Debug\dsim.exe --kulibina
+
 # Пролёт по всей оси OSM днём и ночью с автоматическим выходом.
 cmake --build --preset vs2026-x64-release
 .\build\Release\dsim.exe --profile-city
 ```
 
+В панели Camera есть три точки сравнения: Sber, Midpoint и Magnit.
 Для обзора запустите с `--overview`. `--voskhod` открывает вид на «Восход»,
 `--fasol` — на «Фасоль». Для кадра с интерфейсом используйте `--screenshot-ui`
 вместо `--screenshot` (снимок записывается в `frame.raw` рядом с exe).

@@ -90,6 +90,7 @@ bool Game::OnInit()
     ssaoEnabled_ = commandLine.find(L"--no-ssao") == std::wstring::npos;
     shadowsEnabled_ = commandLine.find(L"--no-shadows") == std::wstring::npos;
     debugUiVisible_ = commandLine.find(L"--no-ui") == std::wstring::npos;
+    startAtSber_ = commandLine.find(L"--sber") != std::wstring::npos;
 
     // --screenshot: тестовая утилита для программной проверки рендера.
     // На первом кадре сливает back buffer в frame.raw (16-байтовый заголовок
@@ -148,6 +149,9 @@ bool Game::OnInit()
         }
         if (commandLine.find(L"--fasol") != std::wstring::npos) {
             SetCityView({-178, 2.2f, -194}, -1.18f, 0.02f);
+        }
+        if (commandLine.find(L"--kulibina") != std::wstring::npos) {
+            SetCityView({-128, 2.7f, 22.7f}, 1.712f, -0.085f);
         }
         if (profileDrive_) cameraMode_ = CameraMode::kChase;
         timeRunning_ = !profiling_ && !profileDrive_ && !screenshotRequested_;
@@ -484,6 +488,20 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
     if (!detailShader.LoadFromFile(device_.D3DDevice(), ExeDirectory() + L"shaders\\city-detail.frag.cso") ||
         !cityDetail_.BakeDetailMap(device_.D3DDevice(), device_.Context(),
                                    shadowDebugVertexShader_.Get(), detailShader.Get())) return false;
+    // Порядок соответствует t12–t23 в surface.hlsli. Только цвет хранится в sRGB.
+    using dsim::gfx::TextureColorSpace;
+    constexpr const wchar_t* kGround[] = {L"clean_asphalt", L"rough_concrete",
+                                         L"sparse_grass", L"brown_mud_dry"};
+    constexpr const wchar_t* kMaps[] = {L"_diff", L"_nor_dx", L"_arm"};
+    static_assert(std::size(kGround) * std::size(kMaps) == std::tuple_size_v<decltype(groundMaps_)>);
+    const auto directory = ExeDirectory() + L"assets\\city\\ground\\";
+    for (size_t i = 0; i < groundMaps_.size(); ++i) {
+        const auto channel = i % std::size(kMaps);
+        const auto path = directory + kGround[i / std::size(kMaps)] + kMaps[channel] + L"_1k.jpg";
+        const auto space = channel == 0 ? TextureColorSpace::kSrgb : TextureColorSpace::kLinear;
+        if (!groundMaps_[i].LoadFromFile(device_.D3DDevice(), device_.Context(), path, space))
+            return false;
+    }
     // Разделяем покрытия на несколько сантиметров против мерцания D24.
     constexpr float kGroundY = 0.0f;
     constexpr float kParkY = 0.035f;
@@ -552,8 +570,10 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
         if (boulevard.points.size() < 2) {
             continue;
         }
-        const auto start = boulevard.points[0];
-        const auto next = boulevard.points[1];
+        // Узел 4 в block.json — поворот у Сбербанка. Сам маршрут сохраняем целиком.
+        const size_t first = startAtSber_ && boulevard.points.size() > 5 ? 4 : 0;
+        const auto start = boulevard.points[first];
+        const auto next = boulevard.points[first + 1];
         route_ = boulevard.points;
         freeCamera_.SetPosition({ start.x, kBoulevardY + 2.2f, start.y });
         freeCamera_.Look(std::atan2(next.x - start.x, next.y - start.y), -0.035f);
@@ -583,8 +603,9 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
         const float yaw = freeCamera_.GetYaw();
         const float dx = std::sin(yaw), dz = std::cos(yaw);
         constexpr float kLaneCenter = 1.75f;
-        const DirectX::XMFLOAT3 start {route_[0].x + 8 * dx + kLaneCenter * dz, kBoulevardY,
-                                       route_[0].y + 8 * dz - kLaneCenter * dx};
+        const auto origin = freeCamera_.GetPosition();
+        const DirectX::XMFLOAT3 start {origin.x + 8 * dx + kLaneCenter * dz, kBoulevardY,
+                                       origin.z + 8 * dz - kLaneCenter * dx};
         simulation_ = std::make_unique<dsim::DriveSimulation>();
         if (!simulation_->Init(start, yaw) || !BuildCar()) {
             dsim::LogWrite(dsim::LogLevel::Error, "Car initialization failed");
@@ -1342,6 +1363,12 @@ void Game::DrawDebugUI()
                 if (ImGui::Button("Voskhod")) SetCityView({457, 5, -419}, -1.44f, 0);
                 ImGui::SameLine();
                 if (ImGui::Button("Fasol")) SetCityView({-178, 2.2f, -194}, -1.18f, 0.02f);
+                // Высота панорамной камеры, направление вдоль центрального участка.
+                if (ImGui::Button("Sber")) SetCityView({-128, 2.7f, 22.7f}, 1.712f, -0.085f);
+                ImGui::SameLine();
+                if (ImGui::Button("Midpoint")) SetCityView({22, 2.7f, 1.4f}, 1.712f, -0.085f);
+                ImGui::SameLine();
+                if (ImGui::Button("Magnit")) SetCityView({161, 2.7f, -18.4f}, 1.712f, -0.085f);
                 ImGui::TextDisabled("Hold Alt for slow flight");
             }
 
@@ -1419,6 +1446,9 @@ void Game::DrawScene(const FrameConstants& frame, bool capture)
         auto* detail = cityDetail_.View();
         auto* sampler = cityDetail_.Sampler();
         context->PSSetShaderResources(10, 1, &detail);
+        ID3D11ShaderResourceView* maps[std::tuple_size_v<decltype(groundMaps_)>];
+        for (size_t i = 0; i < groundMaps_.size(); ++i) maps[i] = groundMaps_[i].View();
+        context->PSSetShaderResources(12, static_cast<UINT>(std::size(maps)), maps);
         context->PSSetSamplers(3, 1, &sampler);
     }
     ID3D11SamplerState* sampler = shadowSampler_.Get();

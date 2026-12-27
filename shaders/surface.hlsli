@@ -5,6 +5,26 @@ Texture2D albedoTexture : register(t0);
 SamplerState albedoSampler : register(s0);
 Texture2D cityDetail : register(t10);
 SamplerState detailSampler : register(s3);
+Texture2D groundMaps[12] : register(t12);
+
+struct Ground
+{
+    float3 color;
+    float2 slope;
+    float roughness;
+};
+
+// Индекс — константа в месте вызова (SM5). UV растут вдоль +X и +Z;
+// в карте DirectX зелёный канал направлен вдоль V.
+Ground SampleGround(uint first, float2 uv)
+{
+    Ground g;
+    float2 arm = groundMaps[first + 2].Sample(detailSampler, uv).rg;
+    g.color = groundMaps[first].Sample(detailSampler, uv).rgb * lerp(0.65f, 1, arm.r);
+    g.slope = groundMaps[first + 1].Sample(detailSampler, uv).rg * 2 - 1;
+    g.roughness = clamp(arm.g, 0.42f, 1);
+    return g;
+}
 
 struct SurfaceData
 {
@@ -52,10 +72,15 @@ SurfaceData ReadSurface(VertexOutput input)
         color *= albedoTexture.Sample(albedoSampler, input.uv).rgb;
     } else if (kind == 2) {
         const float4 tex = cityDetail.Sample(detailSampler, xz / 8) - 0.5f;
-        float dry = smoothstep(0.25f, 0.85f, Noise(xz / 9) + tex.g * 0.7f);
-        color = lerp(color * float3(0.49f, 0.76f, 0.36f), color * float3(1.16f, 1, 0.68f), dry);
-        color *= 0.87f + 0.26f * Noise(xz) + 0.75f * tex.g + 0.9f * tex.r;
-        output.normal.xyz = normalize(normal + float3(tex.b, 0, tex.a) * 0.6f);
+        const Ground grass = SampleGround(6, xz / 2);
+        const Ground soil = SampleGround(9, xz / 1.3f);
+        // Пятна высохшей земли от нескольких сантиметров до нескольких метров.
+        float dry = smoothstep(0.51f, 0.75f, Noise(xz / 6) * 0.65f + Noise(xz) * 0.35f
+                               + tex.g * 0.52f + tex.r * 0.32f);
+        color = lerp(grass.color * float3(1.25f, 1.65f, 1.15f), soil.color, dry);
+        float2 slope = lerp(grass.slope, soil.slope, dry);
+        output.normal.xyz = normalize(normal + float3(slope.x, 0, slope.y) * 0.72f);
+        output.material.y = lerp(grass.roughness, soil.roughness, dry);
     } else if (kind == 3 || kind == 4) {
         const float4 tex = cityDetail.Sample(detailSampler, xz / 8) - 0.5f;
         const float2 surface = kind == 4 ? float2(metres.x, (input.uv.y - 0.5f) * 14) : xz;
@@ -63,33 +88,54 @@ SurfaceData ReadSurface(VertexOutput input)
         const float2 tile = abs(frac(surface / 0.5f) - 0.5f) * 0.5f;
         const float2 joint = saturate(0.5f + (tile - 0.243f) / max(span, 0.001f));
         float variation = Hash(floor(surface * 2)) - 0.5f;
-        float3 paving = float3(0.43f, 0.40f, 0.355f) *
-            (1 + (0.18f * variation - 0.42f * max(joint.x, joint.y)) * saturate(1 - length(span) * 3)
-             + 0.35f * tex.g + 0.42f * tex.r);
-        output.normal.xyz = normalize(normal + float3(tex.b, 0, tex.a) * 0.32f);
+        const Ground concrete = SampleGround(3, xz / 1.23f);
+        float3 paving = concrete.color * 0.74f *
+            (1 + (0.12f * variation - 0.27f * max(joint.x, joint.y)) * saturate(1 - length(span) * 3)
+             + 0.21f * tex.g);
+        output.normal.xyz = normalize(normal + float3(concrete.slope.x, 0, concrete.slope.y) * 0.48f);
+        output.material.y = concrete.roughness;
         if (kind == 3) {
             color = paving;
         } else {
-            // Бульвар: две полосы по 3,5 м, краевые линии и бордюр.
+            const Ground asphalt = SampleGround(0, xz / 2.1f);
+            // Длина вдоль оси от начала ленты до поворотов 4 и 12 в block.json.
+            const float fromBank = metres.x - 428.72f;
+            const float toStore = 780.23f - metres.x;
+            float central = smoothstep(-8, -4, min(fromBank, toStore));
+            // Справа от бордюра видны грунт и самостоятельные дорожки OSM.
+            // У обоих поворотов оставляем по 8 м на примыкание тротуаров.
+            if (surface.y > 4.1f && min(fromBank, toStore) > 8) discard;
             const float across = abs(surface.y);
             const float aa = span.y;
+            const float edge = Coverage(3.9f - across, aa);
             const float dash = Coverage(abs(frac(metres.x / 9) - 0.5f) * 9 - 1.5f, footprint.x);
             float paint = max(Coverage(across - 0.075f, aa) * dash,
                               Coverage(abs(across - 3.5f) - 0.07f, aa));
-            // Слегка заполированные полосы наката и пыль у края полотна.
+            paint *= 1 - central;
+            // Неровный стык двух проходов асфальтоукладчика и поперечные трещины.
+            float seamOffset = (Noise(float2(surface.x * 0.24f, 1)) - 0.5f) * 0.19f
+                             + tex.g * 0.06f + tex.r * 0.025f;
+            float seam = Coverage(abs(surface.y + seamOffset) - 0.017f, aa);
+            float section = floor(surface.x / 13);
+            float split = (section + 0.25f + 0.5f * Hash(float2(section, 2))) * 13;
+            float crack = Coverage(abs(surface.x - split + tex.g * 0.22f + tex.r * 0.05f)
+                                   - 0.009f, span.x) * smoothstep(0.28f, 0.58f, Noise(xz * 0.7f));
+            float damage = central * max(seam, crack) * (1 - smoothstep(0.05f, 0.38f, span.x));
             const float tracks = 1 - smoothstep(0.06f, 0.46f, abs(abs(across - 1.75f) - 0.75f));
-            const float dust = smoothstep(3.25f, 4.f, across);
-            color *= 0.87f + 0.26f * Noise(xz * 0.42f) + 0.65f * tex.g + 0.98f * tex.r;
-            color *= 1 - 0.14f * tracks;
-            color += dust * float3(0.065f, 0.053f, 0.035f);
-            output.material.y = lerp(0.86f, 0.65f, tracks) + 0.14f * tex.g;
+            const float dust = smoothstep(3.23f, 3.95f, across + tex.g * 0.46f + tex.r * 0.21f);
+            color = asphalt.color * (2.05f + 0.69f * Noise(xz * 0.42f) + 0.92f * tex.g);
+            color *= (1 - 0.11f * tracks) * (1 - 0.62f * damage);
+            color = lerp(color, concrete.color * float3(0.62f, 0.50f, 0.36f), dust * 0.78f);
+            output.material.y = lerp(asphalt.roughness - 0.12f * tracks, concrete.roughness, edge);
+            float2 slope = lerp(asphalt.slope * 0.65f, concrete.slope * 0.48f, edge);
+            output.normal.xyz = normalize(normal + float3(slope.x, 0, slope.y));
             const float wear = saturate(0.92f + 0.85f * tex.g + tex.r);
             color = lerp(color, float3(0.88f, 0.86f, 0.77f), paint * wear * saturate(1 - aa));
             // Отдельные метровые секции бордюра с тёмным швом у асфальта.
             const float gap = Coverage(abs(frac(metres.x) - 0.5f) - 0.012f, span.x);
-            const float curb = 0.56f + 0.19f * tex.g - 0.21f * gap * saturate(1 - span.x * 2);
+            const float3 curb = concrete.color * (0.62f + 0.19f * tex.g - 0.35f * gap * saturate(1 - span.x * 2));
             color *= 1 - 0.42f * Coverage(abs(across - 3.89f) - 0.03f, aa);
-            color = lerp(color, curb.xxx, Coverage(3.9f - across, aa));
+            color = lerp(color, curb, edge);
             color = lerp(color, paving, Coverage(4.1f - across, aa));
             if (wetRoad > 0 && across < 3.86f) {
                 // Вода задерживается в колеях и у обочины. В луже рельеф

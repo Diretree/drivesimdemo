@@ -246,6 +246,7 @@ private:
     dsim::gfx::Texture checkerTexture_;
     dsim::gfx::Texture stripesTexture_;
     dsim::gfx::Texture cityDetail_;
+    std::array<dsim::gfx::Texture, 12> groundMaps_; // четыре набора: цвет, нормали, ARM
     dsim::gfx::Texture plateTexture_;
     dsim::gfx::ConstantBuffer frameConstants_;  // b0: камера, режим и свет
     dsim::gfx::ConstantBuffer streetLightBuffer_;
@@ -346,6 +347,7 @@ private:
 
     // --profile-city: обзор и два пролёта по одной и той же оси OSM.
     bool profiling_ = false;
+    bool startAtSber_ = false;
     bool profileDrive_ = false;
     std::vector<DirectX::XMFLOAT2> route_;
     std::vector<float> frameTimes_;
