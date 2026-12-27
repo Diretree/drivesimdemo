@@ -172,6 +172,11 @@ def setback(h):
 def fender_y(y,h):
     return y-setback(h)*smooth(1.038,nose,y)
 
+def rear_tuck(h):
+    # По виду в три четверти: у фонаря убираем по 56 мм с каждой
+    # стороны. К основанию стекла и нижней юбке сужение уменьшается.
+    return .056-.015*smooth(.976,1.083,h)-.009*smooth(.52,.3,h)
+
 def width(y,h):
     # Изгиб листа под окнами и две встречные выштамповки дверей.
     taper = smooth(1.43,nose,y)*.43 if y>0 else smooth(1.57,-tail,-y)
@@ -207,7 +212,10 @@ def width(y,h):
         depth = belt(y)-h
         x = mix(x,edge+.56*depth,smooth(.156,0,depth)*smooth(cowl,cowl+.15,y))
     # Мягкое ограничение ширины без плоских пятен на вершине крыла.
-    return .878 - .003*math.log1p(exp((.878-x)/.003))
+    x = .878 - .003*math.log1p(exp((.878-x)/.003))
+    if y < -1.65:
+        x -= rear_tuck(h)*((y+1.65)/(tail+1.65))**5
+    return x
 
 def side(y,h,extra=0):
     return (s*(width(y,h)+extra),fender_y(y,h),h)
@@ -253,8 +261,7 @@ def fascia(u,h,lift=0):
     return (math.copysign(x+lift*sin(angle),u),y+lift*cos(angle),h)
 
 def end(front,u,h,lift=0):
-    # Торец плавно поворачивает в крыло: на краю dx/du = 0. Продлеваем
-    # параметр за единицу для оптики, которая заходит на боковую панель.
+    # За единицей продолжаем оптику по боковой панели.
     if front:
         return fascia(u,h,lift)
     y = tail
@@ -262,7 +269,6 @@ def end(front,u,h,lift=0):
     if a>1:
         y += (a-1)*.84
         return (math.copysign(width(y,h)+lift,u),y,h)
-    x = u*(1+a**8*(1-a))
     z = h+.026*(1-u*u)*smooth(belt(y)-.075,belt(y),h)
     inset = .009+.081*smooth(.516,.842,h)+.044*smooth(.46,.22,h)
     # Внешний край накладки под пятой дверью задаёт задний свес.
@@ -270,10 +276,25 @@ def end(front,u,h,lift=0):
     inset += .024*smooth(.91,belt(y),h)+.046*smooth(.47,.278,h)
     inset += .014*smooth(.56,.82,h)*smooth(.54,.91,a)
     inset += .026*(1-smooth(.348,.499,a))*smooth(.702,.786,h)*smooth(1,.955,h)
-    inset -= .016*exp(-((h-.973)/.019)**2)
-    length = (2.26+y-inset)*(1-.245*a*a-.755*a**5)
-    angle = pi/2*smooth(.56,1,a)
-    return (x*width(y,h)+math.copysign(lift*sin(angle),u),y-length-lift*cos(angle),z)
+    # Ребро под надписью LADA затухает до начала рассеивателя.
+    inset -= .016*exp(-((h-.973)/.019)**2)*smooth(.67,.35,a)
+    reach = 2.26+y-inset
+    length = reach*(1-.245*a*a-.755*a**5)
+    # Чуть выпуклая панель под фонарём распределяет поворот по дуге.
+    # На обоих концах добавка и её первая производная равны нулю.
+    arc = max(0,(a-.46)/.54)
+    length += .007*16*arc**2*(1-arc)**2*smooth(.625,.85,h)
+    w = width(y,h)
+    span = w+rear_tuck(h)
+    x = span*a
+    if a>.56:
+        # Начало дуги сохраняет ширину проёма двери. У боковины
+        # dx/da = (dx/dy)·(dy/da), поэтому блик не ломается на стыке.
+        slope = (width(y+.001,h)-w)/.001
+        tangent = slope*reach*(2*.245+5*.755)
+        x = cubic(span*.56,span*(.56+.44/3),w-tangent*.44/3,w,(a-.56)/.44)
+    angle = pi/2*smooth(.62,1,a)
+    return (math.copysign(x+lift*sin(angle),u),y-length-lift*cos(angle),z)
 
 def pillar(front,t):
     return (cubic(cowl,.656,.283,-.141,t) if front else
@@ -354,10 +375,16 @@ for front in (True,False):
          lambda u,v:end(front,2*u-1,mix(underside(y)+.008,brow(abs(2*u-1)) if front else belt(y),v)),out,1)
     def skirt(u,v):
         a = abs(2*u-1)
-        top = (.297+.036*smooth(.443,.737,a) if front else
-               .557+.017*smooth(.432,.67,a)-.128*smooth(.666,1,a))
-        return end(front,2*u-1,mix(underside(y)-.004,top,v),.009)
-    grid('Lower valance',trim,108,16,skirt,out)
+        if front:
+            top = .297+.036*smooth(.443,.737,a)
+            return fascia(2*u-1,mix(underside(y)-.004,top,v),.009)
+        # Один лист от ступеньки до арки. У края глубина и высота
+        # совпадают с боковой обшивкой, чтобы не было второго ребра.
+        top = .578-.132*smooth(.607,1,a)
+        depth = .009+(.005+.003*sin(pi*v))*smooth(1,.74,a)
+        low = mix(.303,underside(y)-.004,smooth(.74,1,a))
+        return end(False,2*u-1,mix(low,top,v),depth)
+    grid('Lower valance',trim,108 if front else 144,16,skirt,out)
     def apron(u,v):
         x,y1,z = skirt(u,0)
         return (x*(1-.28*v),mix(y1,1.704 if front else -1.684,v),mix(z,.225,v))
@@ -408,17 +435,18 @@ for s in (-1,1):
         if not j%2:
             def rocker(u,v):
                 y = mix(a,b,u)
-                high = .397-.034*y-.02*smooth(1.65,2.04,-y)
-                return side(y,mix(underside(y)-.003,high,v),.007+.009*sin(pi*v))
-            grid('Rocker',trim,44,10,rocker,out)
-    for front in (False,True):
-        y = nose if front else tail
-        def corner(u,v):
-            low,high = underside(y)-.003,.324 if front else .446
-            a = side(y,mix(low,high,v),.007+.009*sin(pi*v))
-            b = end(front,s,mix(low-.001,high,v),.009)
-            return Vector(a).lerp(Vector(b),u)
-        grid('Bumper corner',trim,1,16,corner,(s,1 if front else -1,0))
+                join = smooth(-1.78,tail,y)
+                high = mix(.397-.034*y,.446,join)
+                depth = mix(.007+.009*sin(pi*v),.009,join)
+                return side(y,mix(underside(y)-.003-.001*join,high,v),depth)
+            grid('Rocker',trim,44,16 if j==0 else 10,rocker,out)
+    # Сзади юбка и боковая накладка теперь сходятся по одной кромке.
+    def corner(u,v):
+        low = underside(nose)-.003
+        a = side(nose,mix(low,.324,v),.007+.009*sin(pi*v))
+        b = fascia(s,mix(low-.001,.324,v),.009)
+        return Vector(a).lerp(Vector(b),u)
+    grid('Bumper corner',trim,1,16,corner,(s,1,0))
     for wheel_y in (-axle,axle):
         def flare(t,v):
             angle = mix(-.25,pi+.25,t)
