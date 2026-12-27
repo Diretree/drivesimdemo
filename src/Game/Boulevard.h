@@ -1,8 +1,21 @@
 #pragma once
 
 #include <Engine/Assets/MeshFactory.h>
+#include <algorithm>
+#include <cmath>
 
 namespace game {
+
+inline bool HasDetailedFacade(uint64_t id)
+{
+    return id == 1764948 || id == 412277092; // кирпичный дом и панельная высотка
+}
+
+// Целое число окон на стену, чтобы оконный проём не огибал угол здания.
+inline int FacadeBays(float length)
+{
+    return (std::max)(1, static_cast<int>(std::round(length / 3.2f)));
+}
 
 // Кулибина: после скругления первый прямой метр от вершины поворота у
 // Сбербанка соответствует 423,44 м от начала маршрута (экстраполяция оси).

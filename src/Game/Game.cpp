@@ -163,6 +163,9 @@ bool Game::OnInit()
         if (commandLine.find(L"--shops") != std::wstring::npos) {
             SetCityView({-77, 3.1f, 13}, 1.16f, -0.02f);
         }
+        if (commandLine.find(L"--facade") != std::wstring::npos) {
+            SetCityView({-16, 5, 20}, 0.82f, 0.17f);
+        }
         if (commandLine.find(L"--crossing") != std::wstring::npos) {
             SetCityView({75, 2.7f, -6.2f}, 1.712f, -0.085f);
         }
@@ -677,7 +680,21 @@ bool Game::BuildCityScene(dsim::CityBlock& block)
                 ++boxCount;
             }
         }
-        if (!prism) prism = AddMesh(dsim::MeshFactory::CreatePrism(ring, height));
+        if (!prism) {
+            auto shell = dsim::MeshFactory::CreatePrism(ring, height);
+            if (shell && HasDetailedFacade(building.id)) {
+                // У CreatePrism в начале идут квады стен. На каждом ребре
+                // даём шейдеру ровно столько модулей, сколько у объёмных рам.
+                auto& vertices = shell->GetVertices();
+                for (size_t j = 0; j + 3 < vertices.size() && vertices[j].normal.y == 0; j += 4) {
+                    const auto a = vertices[j].position, b = vertices[j + 1].position;
+                    const float length = std::hypot(b.x - a.x, b.z - a.z);
+                    vertices[j].uv.x = vertices[j + 3].uv.x = 0;
+                    vertices[j + 1].uv.x = vertices[j + 2].uv.x = 3.2f * FacadeBays(length) / 8;
+                }
+            }
+            prism = AddMesh(std::move(shell));
+        }
         if (prism == nullptr) {
             dsim::LogWrite(dsim::LogLevel::Warn,
                            std::format("City: building #{} mesh failed, skipped",
@@ -1408,6 +1425,8 @@ void Game::DrawDebugUI()
                 if (ImGui::Button("Parking")) SetCityView({-130, 9.5f, 18}, 0.91f, -0.54f);
                 ImGui::SameLine();
                 if (ImGui::Button("Shops")) SetCityView({-77, 3.1f, 13}, 1.16f, -0.02f);
+                ImGui::SameLine();
+                if (ImGui::Button("Facade")) SetCityView({-16, 5, 20}, 0.82f, 0.17f);
                 ImGui::SameLine();
                 if (ImGui::Button("Crossing")) SetCityView({75, 2.7f, -6.2f}, 1.712f, -0.085f);
                 ImGui::TextDisabled("Hold Alt for slow flight");

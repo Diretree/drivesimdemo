@@ -41,6 +41,7 @@ VertexOutput main(VertexInput input, InstanceInput instance)
     output.color = instance.color;
     output.material = instance.material;
     output.surface = instance.surface;
+    if (instance.surface.x == 20) output.surface.y = input.normal.z < -0.5f ? 1 : 0;
     // Для прямоугольных домов используем единичный куб. Переводим UV стены
     // в тот же масштаб (8 м на повтор), что и у уникальных призм.
     bool facade = instance.surface.x == 5 || instance.surface.x == 6 ||

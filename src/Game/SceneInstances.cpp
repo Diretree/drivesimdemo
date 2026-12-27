@@ -117,7 +117,7 @@ bool Game::InitInstances()
     const auto fixed = [](const RenderObject& o) {
         return o.carNode < 0 && o.material.surface != dsim::Surface::kSkid;
     };
-    for (const auto& object : renderObjects_) {
+    for (auto& object : renderObjects_) {
         if (!detailGroups_.empty() && fixed(object) && fixed(*detailGroups_.back().first) &&
             detailKey(object) == detailKey(*detailGroups_.back().first)) {
             ++detailGroups_.back().count;
@@ -146,8 +146,25 @@ void Game::SelectDetailLevels(const DirectX::XMFLOAT3& eye)
     nearby_.clear();
     for (const auto& [first, count] : detailGroups_) {
         const float range = first->maxDistance;
-        if (range < 0 || (culling_ && DistanceSquared(first->lodBounds, eye) > range * range)) continue;
-        for (size_t i = 0; i < count; ++i) nearby_.push_back(first + i);
+        const float distanceSq = culling_ ? DistanceSquared(first->lodBounds, eye) : 0;
+        if (range < 0 || distanceSq > range * range) continue;
+        // На последней четверти дистанции сводим выступы к плоской стене.
+        // Только для кубов в осях фасада: направления нормалей граней сохраняются.
+        const float fade = range > 0 && distanceSq > 0.5625f * range * range
+            ? std::clamp(4.f * std::sqrt(distanceSq) / range - 3.f, 0.f, 1.f) : 0.f;
+        const float inset = fade * fade * (3 - 2 * fade);
+        for (size_t i = 0; i < count; ++i) {
+            auto& object = first[i];
+            if (object.facadeDepthRatio > 0) {
+                if (inset >= 0.99f) continue;
+                auto& world = object.instance.world;
+                const auto axis = object.world.r[2];
+                world.r[2] = DirectX::XMVectorScale(axis, 1 - inset);
+                world.r[3] = DirectX::XMVectorMultiplyAdd(axis,
+                    DirectX::XMVectorReplicate(object.facadeDepthRatio * inset), object.world.r[3]);
+            }
+            nearby_.push_back(&object);
+        }
     }
     sceneStats_.distant = static_cast<uint32_t>(renderObjects_.size() - nearby_.size());
 }

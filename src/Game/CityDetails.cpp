@@ -20,6 +20,7 @@ using dsim::Surface;
 // добавляют группы деталей, переключаемые целиком для каждого дома.
 constexpr float kFacadeRange = 320.0f;
 constexpr float kBalconyRange = 135.0f;
+constexpr float kWindowRange = 78.0f;
 constexpr XMFLOAT4 kSteel {0.085f, 0.105f, 0.125f, 1};
 constexpr XMFLOAT4 kConcrete {0.66f, 0.64f, 0.56f, 1};
 constexpr XMFLOAT4 kWood {0.48f, 0.21f, 0.075f, 1};
@@ -32,6 +33,7 @@ struct Assembly
     const dsim::Mesh* box;
     XMMATRIX placement;
     BoundingBox bounds {{0, 0, 0}, {0, 0, 0}};
+    bool facade = false;
 
     void Part(XMFLOAT3 size, XMFLOAT3 center, XMFLOAT4 color, float range,
               Surface surface = Surface::kSolid) const
@@ -39,6 +41,7 @@ struct Assembly
         const auto world = XMMatrixScaling(size.x, size.y, size.z) *
             XMMatrixTranslation(center.x, center.y, center.z) * placement;
         objects.push_back({box, world, {surface, color}, range, bounds});
+        if (facade && center.z < 0) objects.back().facadeDepthRatio = -center.z / size.z;
     }
 };
 
@@ -198,6 +201,50 @@ bool AddBankFence(const Assembly& wall, dsim::DriveSimulation* simulation)
     }
     return true;
 }
+
+void AddWindowDetails(const Assembly& wall, float length, float height, int sections, bool brick)
+{
+    // Размер проёма по ширине масштабируется вместе с UV стены.
+    constexpr float kFloor = 3.f;
+    const int bays = FacadeBays(length);
+    const float bay = length / static_cast<float>(bays);
+    const float scale = bay / 3.2f;
+    constexpr XMFLOAT4 kFrame {0.73f, 0.72f, 0.67f, 1};
+    constexpr XMFLOAT4 kZinc {0.32f, 0.35f, 0.36f, 1};
+    const float span = length / static_cast<float>(sections);
+    for (int column = 0; column < bays; ++column) {
+        const float x = length / 2 - (column + 0.5f) * bay;
+        const float fromDoor = std::abs(std::fmod(x + length / 2, span) - span / 2);
+        const bool balcony = span >= 14 && std::abs(fromDoor - span * 0.27f) <= bay / 2;
+        for (int level = 0; (level + 1) * kFloor <= height; ++level) {
+            if (level == 0 && fromDoor < 2.6f) continue;
+            const float y = (level + 0.5f) * kFloor;
+            for (float side : {-1.f, 1.f}) {
+                wall.Part({0.085f, 1.65f, 0.13f}, {x + side * 0.94f * scale, y, -0.06f},
+                          brick ? kFrame : kConcrete, kWindowRange);
+            }
+            wall.Part({1.96f * scale, 0.09f, 0.14f}, {x, y + 0.82f, -0.06f}, kFrame, kWindowRange);
+            wall.Part({2.05f * scale, 0.085f, 0.28f}, {x, y - 0.81f, -0.13f}, kZinc, kWindowRange);
+            // Разреженная, воспроизводимая расстановка блоков ниже подоконника.
+            if (!level || balcony || (column * 13 + level * 7 + column * level) % 5 != 1) continue;
+            wall.Part({0.83f, 0.54f, 0.36f}, {x, y - 1.16f, -0.23f},
+                      kFrame, 105, Surface::kCondenser);
+            for (float side : {-1.f, 1.f})
+                wall.Part({0.045f, 0.055f, 0.43f}, {x + side * 0.27f, y - 1.45f, -0.21f},
+                          kSteel, 48);
+        }
+    }
+    // Водостоки в простенках, выдерживаем расстояние хотя бы в пять окон.
+    for (int column = 1; column < bays; ++column) {
+        const float x = length / 2 - column * bay;
+        const float fromDoor = std::abs(std::fmod(x + length / 2, span) - span / 2);
+        if (fromDoor < 1.7f || (span >= 14 && std::abs(fromDoor - span * 0.27f) < 1.8f)) continue;
+        wall.Part({0.115f, height - 0.2f, 0.115f}, {x, height / 2 + 0.1f, -0.105f}, kZinc, 110);
+        for (float y = 0.45f; y < height; y += kFloor)
+            wall.Part({0.15f, 0.065f, 0.19f}, {x, y, -0.095f}, kSteel, 48);
+        column += 4;
+    }
+}
 } // namespace
 
 bool Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, const dsim::Mesh* box)
@@ -229,6 +276,7 @@ bool Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
     const bool named = landmark != std::end(kLandmarks) && landmark->edge < ring.size();
     if (named) mainWall = landmark->edge;
     const bool pavilion = building.id == 168318434 || building.id == 168318433;
+    const bool detailed = HasDetailedFacade(building.id);
     for (size_t i = 0; i < ring.size(); ++i) {
         auto a = ring[i], b = ring[(i + 1) % ring.size()];
         if (area < 0) std::swap(a, b); // наружу всегда смотрит локальная ось -Z
@@ -236,7 +284,7 @@ bool Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
         if (length < 0.4f) continue;
         const float yaw = std::atan2(a.y - b.y, b.x - a.x);
         const Assembly wall { renderObjects_, box, XMMatrixRotationY(yaw) *
-            XMMatrixTranslation((a.x + b.x) / 2, 0, (a.y + b.y) / 2), bounds };
+            XMMatrixTranslation((a.x + b.x) / 2, 0, (a.y + b.y) / 2), bounds, detailed };
         if (pavilion) {
             constexpr XMFLOAT4 kTrim {0.24f, 0.034f, 0.021f, 1};
             wall.Part({length, 0.18f, 0.24f}, {0, height - 0.06f, 0}, kTrim, kFacadeRange);
@@ -279,18 +327,40 @@ bool Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
         // Секция жилого дома — подъезд и две вертикальные группы балконов.
         const int sections = residential ? (std::max)(1, static_cast<int>(length / 21)) : 1;
         const float span = length / static_cast<float>(sections);
+        if (detailed) AddWindowDetails(wall, length, height, sections, building.id == 1764948);
         for (int section = 0; section < sections; ++section) {
             const float x = (section + 0.5f) * span - length / 2;
             AddEntrance(wall, x, pavilion || building.kind == "retail");
             if (!residential || span < 14) continue;
             for (float side : {-1.0f, 1.0f}) {
-                const float center = x + side * span * 0.27f;
+                float center = x + side * span * 0.27f;
+                if (detailed) {
+                    // Сдвигаем плиту к центру ближайшего оконного модуля.
+                    const float bay = length / static_cast<float>(FacadeBays(length));
+                    center = (std::floor((center + length / 2) / bay) + 0.5f) * bay - length / 2;
+                }
                 for (float floor = 3; floor + 2.8f <= height; floor += 3) {
                     wall.Part({3.3f, 0.16f, 1.1f}, {center, floor, -0.5f}, kConcrete, kBalconyRange);
                     wall.Part({3.3f, 0.92f, 0.11f}, {center, floor + 0.53f, -1.02f},
                               {0.27f, 0.39f, 0.46f, 1}, kBalconyRange);
                     wall.Part({3.35f, 0.065f, 0.16f}, {center, floor + 1.015f, -1.02f},
                               kSteel, kBalconyRange);
+                    if (detailed) {
+                        // Застеклённые секции чередуются с открытыми лоджиями.
+                        const bool glazed = (static_cast<int>(floor / 3) + section + (side > 0)) % 4 != 0;
+                        if (glazed) {
+                            for (float end : {-1.59f, 1.59f})
+                                wall.Part({0.04f, 1.9f, 0.96f}, {center + end, floor + 1.92f, -0.48f},
+                                          {0.12f, 0.19f, 0.26f, 1}, kBalconyRange);
+                            wall.Part({3.26f, 1.84f, 0.04f}, {center, floor + 1.95f, -0.98f},
+                                      {0.14f, 0.23f, 0.31f, 1}, kBalconyRange, Surface::kLoggia);
+                            for (int j = -2; j <= 2; ++j)
+                                wall.Part({0.053f, 1.9f, 0.065f}, {center + j * 0.81f, floor + 1.96f, -1.02f},
+                                          kConcrete, kWindowRange);
+                            wall.Part({3.32f, 0.08f, 1.12f}, {center, floor + 2.89f, -0.52f},
+                                      kConcrete, kBalconyRange);
+                        }
+                    }
                     for (float end : {-1.59f, 1.59f}) {
                         wall.Part({0.10f, 0.92f, 0.97f}, {center + end, floor + 0.53f, -0.48f},
                                   kConcrete, kBalconyRange);

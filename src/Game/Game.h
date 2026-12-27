@@ -117,6 +117,7 @@ struct RenderObject
     DirectX::BoundingBox bounds {};
     InstanceData instance {};
     int carNode = -1; // -1 — город, 0 — кузов, 1..4 — колёса
+    float facadeDepthRatio = 0; // вынос от стены в единицах толщины детали
 };
 
 struct DrawStats
@@ -256,7 +257,7 @@ private:
     // Непрерывные участки renderObjects_ с общей границей переключения LOD.
     struct DetailGroup
     {
-        const RenderObject* first;
+        RenderObject* first;
         size_t count;
     };
     std::vector<DetailGroup> detailGroups_;

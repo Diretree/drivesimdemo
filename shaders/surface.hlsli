@@ -261,6 +261,23 @@ SurfaceData ReadSurface(VertexOutput input)
             color *= lerp(0.39f, 1, smoothstep(0.56f, 0.60f, input.worldPosition.y));
             output.material.y = lerp(input.material.y + 0.15f * tex.g, 0.28f, pane * detail);
         }
+    } else if (kind == 21) {
+        // Оттенки четырёх стёкол, отражение неба и горизонтальная фрамуга.
+        float seed = Hash(float2(floor(input.uv.x * 4), floor(input.worldPosition.y / 3)));
+        color *= (0.48f + 0.48f * seed) * (0.62f + 0.72f * input.uv.y);
+        color += float3(0.055f, 0.08f, 0.12f) * daylight * smoothstep(0.52f, 1, input.uv.y);
+        float frame = Coverage(abs(input.uv.y - 0.76f) - 0.014f, fwidth(input.uv.y));
+        color = lerp(color, 0.56f.xxx, frame);
+        output.material.y = lerp(0.23f, 0.65f, frame);
+    } else if (kind == 20 && input.surface.y > 0) {
+        // Круглая решётка на лицевой панели наружного блока кондиционера.
+        float2 p = (input.uv - float2(0.61f, 0.5f)) * float2(0.83f, 0.54f);
+        float r = length(p);
+        float aa = max(fwidth(r), 0.0001f);
+        float grille = lerp(0.16f, 0.31f + 0.16f * cos(320 * r), 1 - smoothstep(0.004f, 0.015f, aa));
+        color = lerp(color, grille.xxx, Coverage(r - 0.226f, aa));
+        color = lerp(color, 0.075f.xxx, Coverage(r - 0.061f, aa));
+        output.material.y = 0.53f;
     } else if (kind == 19) {
         // Рёбра кровельного листа идут по скату. Вдали оставляем средний цвет.
         float u = input.uv.x / 0.18f;
