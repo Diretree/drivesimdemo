@@ -158,14 +158,16 @@ void Game::SelectDetailLevels(const DirectX::XMFLOAT3& eye)
         const float range = first->maxDistance;
         const float distanceSq = culling_ ? DistanceSquared(first->lodBounds, eye) : 0;
         if (range < 0 || distanceSq > range * range) continue;
-        // На последней четверти дистанции сводим выступы к плоской стене.
-        // Только для кубов в осях фасада: направления нормалей граней сохраняются.
+        // Последняя четверть дистанции: плавно уменьшаем высоту травы,
+        // покрытие листвы или глубину выступов на фасаде.
         const float fade = range > 0 && distanceSq > 0.5625f * range * range
             ? std::clamp(4.f * std::sqrt(distanceSq) / range - 3.f, 0.f, 1.f) : 0.f;
         const float inset = fade * fade * (3 - 2 * fade);
         for (size_t i = 0; i < count; ++i) {
             auto& object = first[i];
-            if (object.material.surface == dsim::Surface::kBlade) {
+            if (object.material.surface == dsim::Surface::kSprig) {
+                object.instance.surface.z = inset;
+            } else if (object.material.surface == dsim::Surface::kBlade) {
                 if (inset >= 0.99f) continue;
                 object.instance.world.r[1] = DirectX::XMVectorScale(object.world.r[1], 1 - inset);
             } else if (object.facadeDepthRatio > 0) {
@@ -189,6 +191,8 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawSta
     for (const auto* object : nearby_) {
         if (capture && object->carNode >= 0) continue;
         const auto type = object->material.surface;
+        // Тонкие травинки меньше текселя карты теней, тень даёт основной слой.
+        if (shadow && type == dsim::Surface::kBlade && object->maxDistance == kFineGrassRange) continue;
         if (shadow && (type == dsim::Surface::kGrass || type == dsim::Surface::kPaving ||
                        type == dsim::Surface::kRoad || type == dsim::Surface::kSkid)) {
             continue;

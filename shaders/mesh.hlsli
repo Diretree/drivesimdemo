@@ -70,9 +70,11 @@ float4 TransformPosition(VertexInput vertex, InstanceInput instance)
 }
 
 // Одинаковое отсечение прозрачных пикселей у листьев и их теней.
-void CutSprig(float alpha)
+void CutSprig(float alpha, float fade)
 {
-    clip(alpha - 0.38f);
+    // Учитываем и полностью непрозрачные участки: ближние листья уходят
+    // постепенно по мере уменьшения их площади на экране.
+    clip(alpha - lerp(0.38f, 1.01f, fade));
 }
 
 // Растеризатор интерполирует мировую позицию, нормаль и UV для каждого пикселя.

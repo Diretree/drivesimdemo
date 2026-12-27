@@ -53,7 +53,8 @@ void Sprig(dsim::Mesh& mesh, XMVECTOR root, XMVECTOR dir, float angle, float len
 }
 } // namespace
 
-void BuildTree(dsim::Mesh& wood, dsim::Mesh& crown, dsim::Mesh& detail, Species species)
+void BuildTree(dsim::Mesh& wood, dsim::Mesh& forks, dsim::Mesh& crown, dsim::Mesh& detail,
+               Species species)
 {
     using namespace DirectX;
     const bool birch = species == Species::kBirch;
@@ -71,20 +72,22 @@ void BuildTree(dsim::Mesh& wood, dsim::Mesh& crown, dsim::Mesh& detail, Species 
         const auto radial = XMVectorSet(std::cos(azimuth), 0, std::sin(azimuth), 0);
         const auto lateral = XMVector3Cross(radial, g_XMIdentityR1);
         const auto start = trunk(3.1f + 11.6f * t);
-        const float spread = (1.35f + unit(rng)) * (1 - t*t) * (birch ? 1.65f : 1.f);
-        const auto elbow = start + radial * (0.61f * spread) + trunk(1.15f);
+        // С одной стороны ветви короче, как у деревьев в тени соседей.
+        const float shape = 1 + 0.18f * std::cos(azimuth);
+        const float spread = (1.35f + unit(rng)) * (1 - t*t) * (birch ? 1.65f : 1.f) * shape;
+        const auto elbow = start + radial * (0.61f * spread) + trunk(0.74f + 0.89f * unit(rng));
         Limb(wood, start, elbow, 0.11f - 0.07f*t, 0.048f, 7);
         for (int fork = -1; fork <= 1; ++fork) {
             const auto tip = elbow + radial * (0.39f * spread) + lateral * (fork * 0.72f)
                            + trunk((1.1f + unit(rng)) * (1 - 0.6f*t) - (birch ? 1.2f : 0));
-            Limb(wood, elbow, tip, 0.048f, 0.012f, 5);
+            Limb(forks, elbow, tip, 0.048f, 0.012f, 5);
             for (int j = 0; j < 8; ++j) {
                 const float a = j * 2.39996f + unit(rng);
                 const auto dir = XMVector3Normalize(radial * (0.28f + std::cos(a))
                     + lateral * std::sin(a) + trunk(1.7f * unit(rng) - (birch ? 1.45f : 0.32f)));
                 const auto root = XMVectorLerp(elbow, tip, 0.35f + 0.65f * unit(rng));
                 const float roll = unit(rng) * XM_PI;
-                Sprig(j < 5 ? crown : detail, root, dir, roll, 0.73f + unit(rng) * 0.57f);
+                Sprig(j < 4 ? crown : detail, root, dir, roll, 0.70f + unit(rng) * 0.58f);
             }
         }
     }
@@ -108,23 +111,27 @@ void BuildShrub(dsim::Mesh& mesh)
     }
 }
 
-void BuildGrass(dsim::Mesh& mesh)
+void BuildGrass(dsim::Mesh& base, dsim::Mesh& detail)
 {
     using namespace DirectX;
     std::mt19937 rng(1604);
     std::uniform_real_distribution<float> unit(0, 1);
     // Участок радиусом 70 см. V служит весом ветра: корень остаётся на земле.
-    for (int i = 0; i < 280; ++i) {
+    for (int i = 0; i < 480; ++i) {
+        // На среднем плане остаётся слой более широких травинок.
+        const bool coarse = i < 105;
+        auto& mesh = coarse ? base : detail;
         const float a = unit(rng) * XM_2PI, b = unit(rng) * XM_2PI;
         const float r = 0.7f * std::sqrt(unit(rng));
         const auto root = XMVectorSet(r * std::cos(a), -0.01f, r * std::sin(a), 0);
         const auto side = XMVectorSet(std::cos(b), 0, std::sin(b), 0);
         const auto tilt = XMVector3Cross(side, g_XMIdentityR1);
-        const float height = (0.10f + unit(rng) * 0.18f) * (1 - 0.8f * r*r);
+        const float height = (0.08f + unit(rng) * 0.19f) * (1 - 0.85f * r*r);
         const auto tip = root + g_XMIdentityR1 * height + tilt * (0.12f * unit(rng));
         const auto k = mesh.GetVertexCount();
-        Vertex(mesh, root - side * 0.007f, g_XMIdentityR1 + tilt, 0, 0);
-        Vertex(mesh, root + side * 0.007f, g_XMIdentityR1 + tilt, 1, 0);
+        const float halfWidth = coarse ? 0.010f : 0.005f;
+        Vertex(mesh, root - side * halfWidth, g_XMIdentityR1 + tilt, 0, 0);
+        Vertex(mesh, root + side * halfWidth, g_XMIdentityR1 + tilt, 1, 0);
         Vertex(mesh, tip, g_XMIdentityR1, 0.5f, 1);
         auto& indices = mesh.GetIndices();
         indices.insert(indices.end(), {k,k+1,k+2, k,k+2,k+1});

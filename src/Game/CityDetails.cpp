@@ -535,16 +535,18 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box)
         }
         return false;
     };
-    struct TreeMeshes { const dsim::Mesh *trunk, *canopy, *twigs; };
+    struct TreeMeshes { const dsim::Mesh *trunk, *forks, *canopy, *twigs; };
     TreeMeshes poplar {}, birch {};
     for (auto species : {Species::kPoplar, Species::kBirch}) {
         auto wood = std::make_unique<dsim::Mesh>();
+        auto forks = std::make_unique<dsim::Mesh>();
         auto foliage = std::make_unique<dsim::Mesh>();
         auto detail = std::make_unique<dsim::Mesh>();
-        BuildTree(*wood, *foliage, *detail, species);
+        BuildTree(*wood, *forks, *foliage, *detail, species);
         auto& tree = species == Species::kPoplar ? poplar : birch;
-        tree = {AddMesh(std::move(wood)), AddMesh(std::move(foliage)), AddMesh(std::move(detail))};
-        if (!tree.trunk || !tree.canopy || !tree.twigs) return false;
+        tree = {AddMesh(std::move(wood)), AddMesh(std::move(forks)),
+                AddMesh(std::move(foliage)), AddMesh(std::move(detail))};
+        if (!tree.trunk || !tree.forks || !tree.canopy || !tree.twigs) return false;
     }
     const auto leafy = [&](XMFLOAT4 color) {
         dsim::Material material(Surface::kSprig, color);
@@ -582,11 +584,19 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box)
             if (roadside) ++poplars;
             else ++birches;
             const auto& tree = roadside ? poplar : birch;
-            const auto world = roadside ? placement : XMMatrixScaling(0.79f, 0.78f, 0.79f) * placement;
+            // Силуэт задаём матрицей экземпляра: два радиуса и наклон ствола
+            // (до 6 см на метр). Корень на месте, общий меш для всех деревьев вида.
+            const float width = 1.f + 0.19f * std::sin(p.x * 1.73f);
+            const float depth = 1.f + 0.16f * std::cos(p.y * 2.51f);
+            auto shape = XMMatrixScaling(width, 1, depth);
+            shape.r[1] = XMVectorSet(0.06f * std::sin(p.y), 1, 0, 0);
+            const auto world = shape * (roadside ? placement : XMMatrixScaling(0.79f, 0.78f, 0.79f) * placement);
             const auto green = leafy({(roadside ? 0.078f : 0.16f) + tone * 0.09f,
                                       0.29f + tone * 0.11f, 0.041f, 1});
-            const auto bark = roadside ? Surface::kBark : Surface::kBirch;
-            renderObjects_.push_back({tree.trunk, world, {bark, {0.135f, 0.105f, 0.076f, 1}}, 1600});
+            const dsim::Material bark(roadside ? Surface::kBark : Surface::kBirch,
+                                      {0.135f, 0.105f, 0.076f, 1});
+            renderObjects_.push_back({tree.trunk, world, bark, 1600});
+            renderObjects_.push_back({tree.forks, world, bark, 110});
             renderObjects_.push_back({tree.canopy, world, green, 1600});
             renderObjects_.push_back({tree.twigs, world, green, 95});
             return;
@@ -650,12 +660,14 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box)
         }
     }
     auto grass = std::make_unique<dsim::Mesh>();
+    auto blades = std::make_unique<dsim::Mesh>();
     auto bush = std::make_unique<dsim::Mesh>();
-    BuildGrass(*grass);
+    BuildGrass(*grass, *blades);
     BuildShrub(*bush);
     const auto* patch = AddMesh(std::move(grass));
+    const auto* fine = AddMesh(std::move(blades));
     const auto* shrub = AddMesh(std::move(bush));
-    if (!patch || !shrub) return false;
+    if (!patch || !fine || !shrub) return false;
     std::mt19937 lawn(1605);
     // Газон вдоль южной аллеи. У трёхметровых дорожек оставляем запас
     // под радиус куста или пучка травы. Разрывы сохраняют подходы к зебре.
@@ -680,8 +692,10 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box)
                 ++shrubs;
             } else {
                 const float dry = unit(lawn);
-                renderObjects_.push_back({patch, world, {Surface::kBlade,
-                    {0.115f + 0.17f*dry, 0.23f + 0.06f*dry, 0.045f, 1}}, 48});
+                const dsim::Material grassColor(Surface::kBlade,
+                    {0.095f + 0.14f*dry, 0.24f + 0.07f*dry, 0.045f, 1});
+                renderObjects_.push_back({patch, world, grassColor, 48});
+                renderObjects_.push_back({fine, world, grassColor, kFineGrassRange});
                 ++patches;
             }
         }
