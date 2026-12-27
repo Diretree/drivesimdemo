@@ -199,6 +199,11 @@ void DriveSimulation::ToggleReverse()
     if (std::abs(impl_->speed) < 0.5f) impl_->reverse = !impl_->reverse;
 }
 
+bool DriveSimulation::IsReverse() const
+{
+    return impl_->reverse;
+}
+
 void DriveSimulation::Advance(float seconds, DriverInput input)
 {
     auto& s = *impl_;

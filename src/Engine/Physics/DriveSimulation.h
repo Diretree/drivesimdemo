@@ -52,6 +52,9 @@ public:
     bool AddBuilding(std::span<const DirectX::XMFLOAT2> ring, float height);
     void Reset();
     void ToggleReverse();
+    // Задний ход сейчас включён? ToggleReverse переключает его только почти
+    // на остановке (|speed| < 0.5 м/с) — см. реализацию в DriveSimulation.cpp.
+    [[nodiscard]] bool IsReverse() const;
     void Advance(float seconds, DriverInput input);
     [[nodiscard]] CarPose GetPose() const;
 

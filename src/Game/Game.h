@@ -3,6 +3,8 @@
 // Конкретное приложение симулятора.
 // Текстурированная сцена, две камеры, нормали (F2), каркас (F3) и сравнение света (F4).
 
+#include "Settings.h"
+
 #include <Engine/Assets/CityData.h>
 #include <Engine/Assets/Mesh.h>
 #include <Engine/Assets/Material.h>
@@ -199,6 +201,13 @@ private:
     void DrawDrivingHud();
     void SetTimeOfDay(float hour);
 
+    // Меню по ESC (M12): ввод паузы и переназначение клавиш, окна меню.
+    // Вызывается из OnUpdate до остального игрового ввода.
+    void HandleMenu(float deltaTime);
+    void DrawMenu();
+    // Запись settings.ini рядом с exe (вызывается при любом изменении).
+    void SaveUserSettings() const;
+
     // Удобная трансформация: масштаб вокруг начала координат, затем перенос.
     static DirectX::XMMATRIX MakeWorld(const DirectX::XMFLOAT3& position,
                                        float uniformScale);
@@ -278,7 +287,12 @@ private:
     bool Driving() const { return cameraMode_ == CameraMode::kChase || cameraMode_ == CameraMode::kHood; }
     std::unique_ptr<dsim::DriveSimulation> simulation_;
     dsim::EngineSound engineSound_;
-    bool muted_ = false;
+
+    // --- Меню и настройки (M12) ---
+    bool menuOpen_ = false;     // ESC-меню; пока открыто, мир на паузе
+    bool settingsOpen_ = false; // окно «Настройки» внутри меню
+    int rebinding_ = -1;        // действие, ожидающее клавишу (-1 — нет)
+    GameSettings settings_;     // громкость и привязки клавиш (settings.ini)
     std::vector<RenderObject*> carParts_;
     std::vector<RenderObject*> tireMarks_;
     size_t nextMark_ = 0;

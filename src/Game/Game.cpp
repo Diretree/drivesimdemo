@@ -98,6 +98,10 @@ bool Game::OnInit()
     screenshotRequested_ = commandLine.find(L"--screenshot") != std::wstring::npos;
     captureUi_ = commandLine.find(L"--screenshot-ui") != std::wstring::npos;
 
+    // Пользовательские настройки (M12): громкость и привязки клавиш. Нет
+    // файла — остаются значения по умолчанию (стрелки, Пробел, R).
+    LoadGameSettings(ExeDirectory() + L"settings.ini", settings_);
+
     dsim::LogWrite(dsim::LogLevel::Info,
                    usePbr_ ? "Lighting: PBR" : "Lighting: Blinn-Phong");
 
@@ -152,7 +156,7 @@ bool Game::OnInit()
         if (commandLine.find(L"--night") != std::wstring::npos) SetTimeOfDay(22);
         else if (commandLine.find(L"--sunset") != std::wstring::npos) SetTimeOfDay(17.6f);
         if (simulation_ && !screenshotRequested_ && commandLine.find(L"--no-sound") == std::wstring::npos) {
-            engineSound_.Init();
+            engineSound_.Init(); // применяет сохранённую громкость settings_
         }
     } else {
         orbitCamera_.SetTarget({ 0.0f, 1.0f, 0.0f });
@@ -288,7 +292,20 @@ bool Game::InitDebugUI()
     // Не пишем imgui.ini рядом с exe: раскладка панели — часть отладочной
     // сессии, а не сохранённая конфигурация пользователя.
     io.IniFilename = nullptr;
-    io.Fonts->AddFontDefaultVector();
+    // Встроенному векторному шрифту ImGui не хватает кириллицы и стрелок
+    // для меню (M12). Берём системный Segoe UI (есть в Win10/11); если не
+    // нашёлся — откатываемся на встроенный. Диапазоны: латынь, кириллица,
+    // стрелки ←↑→↓ (U+2190–2193).
+    static const ImWchar kUiGlyphs[] = {
+        0x0020, 0x00FF,
+        0x0400, 0x045F,
+        0x2190, 0x2193,
+        0,
+    };
+    if (io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\segoeui.ttf", 16.0f, nullptr,
+                                     kUiGlyphs) == nullptr) {
+        io.Fonts->AddFontDefaultVector();
+    }
     ImGui::StyleColorsDark();
     auto& style = ImGui::GetStyle();
     style.WindowRounding = 12;
@@ -838,7 +855,10 @@ void Game::HandleCameraInput(float deltaTime)
         lookAround_ = 0;
         snapCamera_ = true;
     }
-    if (input_.IsKeyJustPressed('M')) muted_ = !muted_;
+    if (input_.IsKeyJustPressed('M')) {
+        settings_.muted = !settings_.muted;
+        SaveUserSettings();
+    }
     if (input_.IsKeyJustPressed(VK_F2)) {
         debugNormals_ = !debugNormals_;
     }
@@ -967,9 +987,14 @@ void Game::OnUpdate(float deltaTime)
         ProfileCity(deltaTime);
         if (profileDrive_) UpdateCar(deltaTime);
     } else {
-        if (timeRunning_) SetTimeOfDay(hour_ + (std::min)(deltaTime, 0.1f) * 24.f / (60 * dayMinutes_));
-        HandleCameraInput(deltaTime);
-        if (simulation_) UpdateCar(deltaTime);
+        // Меню (M12) обрабатываем первым: пока оно открыто, физика, камеры и
+        // управление машиной стоят на паузе (обслуживание — в HandleMenu).
+        HandleMenu(deltaTime);
+        if (!menuOpen_) {
+            if (timeRunning_) SetTimeOfDay(hour_ + (std::min)(deltaTime, 0.1f) * 24.f / (60 * dayMinutes_));
+            HandleCameraInput(deltaTime);
+            if (simulation_) UpdateCar(deltaTime);
+        }
     }
 
     // Счётчик FPS: копим время и кадры, заголовок обновляем раз в 0.5 секунды.
@@ -1272,9 +1297,12 @@ void Game::DrawDebugUI()
         ImGui::SetNextWindowSize(ImVec2(350, 0), ImGuiCond_FirstUseEver);
         if (ImGui::Begin("Render Debug")) {
             if (simulation_) {
-                ImGui::Text("W/S gas / brake   A/D steer   Space handbrake");
-                ImGui::Text("Q D/R at stop    C camera    R reset");
-                if (engineSound_.Available()) ImGui::Checkbox("Mute (M)", &muted_);
+                // Подсказка о клавишах по умолчанию (M12); переназначение —
+                // в меню: ESC → Настройки.
+                ImGui::Text("Arrows drive (gas / brake-reverse), steer");
+                ImGui::Text("Space handbrake   R reset   ESC menu");
+                if (engineSound_.Available() &&
+                    ImGui::Checkbox("Mute (M)", &settings_.muted)) SaveUserSettings();
                 ImGui::SeparatorText("Time of day");
                 ImGui::Checkbox("Run clock (T)", &timeRunning_);
                 if (ImGui::SliderFloat("Hour", &hour_, 0, 23.99f, "%.2f")) SetTimeOfDay(hour_);
@@ -1346,6 +1374,8 @@ void Game::DrawDebugUI()
         }
         ImGui::End();
     }
+    // Меню рисуется поверх прочих окон и независимо от debugUiVisible_.
+    DrawMenu();
     ImGui::Render();
 
     // DX11-бэкенд рисует в УЖЕ привязанный render target и сам ставит

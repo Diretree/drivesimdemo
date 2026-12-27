@@ -68,7 +68,7 @@ bool Game::BuildCar()
 void Game::UpdateCar(float deltaTime)
 {
     using namespace DirectX;
-    const bool control = Driving() && !ImGui::GetIO().WantCaptureKeyboard &&
+    const bool control = Driving() && !menuOpen_ && !ImGui::GetIO().WantCaptureKeyboard &&
                          GetForegroundWindow() == MainWindow().Handle();
     dsim::DriverInput input {.brake = true};
     if (profileDrive_) {
@@ -76,25 +76,54 @@ void Game::UpdateCar(float deltaTime)
         input = {.throttle = phaseTime_ < 6, .brake = phaseTime_ >= 7.5f,
                  .handbrake = phaseTime_ >= 6 && phaseTime_ < 7.5f};
     } else if (control) {
-        if (input_.IsKeyJustPressed('R')) {
+        const auto& car = settings_.car;
+        if (car.reset != 0 && input_.IsKeyJustPressed(car.reset)) {
             simulation_->Reset();
             marking_.fill(false);
             for (auto* mark : tireMarks_) mark->maxDistance = -1;
             lookAround_ = 0;
             snapCamera_ = true;
         }
-        if (input_.IsKeyJustPressed('Q')) simulation_->ToggleReverse();
-        input.throttle = input_.IsKeyDown('W');
-        input.brake = input_.IsKeyDown('S');
-        input.steer = float(input_.IsKeyDown('D')) - float(input_.IsKeyDown('A'));
-        input.handbrake = input_.IsKeyDown(VK_SPACE);
+        // Направление с автоматическим выбором передачи (M12): стрелка
+        // «назад» — тормоз, а почти на остановке включает R и идёт задним
+        // ходом; стрелка «вперёд» симметрично возвращает D. Порог 0.4 м/с
+        // взят ниже 0.5 м/с — порога внутри ToggleReverse, иначе guard не
+        // пропустил бы переключение. Скорость берём ДО шага физики.
+        constexpr float kGearSwitchSpeed = 0.4f;
+        const bool forward = car.accelerate != 0 && input_.IsKeyDown(car.accelerate);
+        const bool backward = car.brake != 0 && input_.IsKeyDown(car.brake);
+        const float speed = simulation_->GetPose().speed;
+        const bool inReverse = simulation_->IsReverse();
+        input.steer = float(car.steerRight != 0 && input_.IsKeyDown(car.steerRight)) -
+                      float(car.steerLeft != 0 && input_.IsKeyDown(car.steerLeft));
+        input.handbrake = car.handbrake != 0 && input_.IsKeyDown(car.handbrake);
+        input.brake = false; // катимся; тормоз включит логика направления ниже
+        if (forward) {
+            if (!inReverse) {
+                input.throttle = true;
+            } else if (speed < -kGearSwitchSpeed) {
+                input.brake = true; // едем назад — гасим скорость
+            } else {
+                simulation_->ToggleReverse(); // почти стоим — возвращаем D
+                input.throttle = true;
+            }
+        } else if (backward) {
+            if (inReverse) {
+                input.throttle = true; // уже задний ход — газ
+            } else if (speed > kGearSwitchSpeed) {
+                input.brake = true; // едем вперёд — тормозим
+            } else {
+                simulation_->ToggleReverse(); // почти стоим — включаем R
+                input.throttle = true;
+            }
+        }
     }
     handbrake_ = input.handbrake;
     simulation_->Advance(deltaTime, input);
     const auto pose = simulation_->GetPose();
     UpdateTireMarks(pose);
     engineSound_.Update(pose.rpm, pose.speed, input.throttle && !input.brake, raining_,
-                        control && !muted_, deltaTime);
+                        control && !settings_.muted, deltaTime);
     for (auto* part : carParts_) {
         const auto& parent = part->carNode == 0 ? pose.body : pose.wheels[part->carNode - 1];
         auto& data = part->instance;

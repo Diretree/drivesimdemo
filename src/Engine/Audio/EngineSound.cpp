@@ -108,10 +108,23 @@ void EngineSound::Init()
     try {
         output_ = std::make_unique<Output>();
         output_->Start();
+        // Применяем сохранённую громкость (M12): Init может вызываться после
+        // загрузки settings.ini, когда значение уже задано.
+        SetMasterVolume(masterVolume_);
         LogWrite(LogLevel::Info, "XAudio2: engine, wind and rain loops started");
     } catch (const std::runtime_error& error) {
         output_.reset();
         LogWrite(LogLevel::Warn, std::string("Engine sound disabled: ") + error.what());
+    }
+}
+
+void EngineSound::SetMasterVolume(float volume)
+{
+    masterVolume_ = std::clamp(volume, 0.f, 1.f);
+    // Mastering voice — общий тракт всех голосов: один SetVolume громче,
+    // чем умножать уровень у каждого источника отдельно.
+    if (output_ && output_->master && FAILED(output_->master->SetVolume(masterVolume_))) {
+        LogWrite(LogLevel::Warn, "XAudio2: master volume update failed");
     }
 }
 

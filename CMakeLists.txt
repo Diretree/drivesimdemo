@@ -43,6 +43,8 @@ add_executable(dsim
     src/Game/Car.cpp
     src/Game/CarReflections.cpp
     src/Game/DrivingHud.cpp
+    src/Game/Menu.cpp
+    src/Game/Settings.cpp
     src/Game/CityDetails.cpp
     src/Game/SceneInstances.cpp
 )

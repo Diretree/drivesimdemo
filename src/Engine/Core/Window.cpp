@@ -178,13 +178,8 @@ LRESULT Window::WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
         }
         return 0;
 
-    case WM_KEYDOWN:
-        // ESC — закрыть окно (основной способ выхода на M0, помимо крестика).
-        if (wParam == VK_ESCAPE) {
-            DestroyWindow(hWnd);
-            return 0;
-        }
-        break;
+    // ESC больше не закрывает окно (M12): это игровая клавиша меню,
+    // обработку которой выполняет game::Game. Выход — крестик (WM_CLOSE).
 
     // --- Мышь (M2) ---
 
