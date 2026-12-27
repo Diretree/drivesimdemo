@@ -276,7 +276,19 @@ FragmentOutput main(float4 position : SV_Position)
     if (leaf) lighting += albedo.rgb * sunColor * (0.17f * sunIntensity * visibility * saturate(-dot(normal, toSun)));
     float3 highlights;
     const float3 local = LocalLight(worldPosition, normal, ray, gloss, highlights) + Headlights(worldPosition, normal);
-    output.color = float4(lighting + albedo.rgb * (albedo.a + local) + highlights, 1.0f);
-    output.ambient = float4(ambient, 1.0f);
+    float3 color = lighting + albedo.rgb * (albedo.a + local) + highlights;
+    // Воздушная перспектива в метрах. SSAO затемняет только дошедший до
+    // камеры свет поверхности, поэтому ослабляем и отдельный канал ambient.
+    const float path = max(0, length(toCamera) - 25);
+    // Условный приземный слой: плотность в середине луча вдвое меньше
+    // на высоте 55 м. С обзорной камеры квартал остаётся различимым.
+    const float density = exp2(-max(0, cameraPosition.y + worldPosition.y) / 110);
+    const float transmission = exp2(-path * density * lerp(0.00085f, 0.0024f, rain));
+    if (path > 0) {
+        const float3 air = lerp(SkyRadiance(-viewDirection, daylight, toSun), OvercastSky(daylight), rain);
+        color = lerp(air, color, transmission);
+    }
+    output.color = float4(color, 1.0f);
+    output.ambient = float4(ambient * transmission, 1.0f);
     return output;
 }

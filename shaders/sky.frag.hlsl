@@ -1,4 +1,4 @@
-// Приближённое безоблачное небо с угловыми зависимостями Рэлея и Ми.
+// Небо, два слоя облачности и дальняя граница города.
 #include "mesh.hlsli"
 #include "sky.hlsli"
 
@@ -16,7 +16,9 @@ float3 ToDisplay(float3 linearColor)
 // между ними. Несколько масштабов дают облакам крупную форму и мелкие края.
 float Hash(float2 cell)
 {
-    return frac(sin(dot(cell, float2(127.1f, 311.7f))) * 43758.5453f);
+    float3 p = frac(cell.xyx * float3(0.1031f, 0.1030f, 0.0973f));
+    p += dot(p, p.yzx + 33.33f);
+    return frac((p.x + p.y) * p.z);
 }
 
 float CloudNoise(float2 samplePosition)
@@ -27,6 +29,68 @@ float CloudNoise(float2 samplePosition)
     const float a = lerp(Hash(cell), Hash(cell + float2(1.0f, 0.0f)), blend.x);
     const float b = lerp(Hash(cell + float2(0.0f, 1.0f)), Hash(cell + 1.0f), blend.x);
     return lerp(a, b, blend.y);
+}
+
+// Поворот между масштабами разбивает осевые полосы исходной сетки.
+float2 NextScale(float2 p)
+{
+    return float2(1.67f*p.x - 1.26f*p.y, 1.26f*p.x + 1.67f*p.y) + 13.7f;
+}
+
+float CloudMass(float2 p)
+{
+    return 0.55f * CloudNoise(p) + 0.29f * CloudNoise(NextScale(p))
+         + 0.16f * CloudNoise(NextScale(NextScale(p)));
+}
+
+float3 Clouds(float3 ray, float3 background, float alignment)
+{
+    // Условные высоты 1,4 и 5 км. Кривизна слоя ограничивает дальность
+    // пересечения у горизонта, а перенос задан в мировых координатах.
+    float2 drift = wind.z * float2(1, 0.46f);
+    float2 high = (cameraPosition.xz - drift * 1.65f + ray.xz * (5000 / sqrt(ray.y*ray.y + 0.012f)))
+                * float2(0.00042f, 0.0016f);
+    high.y += CloudNoise(high * 0.65f) * 0.8f;
+    float veil = smoothstep(0.46f, 0.80f, CloudMass(high)) * 0.26f;
+    float2 p = (cameraPosition.xz - drift + ray.xz * (1400 / sqrt(ray.y*ray.y + 0.004f))) / 850;
+    float2 edge = NextScale(NextScale(NextScale(p)));
+    float mass = CloudMass(p);
+    float density = 0.81f * mass + 0.11f * CloudNoise(edge)
+                  + 0.055f * CloudNoise(NextScale(edge)) + 0.025f * CloudNoise(NextScale(NextScale(edge)));
+    float cover = smoothstep(0.48f, 0.61f, density + 0.13f * rain);
+    // Проба в сторону солнца оценивает, сколько света закрывает соседняя часть облака.
+    float shade = CloudMass(p + 0.27f * toSun.xz);
+    float light = saturate(0.68f + 2.8f * (mass - shade) - 1.65f * (density - 0.5f));
+    float rim = pow(saturate(alignment), 12) * (1 - cover) * 2.5f;
+    float3 warm = lerp(float3(1.5f, 0.54f, 0.23f), float3(1.40f, 1.46f, 1.53f),
+                       smoothstep(0, 0.35f, toSun.y));
+    float3 base = lerp(float3(0.016f, 0.021f, 0.038f), float3(0.27f, 0.34f, 0.46f), daylight);
+    float3 lit = lerp(base, warm, daylight);
+    float3 color = lerp(background, lit, veil);
+    color = lerp(color, lerp(base, lit, light) + lit * rim, cover * 0.98f);
+    return lerp(background, color, smoothstep(0.018f, 0.16f, ray.y));
+}
+
+float3 Skyline(float3 ray, float3 sky)
+{
+    // Кольцо за границей квартала. Азимут замыкается через целое число
+    // участков; при движении камеры меняется точка пересечения с кольцом.
+    const float radius = 1900;
+    float2 dir = normalize(ray.xz);
+    float b = dot(cameraPosition.xz, dir);
+    float t = sqrt(max(0, b*b + radius*radius - dot(cameraPosition.xz, cameraPosition.xz))) - b;
+    if (t <= 0) return sky;
+    float2 hit = cameraPosition.xz + dir * t;
+    float y = cameraPosition.y + t * ray.y / length(ray.xz);
+    float u = (atan2(hit.y, hit.x) / 6.2831853f + 0.5f) * 256;
+    float id = floor(u) % 256;
+    float height = Hash(float2(id, 17));
+    float roof = 12 + floor(height * 14) * 3;
+    float block = step(0.35f, height) * step(abs(frac(u) - 0.5f), 0.38f);
+    float trees = 9 + 12 * CloudNoise(hit / 34) + 6 * CloudNoise(hit / 7);
+    float silhouette = 1 - smoothstep(-1.6f, 1.6f, y - max(trees, block * roof));
+    float3 distant = lerp(float3(0.006f, 0.009f, 0.018f), float3(0.16f, 0.23f, 0.29f), daylight);
+    return lerp(sky, distant, silhouette * lerp(0.37f, 0.09f, rain));
 }
 
 float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
@@ -47,26 +111,11 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     float3 color = sky + sun;
 
     if (cloudsEnabled > 0.5f && direction.y > 0.0f) {
-        // Проекция на условную плоскость над зрителем. Добавка в знаменателе
-        // предотвращает бесконечные координаты и мерцание около горизонта.
-        const float2 samplePosition = direction.xz / (direction.y + 0.25f) * 2.5f;
-        const float noise = 0.60f * CloudNoise(samplePosition) +
-                            0.30f * CloudNoise(samplePosition * 2.0f) +
-                            0.10f * CloudNoise(samplePosition * 4.0f);
-        // Низкие облака постепенно исчезают у горизонта.
-        const float opacity = smoothstep(0.48f, 0.66f, noise) *
-                              smoothstep(0.02f, 0.20f, direction.y) * 0.85f;
-        const float3 litCloud = lerp(float3(1.1f, 0.48f, 0.30f), float3(1.0f, 1.05f, 1.10f),
-                                     smoothstep(0, 0.3f, toSun.y));
-        const float3 cloudColor = lerp(float3(0.025f, 0.035f, 0.055f), litCloud, daylight);
-        // Плотные облака частично закрывают диск солнца.
-        color = lerp(color, cloudColor, opacity);
+        color = Clouds(direction, color, alignment);
     }
+    color = lerp(color, OvercastSky(daylight), 0.62f * rain);
+    if (direction.y < 0.15f && direction.y > -0.999f) color = Skyline(direction, color);
     // В F2 постпроцесс выводит компоненты нормалей напрямую; кодируем небо
     // здесь, чтобы диагностический фон сохранил обычный вид.
-    if (rain > 0) {
-        const float3 overcast = lerp(float3(0.021f, 0.027f, 0.045f), float3(0.34f, 0.40f, 0.47f), daylight);
-        color = lerp(color, overcast, 0.78f);
-    }
     return float4(debugMode > 0.5f ? ToDisplay(color) : color, 1.0f);
 }

@@ -342,6 +342,7 @@ private:
     bool raining_ = false;
     float rainTime_ = 0;
     float windPhase_ = 0;
+    double cloudTravel_ = 0; // перенос облаков в метрах, без сброса фазы ветра
     bool useAces_ = false;
     bool bloomEnabled_ = true;
     bool fxaaEnabled_ = true;

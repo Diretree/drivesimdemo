@@ -1064,6 +1064,7 @@ void Game::OnUpdate(float deltaTime)
     input_.Update();
     // Цикл в 32 с: в шейдере используются целые кратные фазы.
     if (!screenshotRequested_) windPhase_ = std::fmod(windPhase_ + deltaTime * DirectX::XM_2PI / 32, DirectX::XM_2PI);
+    if (!screenshotRequested_) cloudTravel_ += deltaTime * (raining_ ? 12.0 : 7.5);
     if (raining_ && (!screenshotRequested_ || profileDrive_)) rainTime_ = std::fmod(rainTime_ + deltaTime, 32.f);
 
     // Кадр ImGui: сначала бэкенды (время, шрифты), затем NewFrame — он
@@ -1157,7 +1158,7 @@ void Game::OnRender()
     frameConstants.wetRoad = wetRoad_ || raining_ ? 1.f : 0.f;
     frameConstants.rain = raining_ ? 1.f : 0.f;
     frameConstants.rainTime = rainTime_;
-    frameConstants.wind = {windPhase_, raining_ ? 1.6f : 1.f, 0, 0};
+    frameConstants.wind = {windPhase_, raining_ ? 1.6f : 1.f, static_cast<float>(cloudTravel_), 0};
     frameConstants.cloudsEnabled = cloudsEnabled_ ? 1.0f : 0.0f;
     frameConstants.useAces = useAces_ ? 1.0f : 0.0f;
     frameConstants.bloomEnabled = bloomEnabled_ ? 1.0f : 0.0f;
