@@ -68,6 +68,10 @@ public:
     [[nodiscard]] static std::unique_ptr<Mesh> CreateRibbon(
         const std::vector<DirectX::XMFLOAT2>& points, float width, float y);
 
+    // Ось бульвара со скруглёнными поворотами и поперечник с бордюрами.
+    static std::vector<DirectX::XMFLOAT2> RoundCorners(const std::vector<DirectX::XMFLOAT2>& points);
+    static std::unique_ptr<Mesh> CreateBoulevard(const std::vector<DirectX::XMFLOAT2>& route, float y);
+
     // Плоский полигон в XZ-плоскости на высоте y (парк, эстрада):
     // триангуляция простого кольца «отрезанием ушей», нормаль +Y.
     // nullptr — меньше 3 точек или нулевая площадь.

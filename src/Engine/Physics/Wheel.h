@@ -23,11 +23,11 @@ struct Wheel
     float angle = 0;
     float fx = 0, fy = 0; // вдоль колеса и вправо
 
-    void Suspend(float distance, bool grounded)
+    void Suspend(float length, bool grounded)
     {
         constexpr float kSpring = kRestLoad / (kTravel / 2);
         constexpr float kBump = 2500, kRebound = 3500; // Н·с/м
-        const float next = grounded ? std::clamp(kTravel + kRadius - distance, 0.f, kTravel) : 0;
+        const float next = grounded ? std::clamp(kTravel - length, 0.f, kTravel) : 0;
         const float rate = (next - compression) / kStep;
         compression = next;
         load = grounded ? std::max(0.f, kSpring * next + (rate > 0 ? kBump : kRebound) * rate) : 0;

@@ -99,17 +99,24 @@ struct DriveSimulation::Impl
         steer += std::clamp(target - steer, -turn, turn);
         // Набор давления за 0,25 с, отпускание за 0,1 с.
         pressure = std::clamp(pressure + (input.brake ? 4.f : -10.f) * kStep, 0.f, 1.f);
-        const float drive = DriveTorque(input.throttle && !input.brake);
+        const float drive = DriveTorque(input.throttle && !input.brake) *
+                            std::clamp(input.throttleScale, 0.f, 1.f);
         const auto& pose = previous.body;
         const auto down = -pose.q.getBasisVector1();
-        PxRaycastBuffer hits[4];
+        PxSweepBuffer hits[4];
         for (int i = 0; i < 4; ++i) {
             const float x = (i % 2 ? 0.5f : -0.5f) * kTrack;
             const PxVec3 mount(x, -0.11f, (i < 2 ? 0.5f : -0.5f) * kWheelBase);
             auto& hit = hits[i];
-            scene->raycast(pose.transform(mount), down, Wheel::kTravel + kWheelRadius, hit);
+            // Сфера встречает ребро до того, как ось колеса окажется над ним.
+            // Начинаем выше крепления, чтобы на сжатой подвеске не стартовать внутри камня.
+            constexpr float kLift = Wheel::kTravel;
+            const auto origin = pose.transform(mount) - down * kLift;
+            scene->sweep(PxSphereGeometry(kWheelRadius), PxTransform(origin), down,
+                         kLift + Wheel::kTravel, hit);
             auto& wheel = wheels[i];
-            wheel.Suspend(hit.hasBlock ? hit.block.distance : 0, hit.hasBlock);
+            const float length = hit.hasBlock ? hit.block.distance - kLift : Wheel::kTravel;
+            wheel.Suspend(length, hit.hasBlock);
             // Аккерман: радиус траектории уменьшается на смещение внутреннего колеса.
             const float tangent = i < 2 ? std::tan(steer) : 0;
             const float yaw = std::atan2(kWheelBase * tangent, kWheelBase - x * tangent);
@@ -148,6 +155,11 @@ DriveSimulation::~DriveSimulation() = default;
 
 bool DriveSimulation::Init(DirectX::XMFLOAT3 start, float yaw)
 {
+    return Init(start, yaw, start.y);
+}
+
+bool DriveSimulation::Init(DirectX::XMFLOAT3 start, float yaw, float groundY)
+{
     impl_ = std::make_unique<Impl>();
     auto& s = *impl_;
     s.foundation.reset(PxCreateFoundation(PX_PHYSICS_VERSION, s.allocator, s.errors));
@@ -163,7 +175,7 @@ bool DriveSimulation::Init(DirectX::XMFLOAT3 start, float yaw)
     s.scene.reset(s.physics->createScene(desc));
     s.material.reset(s.physics->createMaterial(0.7f, 0.6f, 0.05f));
     if (!s.scene || !s.material) return false;
-    Owner<PxRigidStatic> ground(PxCreatePlane(*s.physics, PxPlane(0, 1, 0, -start.y), *s.material));
+    Owner<PxRigidStatic> ground(PxCreatePlane(*s.physics, PxPlane(0, 1, 0, -groundY), *s.material));
     if (!ground) return false;
     s.scene->addActor(*ground);
     s.scenery.push_back(std::move(ground));
@@ -182,6 +194,32 @@ bool DriveSimulation::Init(DirectX::XMFLOAT3 start, float yaw)
     shape->setFlag(PxShapeFlag::eSCENE_QUERY_SHAPE, false);
     s.scene->addActor(*s.body);
     Reset();
+    return true;
+}
+
+bool DriveSimulation::AddRoad(std::span<const DirectX::XMFLOAT3> positions,
+                              std::span<const uint32_t> indices)
+{
+    auto& s = *impl_;
+    PxTriangleMeshDesc desc;
+    desc.points.data = positions.data();
+    desc.points.count = static_cast<PxU32>(positions.size());
+    desc.points.stride = sizeof(DirectX::XMFLOAT3);
+    desc.triangles.data = indices.data();
+    desc.triangles.count = static_cast<PxU32>(indices.size() / 3);
+    desc.triangles.stride = 3 * sizeof(uint32_t);
+    if (indices.size() % 3 || !desc.isValid()) return false;
+    // У рёбер профиля вершины дублируются ради разных нормалей в рендере.
+    // Объединяем совпадающие позиции при подготовке геометрии PhysX.
+    PxCookingParams params(s.physics->getTolerancesScale());
+    params.meshPreprocessParams |= PxMeshPreprocessingFlag::eWELD_VERTICES;
+    params.meshWeldTolerance = 0.0001f;
+    Owner<PxTriangleMesh> mesh(PxCreateTriangleMesh(params, desc, s.physics->getPhysicsInsertionCallback()));
+    Owner<PxRigidStatic> road(s.physics->createRigidStatic(PxTransform(PxIdentity)));
+    if (!mesh || !road || !PxRigidActorExt::createExclusiveShape(
+            *road, PxTriangleMeshGeometry(mesh.get()), *s.material)) return false;
+    s.scene->addActor(*road);
+    s.scenery.push_back(std::move(road));
     return true;
 }
 

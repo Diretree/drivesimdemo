@@ -153,6 +153,9 @@ bool Game::OnInit()
         if (commandLine.find(L"--kulibina") != std::wstring::npos) {
             SetCityView({-128, 2.7f, 22.7f}, 1.712f, -0.085f);
         }
+        if (commandLine.find(L"--bend") != std::wstring::npos) {
+            SetCityView({-137, 19, 3}, -0.68f, -0.82f);
+        }
         if (profileDrive_) cameraMode_ = CameraMode::kChase;
         timeRunning_ = !profiling_ && !profileDrive_ && !screenshotRequested_;
         wetRoad_ = commandLine.find(L"--wet") != std::wstring::npos;
@@ -481,7 +484,7 @@ const dsim::Mesh* Game::AddMesh(std::unique_ptr<dsim::Mesh> mesh)
     return meshes_.back().get();
 }
 
-bool Game::BuildCityScene(const dsim::CityBlock& block)
+bool Game::BuildCityScene(dsim::CityBlock& block)
 {
     using dsim::Surface;
     dsim::gfx::PixelShader detailShader;
@@ -565,8 +568,8 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
     }
 
     // Поперечник: 2 полосы по 3,5 м, обочины и тротуары (см. mesh.frag).
-    constexpr float kBoulevardWidth = 14.0f;
-    for (const dsim::CityPolyline& boulevard : block.boulevards) {
+    std::vector<const dsim::Mesh*> roads;
+    for (auto& boulevard : block.boulevards) {
         if (boulevard.points.size() < 2) {
             continue;
         }
@@ -574,17 +577,21 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
         const size_t first = startAtSber_ && boulevard.points.size() > 5 ? 4 : 0;
         const auto start = boulevard.points[first];
         const auto next = boulevard.points[first + 1];
+        boulevard.points = dsim::MeshFactory::RoundCorners(boulevard.points);
         route_ = boulevard.points;
-        freeCamera_.SetPosition({ start.x, kBoulevardY + 2.2f, start.y });
+        // У банка ставим машину за концом дуги, камера не пересекает бордюр.
+        const float advance = first == 0 ? 0.f : 14.f / std::hypot(next.x - start.x, next.y - start.y);
+        freeCamera_.SetPosition({ std::lerp(start.x, next.x, advance), kBoulevardY + 2.2f,
+                                  std::lerp(start.y, next.y, advance) });
         freeCamera_.Look(std::atan2(next.x - start.x, next.y - start.y), -0.035f);
-        auto mesh = dsim::MeshFactory::CreateRibbon(boulevard.points,
-                                                    kBoulevardWidth, kBoulevardY);
+        auto mesh = dsim::MeshFactory::CreateBoulevard(route_, kBoulevardY);
         const dsim::Mesh* ribbon = AddMesh(std::move(mesh));
         if (ribbon == nullptr) {
             dsim::LogWrite(dsim::LogLevel::Warn,
                            "City: boulevard mesh failed, skipped");
             continue;
         }
+        roads.push_back(ribbon);
         renderObjects_.push_back({ ribbon, DirectX::XMMatrixIdentity(),
             { Surface::kRoad, { 0.095f, 0.104f, 0.115f, 1.0f } } });
     }
@@ -607,10 +614,17 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
         const DirectX::XMFLOAT3 start {origin.x + 8 * dx + kLaneCenter * dz, kBoulevardY,
                                        origin.z + 8 * dz - kLaneCenter * dx};
         simulation_ = std::make_unique<dsim::DriveSimulation>();
-        if (!simulation_->Init(start, yaw) || !BuildCar()) {
+        if (!simulation_->Init(start, yaw, kGroundY) || !BuildCar()) {
             dsim::LogWrite(dsim::LogLevel::Error, "Car initialization failed");
             return false;
         }
+        for (const auto* road : roads) {
+            std::vector<DirectX::XMFLOAT3> positions;
+            positions.reserve(road->GetVertexCount());
+            for (const auto& vertex : road->GetVertices()) positions.push_back(vertex.position);
+            if (!simulation_->AddRoad(positions, road->GetIndices())) return false;
+        }
+        simulation_->Reset();
     }
 
     // --- 5. Здания: общая коробка для прямоугольников, уникальные призмы для остальных ---
@@ -691,7 +705,7 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
 
     // --- 6. Озеленение и уличная мебель ---
     dsim::LogWrite(dsim::LogLevel::Info, std::format("Instanced building shells: {}", boxCount));
-    if (!AddStreetDetails(block, box, kBoulevardY)) return false;
+    if (!AddStreetDetails(block, box)) return false;
 
     dsim::LogWrite(dsim::LogLevel::Info, std::format(
         "City: {} buildings (including stage), {} green areas, {} boulevards, "
@@ -1379,6 +1393,8 @@ void Game::DrawDebugUI()
                 if (ImGui::Button("Midpoint")) SetCityView({22, 2.7f, 1.4f}, 1.712f, -0.085f);
                 ImGui::SameLine();
                 if (ImGui::Button("Magnit")) SetCityView({161, 2.7f, -18.4f}, 1.712f, -0.085f);
+                ImGui::SameLine();
+                if (ImGui::Button("Bend")) SetCityView({-137, 19, 3}, -0.68f, -0.82f);
                 ImGui::TextDisabled("Hold Alt for slow flight");
             }
 

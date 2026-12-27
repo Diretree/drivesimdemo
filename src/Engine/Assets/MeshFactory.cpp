@@ -587,6 +587,76 @@ std::unique_ptr<Mesh> MeshFactory::CreateRibbon(
     return mesh;
 }
 
+std::vector<DirectX::XMFLOAT2> MeshFactory::RoundCorners(const std::vector<DirectX::XMFLOAT2>& points)
+{
+    if (points.size() < 3) return points;
+    std::vector<DirectX::XMFLOAT2> result {points.front()};
+    constexpr float kRadius = 12; // м по оси, внутренний край тротуара остаётся на радиусе 5 м
+    for (size_t i = 1; i + 1 < points.size(); ++i) {
+        const auto a = points[i - 1], p = points[i], b = points[i + 1];
+        const float incoming = std::atan2(p.y - a.y, p.x - a.x);
+        const float outgoing = std::atan2(b.y - p.y, b.x - p.x);
+        const float angle = std::remainder(outgoing - incoming, DirectX::XM_2PI);
+        const float trim = kRadius * std::tan(std::abs(angle) / 2);
+        // Мелкие отклонения OSM оставляем, соседние дуги не должны пересекаться.
+        if (std::abs(angle) < 0.3f || trim > 0.49f * std::hypot(p.x - a.x, p.y - a.y) ||
+            trim > 0.49f * std::hypot(b.x - p.x, b.y - p.y)) {
+            result.push_back(p);
+            continue;
+        }
+        const float r = std::copysign(kRadius, angle);
+        const float cx = p.x - trim * std::cos(incoming) - r * std::sin(incoming);
+        const float cz = p.y - trim * std::sin(incoming) + r * std::cos(incoming);
+        // Шаг до 3°: отклонение хорды от внешней дуги меньше сантиметра.
+        const int steps = static_cast<int>(std::ceil(std::abs(angle) / (DirectX::XM_PI / 60)));
+        for (int j = 0; j <= steps; ++j) {
+            const float t = incoming + angle * (static_cast<float>(j) / static_cast<float>(steps));
+            result.push_back({cx + r * std::sin(t), cz - r * std::cos(t)});
+        }
+    }
+    result.push_back(points.back());
+    return result;
+}
+
+std::unique_ptr<Mesh> MeshFactory::CreateBoulevard(const std::vector<DirectX::XMFLOAT2>& route, float y)
+{
+    using namespace DirectX;
+    // Используем готовые поперечники ленты: сохраняются стыки, длина и UV.
+    constexpr float kWidth = 14;
+    auto ribbon = CreateRibbon(route, kWidth, y);
+    if (!ribbon) return nullptr;
+    // Расстояние от оси и превышение над асфальтом. Фаска 2 см,
+    // за камнем — пологий спуск к окружающему грунту.
+    const XMFLOAT2 profile[] = {{-7, -y}, {-6.6f, -0.035f}, {-4.1f, 0.08f}, {-3.92f, 0.08f},
+        {-3.90f, 0.06f}, {-3.90f, 0}, {3.90f, 0}, {3.90f, 0.06f},
+        {3.92f, 0.08f}, {4.1f, 0.08f}, {6.6f, -0.035f}, {7, -y}};
+    auto mesh = std::make_unique<Mesh>();
+    auto& vertices = mesh->GetVertices();
+    auto& indices = mesh->GetIndices();
+    const auto& edges = ribbon->GetVertices();
+    for (size_t strip = 1; strip < std::size(profile); ++strip) {
+        const auto a = profile[strip - 1], b = profile[strip];
+        for (size_t i = 0; i < edges.size(); i += 2) {
+            const auto left = XMLoadFloat3(&edges[i].position);
+            const auto across = XMVectorSubtract(XMLoadFloat3(&edges[i + 1].position), left);
+            const auto n = XMVectorAdd(XMVectorScale(XMVector3Normalize(across), a.y - b.y),
+                                       XMVectorSet(0, b.x - a.x, 0, 0));
+            XMFLOAT3 normal;
+            XMStoreFloat3(&normal, XMVector3Normalize(n));
+            const auto base = static_cast<uint32_t>(vertices.size());
+            for (auto point : {a, b}) {
+                const float v = 0.5f + point.x / kWidth;
+                XMFLOAT3 pos;
+                XMStoreFloat3(&pos, XMVectorAdd(left, XMVectorScale(across, v)));
+                pos.y += point.y;
+                PushCityVertex(vertices, pos, normal, {edges[i].uv.x, v});
+            }
+            if (i > 0) indices.insert(indices.end(), {base - 2, base + 1, base - 1, base - 2, base, base + 1});
+        }
+    }
+    return mesh;
+}
+
 std::unique_ptr<Mesh> MeshFactory::CreateFlatPolygon(
     const std::vector<DirectX::XMFLOAT2>& ring, float y)
 {

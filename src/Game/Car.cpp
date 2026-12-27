@@ -77,6 +77,9 @@ void Game::UpdateCar(float deltaTime)
                  .handbrake = phaseTime_ >= 6 && phaseTime_ < 7.5f};
     } else if (control) {
         const auto& car = settings_.car;
+        // Лёгкое нажатие педали при маневрировании на клавиатуре.
+        if (input_.IsKeyDown(VK_SHIFT) && car.accelerate != VK_SHIFT && car.brake != VK_SHIFT)
+            input.throttleScale = 0.08f;
         if (car.reset != 0 && input_.IsKeyJustPressed(car.reset)) {
             simulation_->Reset();
             marking_.fill(false);

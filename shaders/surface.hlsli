@@ -68,9 +68,12 @@ SurfaceData ReadSurface(VertexOutput input)
     const float2 metres = input.uv * 8; // масштаб из MeshFactory
     const float2 footprint = fwidth(metres);
     const float pixel = max(footprint.x, footprint.y);
+    // Середины дуг у банка и магазина, метры вдоль скруглённой оси.
+    const float centralDistance = min(metres.x - 426.1f, 772.5f - metres.x);
+    const bool verge = kind == 4 && (input.uv.y - 0.5f) * 14 > 4.1f && centralDistance > 10;
     if (kind == 0) {
         color *= albedoTexture.Sample(albedoSampler, input.uv).rgb;
-    } else if (kind == 2) {
+    } else if (kind == 2 || verge) {
         const float4 tex = cityDetail.Sample(detailSampler, xz / 8) - 0.5f;
         const Ground grass = SampleGround(6, xz / 2);
         const Ground soil = SampleGround(9, xz / 1.3f);
@@ -98,16 +101,10 @@ SurfaceData ReadSurface(VertexOutput input)
             color = paving;
         } else {
             const Ground asphalt = SampleGround(0, xz / 2.1f);
-            // Длина вдоль оси от начала ленты до поворотов 4 и 12 в block.json.
-            const float fromBank = metres.x - 428.72f;
-            const float toStore = 780.23f - metres.x;
-            float central = smoothstep(-8, -4, min(fromBank, toStore));
-            // Справа от бордюра видны грунт и самостоятельные дорожки OSM.
-            // У обоих поворотов оставляем по 8 м на примыкание тротуаров.
-            if (surface.y > 4.1f && min(fromBank, toStore) > 8) discard;
+            float central = smoothstep(-8, -4, centralDistance);
             const float across = abs(surface.y);
             const float aa = span.y;
-            const float edge = Coverage(3.9f - across, aa);
+            const float edge = normal.y < 0.95f ? 1 : Coverage(3.9f - across, aa);
             const float dash = Coverage(abs(frac(metres.x / 9) - 0.5f) * 9 - 1.5f, footprint.x);
             float paint = max(Coverage(across - 0.075f, aa) * dash,
                               Coverage(abs(across - 3.5f) - 0.07f, aa));

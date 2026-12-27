@@ -3,6 +3,7 @@
 #include <DirectXMath.h>
 
 #include <array>
+#include <cstdint>
 #include <memory>
 #include <span>
 
@@ -14,6 +15,7 @@ struct DriverInput
     bool brake = false;
     float steer = 0; // -1 влево, +1 вправо
     bool handbrake = false;
+    float throttleScale = 1; // доля тяги при нажатом газе
 };
 
 struct CarPose
@@ -49,6 +51,8 @@ public:
     ~DriveSimulation();
     // Точка старта на поверхности дороги, направление от +Z к +X.
     bool Init(DirectX::XMFLOAT3 start, float yaw);
+    bool Init(DirectX::XMFLOAT3 start, float yaw, float groundY);
+    bool AddRoad(std::span<const DirectX::XMFLOAT3> positions, std::span<const uint32_t> indices);
     bool AddBuilding(std::span<const DirectX::XMFLOAT2> ring, float height);
     void Reset();
     void ToggleReverse();

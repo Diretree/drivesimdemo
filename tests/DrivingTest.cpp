@@ -52,4 +52,17 @@ int main()
     // Передок упирается в ближнюю грань стены (половина толщины 8 см).
     const float expected = 40 - 0.08f - dsim::DriveSimulation::kFront;
     if (!(std::abs(impact.z - expected) < 0.1f && impact.y > 0.4f)) return 7;
+
+    // Поперечный бордюр: 6 см стенки и ещё 2 см фаски, за ним тротуар.
+    // До кромки передним колёсам остаётся около 12 см свободного качения.
+    car.Reset();
+    const DirectX::XMFLOAT3 step[] = {
+        {-4, 0, 1.65f}, {4, 0, 1.65f}, {-4, 0.06f, 1.65f}, {4, 0.06f, 1.65f},
+        {-4, 0.08f, 1.67f}, {4, 0.08f, 1.67f}, {-4, 0.08f, 15}, {4, 0.08f, 15}};
+    const uint32_t triangles[] = {0, 3, 1, 0, 2, 3, 2, 5, 3, 2, 4, 5, 4, 7, 5, 4, 6, 7};
+    if (!car.AddRoad(step, triangles)) return 12;
+    const auto blocked = drive(120, {.throttle = true, .throttleScale = 0.08f});
+    if (!(blocked.z < 0.3f && std::abs(car.GetPose().speed) < 0.2f)) return 13;
+    const auto climbed = drive(120, {.throttle = true});
+    if (!(climbed.z > 3.5f && climbed.y > start.y + 0.05f)) return 14;
 }

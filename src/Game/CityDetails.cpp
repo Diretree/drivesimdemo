@@ -321,7 +321,7 @@ void Game::UpdateTireMarks(const dsim::CarPose& pose)
     }
 }
 
-bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box, float roadY)
+bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box)
 {
     using namespace DirectX;
     // Направление скамьи в данных отсутствует. Разворачиваем сиденьем
@@ -414,7 +414,8 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
                     const Point p {center.x - side * dz * 4.5f, center.y + side * dx * 4.5f};
                     if (NearLine(p, block.boulevards, 4)) continue;
                     const float yaw = std::atan2(side * dz, -side * dx);
-                    const auto placement = XMMatrixRotationY(yaw) * XMMatrixTranslation(p.x, roadY, p.y);
+                    // Заглубляем стойку до грунта, в том числе на поперечном уклоне.
+                    const auto placement = XMMatrixRotationY(yaw) * XMMatrixTranslation(p.x, 0, p.y);
                     const Assembly lamp {renderObjects_, box, placement};
                     lamp.Part({0.19f, 7.5f, 0.19f}, {0, 3.75f, 0}, kSteel, 650);
                     lamp.Part({0.15f, 0.15f, 2}, {0, 7.45f, 0.95f}, kSteel, 650);

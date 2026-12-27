@@ -156,10 +156,10 @@ private:
     // если файл данных недоступен (fallback — приложение остаётся рабочим).
     bool BuildScene();
     // Геометрия квартала в метрах и экземпляры повторяющихся секций.
-    bool BuildCityScene(const dsim::CityBlock& block);
+    bool BuildCityScene(dsim::CityBlock& block);
     void AddBuildingDetails(const dsim::CityBuilding& building, float height, const dsim::Mesh* box);
     void AddStage(const dsim::CityGreenArea& area, const dsim::Mesh* box, float height);
-    bool AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box, float roadY);
+    bool AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box);
     void UpdateStreetLights(const FrameConstants& frame);
     // Демо-сцена M2–M7: земля 200×200, кубы, сферы, куб из файла .dsmesh.
     bool BuildDemoScene();

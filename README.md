@@ -154,6 +154,9 @@ cmake --build --preset vs2026-x64-debug
 # От поворота у Сбербанка в сторону «Магнита» (около 352 м).
 .\build\Debug\dsim.exe --sber
 
+# Вид сверху на скругление и бордюры у Сбербанка.
+.\build\Debug\dsim.exe --bend
+
 # Свободная камера на высоте панорамной съёмки, без машины перед камерой.
 .\build\Debug\dsim.exe --kulibina
 
@@ -162,7 +165,10 @@ cmake --build --preset vs2026-x64-release
 .\build\Release\dsim.exe --profile-city
 ```
 
-В панели Camera есть три точки сравнения: Sber, Midpoint и Magnit.
+В режиме вождения **Shift + газ** даёт 8% тяги для маневрирования.
+Отпустите Shift, удерживая газ, чтобы попробовать заехать на бордюр.
+Модификатор отключён, если Shift назначен на газ или тормоз.
+В панели Camera есть точки сравнения Sber, Midpoint, Magnit и Bend.
 Для обзора запустите с `--overview`. `--voskhod` открывает вид на «Восход»,
 `--fasol` — на «Фасоль». Для кадра с интерфейсом используйте `--screenshot-ui`
 вместо `--screenshot` (снимок записывается в `frame.raw` рядом с exe).
