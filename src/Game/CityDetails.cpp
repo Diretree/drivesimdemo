@@ -1,4 +1,5 @@
 #include "Game.h"
+#include "Boulevard.h"
 
 #include <Engine/Assets/MeshFactory.h>
 #include <Engine/Core/Log.h>
@@ -362,6 +363,20 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box)
     std::mt19937 random(27848989u); // OSM ID бульвара
     std::uniform_real_distribution<float> unit(0, 1);
     std::vector<Point> trees;
+    size_t planted = 0;
+    // Учитываем скосы карманов и запас под крону за их внешним краем.
+    const auto nearAccess = [](Point p, float margin) {
+        const float dx = p.x + 151.99f, dz = p.y - 26.14f;
+        const float station = kBankStation + dx * 0.99f - dz * 0.141f;
+        const float left = dx * 0.141f + dz * 0.99f;
+        for (const auto& access : kAccesses) {
+            if (access.right != (left < 0)) continue;
+            const float pad = dsim::RoadAccess::kRamp + margin;
+            if (station >= access.begin - pad && station <= access.end + pad &&
+                std::abs(left) < (access.parking ? 11.5f : 8.f) + margin) return true;
+        }
+        return false;
+    };
     const auto plant = [&](Point p) {
         // Проезжая часть с тротуарами занимает по 7 м с каждой стороны.
         if (NearLine(p, block.boulevards, 8.5f) || NearLine(p, block.paths, 2.2f)) return;
@@ -383,6 +398,10 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box)
         const XMFLOAT4 leaves {0.064f + tone * 0.14f, 0.21f + tone * 0.16f, 0.05f, 1};
         const auto placement = XMMatrixScaling(size, size, size) *
             XMMatrixRotationY(unit(random) * XM_2PI) * XMMatrixTranslation(p.x, 0, p.y);
+        // Резервируем место и расходуем те же случайные числа, чтобы локальная
+        // вырубка у въездов не переставляла деревья в остальных дворах.
+        if (nearAccess(p, 2)) return;
+        ++planted;
         const Assembly tree {renderObjects_, box, placement};
         tree.Part({0.38f, 5, 0.38f}, {0, 2.5f, 0}, {0.16f, 0.085f, 0.04f, 1}, 1600);
         // Основной объём и две боковые ветви с общей геометрией кроны.
@@ -412,7 +431,7 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box)
                     if (sample % 3 != 0) continue;
                     // Стойка на краю тротуара, консоль над асфальтом.
                     const Point p {center.x - side * dz * 4.5f, center.y + side * dx * 4.5f};
-                    if (NearLine(p, block.boulevards, 4)) continue;
+                    if (nearAccess(p, 0.5f) || NearLine(p, block.boulevards, 4)) continue;
                     const float yaw = std::atan2(side * dz, -side * dx);
                     // Заглубляем стойку до грунта, в том числе на поперечном уклоне.
                     const auto placement = XMMatrixRotationY(yaw) * XMMatrixTranslation(p.x, 0, p.y);
@@ -442,7 +461,7 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box)
         }
     }
     dsim::LogWrite(dsim::LogLevel::Info,
-        std::format("Street: {} trees, {} lamps", trees.size(), lamps_.size()));
+        std::format("Street: {} trees, {} lamps", planted, lamps_.size()));
     return true;
 }
 

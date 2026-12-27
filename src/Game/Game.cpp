@@ -1,4 +1,5 @@
 #include "Game.h"
+#include "Boulevard.h"
 
 #include <Engine/Assets/MeshFactory.h>
 #include <Engine/Assets/MeshIO.h>
@@ -155,6 +156,9 @@ bool Game::OnInit()
         }
         if (commandLine.find(L"--bend") != std::wstring::npos) {
             SetCityView({-137, 19, 3}, -0.68f, -0.82f);
+        }
+        if (commandLine.find(L"--parking") != std::wstring::npos) {
+            SetCityView({-130, 9.5f, 18}, 0.91f, -0.54f);
         }
         if (profileDrive_) cameraMode_ = CameraMode::kChase;
         timeRunning_ = !profiling_ && !profileDrive_ && !screenshotRequested_;
@@ -584,7 +588,7 @@ bool Game::BuildCityScene(dsim::CityBlock& block)
         freeCamera_.SetPosition({ std::lerp(start.x, next.x, advance), kBoulevardY + 2.2f,
                                   std::lerp(start.y, next.y, advance) });
         freeCamera_.Look(std::atan2(next.x - start.x, next.y - start.y), -0.035f);
-        auto mesh = dsim::MeshFactory::CreateBoulevard(route_, kBoulevardY);
+        auto mesh = dsim::MeshFactory::CreateBoulevard(route_, kBoulevardY, kAccesses);
         const dsim::Mesh* ribbon = AddMesh(std::move(mesh));
         if (ribbon == nullptr) {
             dsim::LogWrite(dsim::LogLevel::Warn,
@@ -1395,6 +1399,7 @@ void Game::DrawDebugUI()
                 if (ImGui::Button("Magnit")) SetCityView({161, 2.7f, -18.4f}, 1.712f, -0.085f);
                 ImGui::SameLine();
                 if (ImGui::Button("Bend")) SetCityView({-137, 19, 3}, -0.68f, -0.82f);
+                if (ImGui::Button("Parking")) SetCityView({-130, 9.5f, 18}, 0.91f, -0.54f);
                 ImGui::TextDisabled("Hold Alt for slow flight");
             }
 

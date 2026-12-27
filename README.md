@@ -157,6 +157,9 @@ cmake --build --preset vs2026-x64-debug
 # Вид сверху на скругление и бордюры у Сбербанка.
 .\build\Debug\dsim.exe --bend
 
+# Обзор парковки и пониженного бордюра у Сбербанка.
+.\build\Debug\dsim.exe --parking
+
 # Свободная камера на высоте панорамной съёмки, без машины перед камерой.
 .\build\Debug\dsim.exe --kulibina
 

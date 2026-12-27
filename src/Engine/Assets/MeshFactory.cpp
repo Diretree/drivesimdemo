@@ -618,7 +618,8 @@ std::vector<DirectX::XMFLOAT2> MeshFactory::RoundCorners(const std::vector<Direc
     return result;
 }
 
-std::unique_ptr<Mesh> MeshFactory::CreateBoulevard(const std::vector<DirectX::XMFLOAT2>& route, float y)
+std::unique_ptr<Mesh> MeshFactory::CreateBoulevard(const std::vector<DirectX::XMFLOAT2>& route, float y,
+                                                  std::span<const RoadAccess> accesses)
 {
     using namespace DirectX;
     // Используем готовые поперечники ленты: сохраняются стыки, длина и UV.
@@ -627,31 +628,95 @@ std::unique_ptr<Mesh> MeshFactory::CreateBoulevard(const std::vector<DirectX::XM
     if (!ribbon) return nullptr;
     // Расстояние от оси и превышение над асфальтом. Фаска 2 см,
     // за камнем — пологий спуск к окружающему грунту.
-    const XMFLOAT2 profile[] = {{-7, -y}, {-6.6f, -0.035f}, {-4.1f, 0.08f}, {-3.92f, 0.08f},
+    const XMFLOAT2 profile[] = {{-7, -y}, {-6.6f, -0.035f}, {-6.5f, -0.03f}, {-4.1f, 0.08f}, {-3.92f, 0.08f},
         {-3.90f, 0.06f}, {-3.90f, 0}, {3.90f, 0}, {3.90f, 0.06f},
-        {3.92f, 0.08f}, {4.1f, 0.08f}, {6.6f, -0.035f}, {7, -y}};
+        {3.92f, 0.08f}, {4.1f, 0.08f}, {6.5f, -0.03f}, {6.6f, -0.035f}, {7, -y}};
+    // У длинного прямого отрезка OSM могут быть только две вершины.
+    // Вставляем сечения в начале и конце каждого скоса и плоской части.
+    std::vector<float> cuts;
+    for (const auto& access : accesses) {
+        cuts.insert(cuts.end(), {access.begin - RoadAccess::kRamp, access.begin,
+                                  access.end, access.end + RoadAccess::kRamp});
+    }
+    std::sort(cuts.begin(), cuts.end());
+    cuts.erase(std::unique(cuts.begin(), cuts.end()), cuts.end());
+    struct Section { float station; XMFLOAT3 left, right; };
+    std::vector<Section> sections;
+    const auto& edges = ribbon->GetVertices();
+    for (size_t i = 0; i < edges.size(); i += 2) {
+        const Section next {edges[i].uv.x * 8, edges[i].position, edges[i + 1].position};
+        if (i > 0) {
+            const auto prev = sections.back();
+            for (float cut : cuts) {
+                if (cut <= prev.station + 0.001f || cut >= next.station - 0.001f) continue;
+                const float t = (cut - prev.station) / (next.station - prev.station);
+                auto blend = [t, y](XMFLOAT3 a, XMFLOAT3 b) {
+                    return XMFLOAT3{std::lerp(a.x, b.x, t), y, std::lerp(a.z, b.z, t)};
+                };
+                sections.push_back({cut, blend(prev.left, next.left), blend(prev.right, next.right)});
+            }
+        }
+        sections.push_back(next);
+    }
+
+    auto shape = [&](XMFLOAT2 point, float station) {
+        for (const auto& access : accesses) {
+            if (access.right != (point.x > 0)) continue;
+            const float distance = (std::max)(access.begin - station, station - access.end);
+            if (distance >= RoadAccess::kRamp) continue;
+            const float t = 1 - (std::max)(0.f, distance) / RoadAccess::kRamp;
+            const float offset = std::abs(point.x);
+            // Оставляем 1 см камня: вертикальные грани не вырождаются в линии.
+            if (offset <= 4.1f) point.y *= 1 - 0.875f * t;
+            if (access.parking && offset >= 6.5f) {
+                // Глубина места 5,4 м, за ним полоса для прохода 1,6 м.
+                const float target = offset == 6.5f ? 9.5f : (offset == 6.6f ? 11.1f : 11.5f);
+                point.x = std::copysign(std::lerp(offset, target, t), point.x);
+                if (offset < 7) point.y = std::lerp(point.y, 0.f, t);
+            }
+        }
+        return point;
+    };
     auto mesh = std::make_unique<Mesh>();
     auto& vertices = mesh->GetVertices();
     auto& indices = mesh->GetIndices();
-    const auto& edges = ribbon->GetVertices();
     for (size_t strip = 1; strip < std::size(profile); ++strip) {
         const auto a = profile[strip - 1], b = profile[strip];
-        for (size_t i = 0; i < edges.size(); i += 2) {
-            const auto left = XMLoadFloat3(&edges[i].position);
-            const auto across = XMVectorSubtract(XMLoadFloat3(&edges[i + 1].position), left);
-            const auto n = XMVectorAdd(XMVectorScale(XMVector3Normalize(across), a.y - b.y),
-                                       XMVectorSet(0, b.x - a.x, 0, 0));
-            XMFLOAT3 normal;
-            XMStoreFloat3(&normal, XMVector3Normalize(n));
-            const auto base = static_cast<uint32_t>(vertices.size());
-            for (auto point : {a, b}) {
-                const float v = 0.5f + point.x / kWidth;
-                XMFLOAT3 pos;
-                XMStoreFloat3(&pos, XMVectorAdd(left, XMVectorScale(across, v)));
-                pos.y += point.y;
-                PushCityVertex(vertices, pos, normal, {edges[i].uv.x, v});
+        for (size_t i = 1; i < sections.size(); ++i) {
+            const float mid = (sections[i - 1].station + sections[i].station) / 2;
+            const RoadAccess* opening = nullptr;
+            for (const auto& access : accesses) {
+                if (access.right == (a.x > 0) && mid >= access.begin && mid <= access.end &&
+                    (std::min)(std::abs(a.x), std::abs(b.x)) >= 4.1f) opening = &access;
             }
-            if (i > 0) indices.insert(indices.end(), {base - 2, base + 1, base - 1, base - 2, base, base + 1});
+            const auto base = static_cast<uint32_t>(vertices.size());
+            for (size_t row : {i - 1, i}) {
+                const auto& section = sections[row];
+                const auto left = XMLoadFloat3(&section.left);
+                const auto across = XMVectorSubtract(XMLoadFloat3(&section.right), left);
+                for (auto point : {a, b}) {
+                    point = shape(point, section.station);
+                    XMFLOAT3 pos;
+                    XMStoreFloat3(&pos, XMVectorAdd(left, XMVectorScale(across, 0.5f + point.x / kWidth)));
+                    pos.y += point.y;
+                    XMFLOAT2 uv {section.station / 8, 0.5f + point.x / kWidth};
+                    // Отдельные диапазоны V: карман (2..3) и проход (4..5).
+                    if (opening) {
+                        const bool bay = opening->parking && (std::max)(std::abs(a.x), std::abs(b.x)) <= 6.5f;
+                        uv = {(section.station - opening->begin) / 8,
+                              (bay ? 2.f : 4.f) + std::abs(point.x) / kWidth};
+                    }
+                    PushCityVertex(vertices, pos, {}, uv);
+                }
+            }
+            // Диагонали учитывают также продольный уклон у въезда.
+            const auto diagonal = [&](uint32_t j, uint32_t k) {
+                return XMVectorSubtract(XMLoadFloat3(&vertices[base + j].position),
+                                        XMLoadFloat3(&vertices[base + k].position));
+            };
+            const auto n = XMVector3Normalize(XMVector3Cross(diagonal(3, 0), diagonal(1, 2)));
+            for (uint32_t j = 0; j < 4; ++j) XMStoreFloat3(&vertices[base + j].normal, n);
+            indices.insert(indices.end(), {base, base + 3, base + 1, base, base + 2, base + 3});
         }
     }
     return mesh;

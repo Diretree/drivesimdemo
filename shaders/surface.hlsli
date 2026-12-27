@@ -70,9 +70,24 @@ SurfaceData ReadSurface(VertexOutput input)
     const float pixel = max(footprint.x, footprint.y);
     // Середины дуг у банка и магазина, метры вдоль скруглённой оси.
     const float centralDistance = min(metres.x - 426.1f, 772.5f - metres.x);
-    const bool verge = kind == 4 && (input.uv.y - 0.5f) * 14 > 4.1f && centralDistance > 10;
+    const bool passage = kind == 4 && input.uv.y >= 4;
+    const bool parking = kind == 4 && input.uv.y >= 2 && !passage;
+    const bool verge = kind == 4 && input.uv.y < 2 && (input.uv.y - 0.5f) * 14 > 4.1f && centralDistance > 10;
     if (kind == 0) {
         color *= albedoTexture.Sample(albedoSampler, input.uv).rgb;
+    } else if (parking) {
+        const Ground asphalt = SampleGround(0, xz / 2.1f);
+        const float4 tex = cityDetail.Sample(detailSampler, xz / 8) - 0.5f;
+        const float depth = (input.uv.y - 2) * 14 - 4.1f;
+        // Ширина места 2,6 м. Краска немного стёрта у въезда.
+        const float stripeDistance = abs(frac(metres.x / 2.6f + 0.5f) - 0.5f) * 2.6f;
+        const float paint = Coverage(stripeDistance - 0.045f, footprint.x) * smoothstep(0.16f, 0.5f, depth)
+                          * saturate(0.73f + tex.r + tex.g) * (1 - smoothstep(0.12f, 0.5f, footprint.x));
+        color = asphalt.color * (2.65f + 0.48f * Noise(xz) + tex.g) * float3(1.11f, 1, 0.88f);
+        color = lerp(color, float3(0.78f, 0.74f, 0.63f), paint);
+        if (wetRoad > 0) color *= 0.65f;
+        output.material.y = wetRoad > 0 ? 0.4f : asphalt.roughness;
+        output.normal.xyz = normalize(normal + float3(asphalt.slope.x, 0, asphalt.slope.y) * 0.52f);
     } else if (kind == 2 || verge) {
         const float4 tex = cityDetail.Sample(detailSampler, xz / 8) - 0.5f;
         const Ground grass = SampleGround(6, xz / 2);
@@ -86,7 +101,7 @@ SurfaceData ReadSurface(VertexOutput input)
         output.material.y = lerp(grass.roughness, soil.roughness, dry);
     } else if (kind == 3 || kind == 4) {
         const float4 tex = cityDetail.Sample(detailSampler, xz / 8) - 0.5f;
-        const float2 surface = kind == 4 ? float2(metres.x, (input.uv.y - 0.5f) * 14) : xz;
+        const float2 surface = kind == 4 && !passage ? float2(metres.x, (input.uv.y - 0.5f) * 14) : xz;
         const float2 span = fwidth(surface);
         const float2 tile = abs(frac(surface / 0.5f) - 0.5f) * 0.5f;
         const float2 joint = saturate(0.5f + (tile - 0.243f) / max(span, 0.001f));
@@ -97,7 +112,7 @@ SurfaceData ReadSurface(VertexOutput input)
              + 0.21f * tex.g);
         output.normal.xyz = normalize(normal + float3(concrete.slope.x, 0, concrete.slope.y) * 0.48f);
         output.material.y = concrete.roughness;
-        if (kind == 3) {
+        if (kind == 3 || passage) {
             color = paving;
         } else {
             const Ground asphalt = SampleGround(0, xz / 2.1f);

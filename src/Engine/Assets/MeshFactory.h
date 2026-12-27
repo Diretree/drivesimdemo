@@ -26,9 +26,19 @@
 #include <Engine/Assets/Mesh.h>
 
 #include <memory>
+#include <span>
 #include <vector>
 
 namespace dsim {
+
+// Расстояния вдоль скруглённой оси, в метрах. Сторона по ходу движения.
+struct RoadAccess
+{
+    float begin, end;
+    bool right;
+    bool parking;
+    static constexpr float kRamp = 2; // длина понижения бордюра с каждого конца
+};
 
 class MeshFactory
 {
@@ -70,7 +80,8 @@ public:
 
     // Ось бульвара со скруглёнными поворотами и поперечник с бордюрами.
     static std::vector<DirectX::XMFLOAT2> RoundCorners(const std::vector<DirectX::XMFLOAT2>& points);
-    static std::unique_ptr<Mesh> CreateBoulevard(const std::vector<DirectX::XMFLOAT2>& route, float y);
+    static std::unique_ptr<Mesh> CreateBoulevard(const std::vector<DirectX::XMFLOAT2>& route, float y,
+                                                std::span<const RoadAccess> accesses = {});
 
     // Плоский полигон в XZ-плоскости на высоте y (парк, эстрада):
     // триангуляция простого кольца «отрезанием ушей», нормаль +Y.
