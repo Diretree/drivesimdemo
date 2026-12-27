@@ -17,7 +17,28 @@ cbuffer StreetLights : register(b1)
     float4 headlightCenter;
     float4 carForward;
     float4 carRight;
+    float4 underbody;
+    float4 footprint;
 };
+
+// Экранное затенение не видит днище за бампером. В системе кузова
+// оцениваем перекрытие света скруглённым прямоугольником и четырьмя шинами.
+float CarContact(float3 position, float3 normal)
+{
+    const float3 delta = position - underbody.xyz;
+    if (underbody.w <= 0 || dot(delta, delta) > 10) return 1;
+    const float3 up = cross(carForward.xyz, carRight.xyz);
+    const float gap = -dot(delta, up);
+    const float2 p = abs(float2(dot(delta, carRight.xyz), dot(delta, carForward.xyz)));
+    const float2 edge = p - footprint.xy + 0.28f;
+    const float outside = length(max(edge, 0)) + min(max(edge.x, edge.y), 0) - 0.28f;
+    const float blur = 0.24f + max(0, gap);
+    const float body = 1 - smoothstep(-blur, blur, outside);
+    const float tire = 1 - smoothstep(0.06f, 0.32f, length(p - footprint.zw));
+    const float weight = smoothstep(0, 0.08f, gap) * (1 - smoothstep(underbody.w, 0.68f, gap))
+                       * saturate(dot(normal, up));
+    return 1 - weight * (0.72f * body + 0.24f * tire);
+}
 
 float3 Headlights(float3 position, float3 normal)
 {
@@ -78,18 +99,31 @@ float SampleCascade(float3 worldPosition, uint cascade)
         return 1.0f;
     }
 
-    // PCF: усредняем результаты сравнений. Самплер дополнительно сглаживает
-    // каждую выборку между четырьмя ближайшими текселями.
+    // Вблизи — треугольный фильтр 5×5 с весами 1:2:3:2:1. Учитываем
+    // дробный сдвиг центра, объединяем соседние веса билинейным самплером.
+    // На дальних каскадах оставляем 3×3, чтобы не терять узкие тени.
+    float2 offsets[3] = { -1.0f.xx, 0.0f.xx, 1.0f.xx };
+    float2 weights[3] = { 1.0f.xx, 1.0f.xx, 1.0f.xx };
+    if (cascade == 0) {
+        const float2 f = frac(uv / shadowTexel - 0.5f);
+        weights[0] = 3 - 2*f;
+        weights[1] = 5;
+        weights[2] = 1 + 2*f;
+        offsets[0] = -2 + (2 - f) / weights[0] - f;
+        offsets[1] = (2 + f) / weights[1] - f;
+        offsets[2] = 2 + f / weights[2] - f;
+    }
     float visibility = 0.0f;
     [unroll]
-    for (int y = -1; y <= 1; ++y) {
+    for (int y = 0; y < 3; ++y) {
         [unroll]
-        for (int x = -1; x <= 1; ++x) {
-            const float2 sampleUv = uv + float2(x, y) * shadowTexel;
-            visibility += shadowMap.SampleCmpLevelZero(shadowSampler, float3(sampleUv, cascade), ndc.z);
+        for (int x = 0; x < 3; ++x) {
+            const float2 sampleUv = uv + float2(offsets[x].x, offsets[y].y) * shadowTexel;
+            visibility += weights[x].x * weights[y].y *
+                          shadowMap.SampleCmpLevelZero(shadowSampler, float3(sampleUv, cascade), ndc.z);
         }
     }
-    return visibility / 9.0f;
+    return visibility / (cascade == 0 ? 81.0f : 9.0f);
 }
 
 float SunVisibility(float3 worldPosition, float viewDepth)
@@ -127,10 +161,13 @@ float3 AmbientFromSky(float3 normal)
     const float3 horizon = 0.5f * (SkyRadiance(horizonDirection, daylight, toSun) +
                                    SkyRadiance(-horizonDirection, daylight, toSun));
     const float3 zenith = SkyRadiance(float3(0.0f, 1.0f, 0.0f), daylight, toSun);
-    // 0,4 — художественная сила фонового освещения; солнце учитывается отдельно.
-    const float3 fromSky = 0.4f * lerp(horizon, zenith, 0.5f);
-    // Земля отражает слабый свет снизу, а не светит так же ярко, как небо.
-    const float3 fromGround = skyAmbient * 0.3f;
+    // Верхние поверхности видят больше синего неба, боковые — светлый
+    // горизонт. При дожде преобладает равномерный свет облачного слоя.
+    const float3 clear = lerp(horizon, zenith, 0.46f + 0.25f * saturate(normal.y));
+    const float3 fromSky = lerp(clear * 0.48f, OvercastSky(daylight) * 0.66f, rain);
+    // Тёплая подсветка снизу от освещённого грунта ослабевает к закату.
+    const float3 bounce = float3(0.15f, 0.125f, 0.09f) * sunColor * (sunIntensity * saturate(toSun.y) / kPi);
+    const float3 fromGround = skyAmbient * 0.22f + bounce;
     return lerp(fromGround, fromSky, saturate(normal.y * 0.5f + 0.5f));
 }
 
@@ -277,6 +314,11 @@ FragmentOutput main(float4 position : SV_Position)
     float3 highlights;
     const float3 local = LocalLight(worldPosition, normal, ray, gloss, highlights) + Headlights(worldPosition, normal);
     float3 color = lighting + albedo.rgb * (albedo.a + local) + highlights;
+    if (ssaoEnabled > 0) {
+        const float contact = CarContact(worldPosition, normal);
+        color *= contact;
+        ambient *= contact;
+    }
     // Воздушная перспектива в метрах. SSAO затемняет только дошедший до
     // камеры свет поверхности, поэтому ослабляем и отдельный канал ambient.
     const float path = max(0, length(toCamera) - 25);

@@ -878,15 +878,20 @@ void Game::UpdateStreetLights(const FrameConstants& frame)
             lights.lamps[i] = {lamp.x, lamp.y, lamp.z, fade * (1 - frame.daylight / 0.8f)};
         }
     }
-    if (simulation_ && frame.daylight < 0.8f) {
+    if (simulation_) {
+        using Car = dsim::DriveSimulation;
         const auto body = simulation_->GetPose().body;
         // По высоте и ширине — центры диодов. Начало пучка немного
         // вынесено вперёд за стекло, чтобы не освещать свой бампер.
         XMStoreFloat4(&lights.headlightCenter, body.r[3] + body.r[2] * 2.09f +
                       body.r[1] * (0.80f - dsim::DriveSimulation::kRideHeight));
-        lights.headlightCenter.w = 1 - frame.daylight / 0.8f;
+        lights.headlightCenter.w = (std::max)(0.f, 1 - frame.daylight / 0.8f);
         XMStoreFloat4(&lights.forward, body.r[2]);
         XMStoreFloat4(&lights.right, body.r[0]);
+        XMStoreFloat4(&lights.underbody, body.r[3] + body.r[1] * (Car::kClearance - Car::kRideHeight));
+        lights.underbody.w = Car::kClearance;
+        lights.footprint = {Car::kWidth / 2, (Car::kFront + Car::kRear) / 2,
+                            Car::kTrack / 2, Car::kWheelBase / 2};
     }
     streetLightBuffer_.Update(&lights, sizeof(lights));
 }

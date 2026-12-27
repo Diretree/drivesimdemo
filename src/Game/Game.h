@@ -64,7 +64,7 @@ struct FrameConstants // b0 — обновляется раз в кадр
     float wetRoad;
     float rain;
     float rainTime;
-    DirectX::XMFLOAT4 wind; // фаза, амплитуда и резерв
+    DirectX::XMFLOAT4 wind; // фаза, амплитуда, перенос облаков и резерв
 };
 
 // Второй поток вершин: одна запись на экземпляр. Порядок строк и параметров
@@ -130,15 +130,17 @@ struct DrawStats
     uint32_t outside = 0;
 };
 
-// b1 в lighting.frag.hlsl: восемь ближайших фонарей и ближний свет машины.
+// b1 в lighting.frag.hlsl: фонари, ближний свет и тень под кузовом.
 struct StreetLights
 {
     std::array<DirectX::XMFLOAT4, 8> lamps;
     DirectX::XMFLOAT4 headlightCenter; // между фарами, w — яркость
     DirectX::XMFLOAT4 forward;
     DirectX::XMFLOAT4 right;
+    DirectX::XMFLOAT4 underbody; // центр днища, w — штатный клиренс
+    DirectX::XMFLOAT4 footprint; // полуширина, полудлина, половины колеи и базы
 };
-static_assert(sizeof(StreetLights) == 11 * 16);
+static_assert(sizeof(StreetLights) == 13 * 16);
 
 class Game : public dsim::App
 {
@@ -343,7 +345,7 @@ private:
     float rainTime_ = 0;
     float windPhase_ = 0;
     double cloudTravel_ = 0; // перенос облаков в метрах, без сброса фазы ветра
-    bool useAces_ = false;
+    bool useAces_ = true;
     bool bloomEnabled_ = true;
     bool fxaaEnabled_ = true;
     bool shadowsEnabled_ = true;
@@ -360,6 +362,7 @@ private:
     bool profileTrees_ = false;
     bool startAtSber_ = false;
     bool profileDrive_ = false;
+    bool profile1440_ = false;
     std::vector<DirectX::XMFLOAT2> route_;
     std::vector<float> frameTimes_;
     int profilePhase_ = 0;

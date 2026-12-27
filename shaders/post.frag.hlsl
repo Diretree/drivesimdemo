@@ -26,12 +26,19 @@ float3 ToDisplay(float3 sceneColor, float2 uv)
     const float ao = ssaoEnabled > 0.5f ? ssaoTexture.SampleLevel(postSampler, uv, 0) : 1.0f;
     const float3 ambient = ssaoEnabled > 0.5f ? ambientTexture.SampleLevel(postSampler, uv, 0).rgb : 0.0f;
     const float3 radiance = max(sceneColor - ambient * (1.0f - ao) + bloom * 0.25f, 0.0f);
-    const float3 mapped = useAces > 0.5f
-        ? AcesFitted(radiance)
-        : saturate(radiance / (1.0f + radiance));
+    float3 mapped = radiance / (1.0f + radiance);
+    if (useAces > 0.5f) {
+        // Экспозиция связана с высотой солнца, поэтому фары и блики не
+        // меняют яркость всего экрана. В сумерках сохраняем детали в тенях.
+        const float exposure = lerp(1.55f, 0.96f, daylight) + 0.18f * rain;
+        const float3 film = AcesFitted(radiance * exposure);
+        const float luma = dot(film, float3(0.2126f, 0.7152f, 0.0722f));
+        const float3 graded = lerp(luma.xxx, film, 0.93f);
+        mapped = saturate(lerp(mapped, graded, lerp(0.35f, 0.86f, daylight)));
+    }
     return (mapped <= 0.0031308f)
         ? 12.92f * mapped
-        : 1.055f * pow(mapped, 1.0f / 2.4f) - 0.055f;
+        : 1.055f * pow(max(mapped, 0.0f), 1.0f / 2.4f) - 0.055f;
 }
 
 float3 SampleDisplay(float2 uv)

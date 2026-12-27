@@ -55,8 +55,8 @@ bool CreateRasterizerState(ID3D11Device* device, D3D11_FILL_MODE fillMode,
         // Запас в 64 шага точности D32 для почти плоских участков. На склонах
         // учитываем соседние тексели PCF и ограничиваем отрыв тени у силуэта.
         desc.DepthBias = 64;
-        // Линейная фильтрация расширяет радиус PCF почти до двух текселей
-        // по каждой оси. На диагональном склоне вклады X и Y складываются.
+        // На диагональном склоне вклады X и Y складываются. Для ближнего
+        // фильтра 5×5 крайние тексели имеют малый вес.
         desc.SlopeScaledDepthBias = 3.75f;
         desc.DepthBiasClamp = 0.006f; // максимум 0,6% диапазона глубины
     }
@@ -108,7 +108,10 @@ bool Game::OnInit()
                    usePbr_ ? "Lighting: PBR" : "Lighting: Blinn-Phong");
 
     profileTrees_ = commandLine.find(L"--profile-trees") != std::wstring::npos;
-    if (profileTrees_) debugUiVisible_ = false;
+    profiling_ = profileTrees_ || commandLine.find(L"--profile-city") != std::wstring::npos;
+    profileDrive_ = !profiling_ && commandLine.find(L"--profile-drive") != std::wstring::npos;
+    profile1440_ = profileTrees_ || (profileDrive_ && commandLine.find(L"--profile-drive-1440") != std::wstring::npos);
+    if (profile1440_) debugUiVisible_ = false;
     if (!InitGraphics()) {
         return false;
     }
@@ -116,8 +119,6 @@ bool Game::OnInit()
     if (!InitDebugUI()) {
         return false;
     }
-    profiling_ = profileTrees_ || commandLine.find(L"--profile-city") != std::wstring::npos;
-    profileDrive_ = !profiling_ && commandLine.find(L"--profile-drive") != std::wstring::npos;
     if (!BuildScene()) {
         return false;
     }
@@ -199,8 +200,8 @@ bool Game::InitGraphics()
     // --- 1. Устройство + swap chain (depth buffer создаётся внутри Device) ---
     dsim::gfx::DeviceConfig deviceConfig {};
     deviceConfig.window = MainWindow().Handle();
-    deviceConfig.vsync = !profileTrees_;
-    if (profileTrees_) {
+    deviceConfig.vsync = !profile1440_;
+    if (profile1440_) {
         deviceConfig.width = 2560;
         deviceConfig.height = 1440;
     }
@@ -1574,7 +1575,7 @@ void Game::DrawShadowDebug()
 
 void Game::OnResize(uint32_t width, uint32_t height)
 {
-    if (profileTrees_) return; // размер рендера фиксирован на время замера
+    if (profile1440_) return; // размер рендера фиксирован на время замера
     // Device пересоздаёт и backbuffer, и depth buffer под новый размер.
     device_.Resize(width, height);
 }

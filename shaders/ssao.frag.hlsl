@@ -37,13 +37,15 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     const float viewDepth = mul(float4(center, 1.0f), viewProj).w;
     // Близкие поверхности занимают больше пикселей; ограничиваем радиус,
     // чтобы стоимость и артефакты на краях экрана оставались умеренными.
-    const float screenRadius = clamp(float(height) * 0.35f / max(viewDepth, 0.1f), 2.0f, 20.0f);
+    const float screenRadius = clamp(float(height) * 0.38f / max(viewDepth, 0.1f), 3.0f, max(3.0f, 0.045f * height));
     float occlusion = 0.0f;
     [unroll]
     for (int ring = 1; ring <= 2; ++ring) {
         [unroll]
         for (int i = 0; i < 8; ++i) {
-            const int2 samplePixel = centerPixel + int2(round(float2(offsets[i]) * screenRadius * (0.5f * ring)));
+            // Внутреннее кольцо ловит контакт с землёй, внешнее — углы стен.
+            const float radius = screenRadius * (ring == 1 ? 0.27f : 1.0f);
+            const int2 samplePixel = centerPixel + int2(round(normalize(float2(offsets[i])) * radius));
             if (any(samplePixel < 0) || any(samplePixel > limit)) {
                 continue;
             }
@@ -53,16 +55,15 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
             const float2 sampleUv = (float2(samplePixel) + 0.5f) * texel;
             const float3 delta = WorldPosition(sampleUv, depthBuffer.Load(int3(samplePixel, 0))) - center;
             const float distanceToSample = length(delta);
-            // Считаем только соседей над поверхностью. 0,04 м — запас от
-            // самозатенения, 0,6 м — максимальный радиус влияния в мире.
-            if (distanceToSample > 0.04f && distanceToSample < 0.6f) {
-                const float above = max(dot(normal, delta) - 0.04f, 0.0f) / distanceToSample;
-                const float falloff = 1.0f - distanceToSample / 0.6f;
+            // Зазор 1 см и угловой порог подавляют шум на плоских поверхностях.
+            if (distanceToSample > 0.01f && distanceToSample < 0.85f) {
+                const float above = saturate((dot(normal, delta) - 0.01f) / distanceToSample - 0.09f);
+                const float falloff = 1.0f - smoothstep(0.08f, 0.85f, distanceToSample);
                 occlusion += above * falloff;
             }
         }
     }
     // 16 возможных проб; умеренная сила вместо широкой «второй тени».
-    const float visibility = 1.0f - saturate(occlusion * (1.5f / 16.0f));
+    const float visibility = max(0.32f, 1.0f - occlusion * (2.6f / 16.0f));
     return float4(visibility.xxx, 1.0f);
 }
