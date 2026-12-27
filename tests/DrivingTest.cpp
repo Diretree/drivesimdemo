@@ -72,4 +72,11 @@ int main()
     const auto atFence = drive(90, {.throttle = true});
     const float stopZ = kFenceZ - 0.03f - dsim::DriveSimulation::kFront;
     if (!(std::abs(atFence.z - stopZ) < 0.1f && atFence.y > start.y)) return 16;
+
+    // Тонкий ствол перед оградой должен остановить кузов на расстоянии радиуса.
+    car.Reset();
+    constexpr float kTreeZ = 8, kRadius = 0.17f;
+    if (!car.AddTree({0, kTreeZ}, kRadius)) return 17;
+    const auto atTree = drive(200, {.throttle = true});
+    if (!(std::abs(atTree.z - (kTreeZ - kRadius - dsim::DriveSimulation::kFront)) < 0.1f)) return 18;
 }

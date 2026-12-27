@@ -300,27 +300,16 @@ SurfaceData ReadSurface(VertexOutput input)
         emission = 7 * (1 - smoothstep(0, 0.8f, daylight));
     } else if (kind == 25) {
         color *= lerp(float3(0.37f, 0.46f, 0.31f), float3(1.34f, 1.12f, 0.88f), input.uv.y);
-    } else if (kind == 24) {
-        // Береста: тёмные поперечные штрихи и грубая кора у основания.
-        float marks = Noise(input.uv * float2(9, 26));
-        float white = smoothstep(0.12f, 1.8f, input.worldPosition.y + marks * 0.6f);
-        color = lerp(color, float3(0.72f, 0.69f, 0.59f), white * (1 - smoothstep(0.63f, 0.84f, marks)));
-    } else if (kind == 22) {
-        // Рисунок следует развёртке ствола; побелка ограничена мировой высотой.
-        float2 bark = input.uv * float2(42, 3.2f);
-        bark.x += 1.7f * Noise(bark * 0.35f);
-        float grain = Noise(bark) + 0.43f * Noise(bark * 3);
-        // Мелкие борозды затухают, когда расстояние между ними меньше пикселя.
-        float relief = 1 - smoothstep(0.16f, 0.65f, fwidth(bark.x));
-        float crack = (1 - smoothstep(0.21f, 0.44f, grain)) * relief;
-        float wash = 1 - smoothstep(1.05f, 1.15f, input.worldPosition.y + 0.12f * grain);
-        color = lerp(color, float3(0.73f, 0.72f, 0.64f), wash) * (0.32f + 0.85f * grain);
-        color *= 1 - 0.55f * crack;
-        output.normal.xyz = normalize(normal + cross(normal, float3(0, 1, 0)) * (grain - 0.7f) * (0.32f + relief));
+    } else if (kind == 22 || kind == 24) {
+        color *= albedoTexture.Sample(albedoSampler, input.uv).rgb;
+        if (kind == 22) {
+            float wash = 1 - smoothstep(1.05f, 1.15f, input.worldPosition.y + 0.12f * Noise(xz * 16));
+            color = lerp(color, float3(0.55f, 0.54f, 0.48f) + color, wash);
+        }
     } else if (kind == 23) {
         float4 twig = albedoTexture.Sample(albedoSampler, input.uv);
         CutSprig(twig.a, input.surface.z);
-        color *= twig.r * (0.68f + 0.64f * smoothstep(3, 15, input.worldPosition.y));
+        color *= twig.rgb * (0.68f + 0.64f * smoothstep(3, 15, input.worldPosition.y));
         // Нулевой показатель блика отмечает тонкую листву в G-buffer.
         output.material.w = 0;
     } else if (kind == 8) {

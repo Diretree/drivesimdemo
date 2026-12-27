@@ -243,6 +243,8 @@ private:
     dsim::gfx::VertexShader shadowVertexShader_;
     dsim::gfx::PixelShader foliageShadow_;
     dsim::gfx::Texture sprig_;
+    struct TreeTextures { dsim::gfx::Texture wood, leaves; };
+    TreeTextures poplarMaps_, birchMaps_;
     dsim::gfx::VertexShader shadowDebugVertexShader_;
     dsim::gfx::PixelShader shadowDebugPixelShader_;
     dsim::gfx::PixelShader geometryDebugPixelShader_;

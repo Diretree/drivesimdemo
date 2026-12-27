@@ -238,6 +238,22 @@ bool DriveSimulation::AddObstacle(DirectX::XMFLOAT3 center, DirectX::XMFLOAT3 si
     return true;
 }
 
+bool DriveSimulation::AddTree(DirectX::XMFLOAT2 center, float radius)
+{
+    auto& s = *impl_;
+    // У капсулы PhysX ось X. Ставим её вертикально от земли до высоты 3 м.
+    constexpr float kHalfHeight = 1.5f;
+    const PxTransform pose(PxVec3(center.x, kHalfHeight, center.y), PxQuat(PxHalfPi, PxVec3(0, 0, 1)));
+    Owner<PxRigidStatic> tree(s.physics->createRigidStatic(pose));
+    if (!tree) return false;
+    auto* shape = PxRigidActorExt::createExclusiveShape(*tree, PxCapsuleGeometry(radius, kHalfHeight), *s.material);
+    if (!shape) return false;
+    shape->setFlag(PxShapeFlag::eSCENE_QUERY_SHAPE, false);
+    s.scene->addActor(*tree);
+    s.scenery.push_back(std::move(tree));
+    return true;
+}
+
 bool DriveSimulation::AddBuilding(std::span<const DirectX::XMFLOAT2> ring, float height)
 {
     auto& s = *impl_;

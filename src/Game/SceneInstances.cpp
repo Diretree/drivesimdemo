@@ -166,7 +166,9 @@ void Game::SelectDetailLevels(const DirectX::XMFLOAT3& eye)
         for (size_t i = 0; i < count; ++i) {
             auto& object = first[i];
             if (object.material.surface == dsim::Surface::kSprig) {
-                object.instance.surface.z = inset;
+                // Порог из материала Tevy; у процедурных кустов своя маска.
+                const float cutoff = object.material.albedoTexture == &sprig_ ? 0.38f : 0.5f;
+                object.instance.surface.z = std::lerp(cutoff, 1.01f, inset);
             } else if (object.material.surface == dsim::Surface::kBlade) {
                 if (inset >= 0.99f) continue;
                 object.instance.world.r[1] = DirectX::XMVectorScale(object.world.r[1], 1 - inset);
@@ -229,7 +231,7 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawSta
                visible_[end]->material.albedoTexture == texture) {
             ++end;
         }
-        const bool cutout = texture == &sprig_;
+        const bool cutout = visible_[first]->material.surface == dsim::Surface::kSprig;
         if (shadow && cutout) context->PSSetShader(foliageShadow_.Get(), nullptr, 0);
         if ((!shadow || cutout) && texture) {
             auto* view = texture->View();
