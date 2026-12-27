@@ -631,8 +631,10 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
             twiceArea += a.x * b.y - a.y * b.x;
         }
         const bool smallStore = building.kind == "retail" && std::abs(twiceArea) < 2 * 300.f;
-        const float height = building.height > 0.0f
-            ? building.height : (smallStore ? 3.f : block.defaultBuildingHeight);
+        // Два павильона на панорамах между банком и высоткой, высота оценочная.
+        const bool pavilion = building.id == 168318433 || building.id == 168318434;
+        const float height = building.height > 0.0f ? building.height :
+            (pavilion ? 3.6f : (smallStore ? 3.f : block.defaultBuildingHeight));
         const dsim::Mesh* prism = nullptr;
         auto world = DirectX::XMMatrixIdentity();
         if (ring.size() == 4) {
@@ -669,8 +671,16 @@ bool Game::BuildCityScene(const dsim::CityBlock& block)
         if (building.kind == "school") color = {0.69f, 0.37f, 0.21f, 1};
         if (building.kind == "kindergarten") color = {0.86f, 0.68f, 0.27f, 1};
         if (building.kind == "hospital") color = {0.47f, 0.72f, 0.66f, 1};
-        renderObjects_.push_back({ prism, world,
-            { shop ? Surface::kShop : Surface::kFacade, color } });
+        auto surface = shop ? Surface::kShop : Surface::kFacade;
+        if (building.id == 1764948 || pavilion) {
+            surface = pavilion ? Surface::kBrickShop : Surface::kBrick;
+            color = {0.52f, 0.085f, 0.038f, 1};
+        }
+        if (building.id == 412277092) {
+            surface = Surface::kTower;
+            color = {0.76f, 0.75f, 0.69f, 1};
+        }
+        renderObjects_.push_back({ prism, world, {surface, color} });
         AddBuildingDetails(building, height, box);
         if (simulation_ && !simulation_->AddBuilding(ring, height)) {
             dsim::LogWrite(dsim::LogLevel::Error, "PhysX: failed to create building walls");

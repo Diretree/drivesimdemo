@@ -151,12 +151,12 @@ SurfaceData ReadSurface(VertexOutput input)
                 output.normal.a += puddle * fade;
             }
         }
-    } else if (kind == 5 || kind == 6) {
+    } else if (kind == 5 || kind == 6 || (kind >= 15 && kind <= 17)) {
         if (normal.y > 0.5f) {
             color = float3(0.235f, 0.25f, 0.26f) * (0.9f + 0.2f * Noise(xz * 0.3f));
         } else {
             // Модули 3,2 × 3 м. Витрины магазинов шире жилых окон.
-            const bool shop = kind == 6;
+            const bool shop = kind == 6 || kind == 17;
             float2 cell = metres / float2(3.2f, 3.0f);
             float2 local = (frac(cell) - 0.5f) * float2(3.2f, 3.0f);
             float2 d = abs(local);
@@ -171,7 +171,31 @@ SurfaceData ReadSurface(VertexOutput input)
             float seed = Hash(floor(cell) + floor(input.color.rg * 100));
             float3 glass = lerp(float3(0.036f, 0.067f, 0.088f), float3(0.20f, 0.32f, 0.41f), seed);
             float3 wall = color * (1 + 0.22f * tex.r + 0.32f * tex.g);
-            wall *= 1 - 0.4f * Coverage(min(1.58f - d.x, 1.48f - d.y), pixel);
+            if (kind == 15 || kind == 17) {
+                // Ложковая кладка с перевязкой в полкирпича, шов 10 мм.
+                const float2 size = float2(0.26f, 0.075f);
+                float2 brick = metres / size;
+                brick.x += 0.5f * floor(brick.y);
+                float2 edgeDist = (0.5f - abs(frac(brick) - 0.5f)) * size;
+                float nearWall = 1 - smoothstep(0.022f, 0.085f, pixel);
+                float mortar = Coverage(min(edgeDist.x, edgeDist.y) - 0.005f, pixel);
+                wall *= 1 + (Hash(floor(brick)) - 0.5f) * 0.34f * nearWall;
+                wall = lerp(wall, float3(0.44f, 0.31f, 0.23f), lerp(0.16f, mortar, nearWall));
+            } else {
+                if (kind == 16) {
+                    // Две жёлтые полосы на секцию, охристые простенки между ними.
+                    float bay = floor(cell.x) % 8;
+                    if (bay == 2 || bay == 3) wall *= float3(1.05f, 0.91f, 0.28f);
+                    if (bay == 1 || bay == 4) wall *= float3(0.64f, 0.40f, 0.23f);
+                }
+                wall *= 1 - 0.4f * Coverage(min(1.58f - d.x, 1.48f - d.y), pixel);
+            }
+            // Зерно штукатурки и потёки под окнами. Стекло остаётся гладким.
+            float streak = Noise(metres * float2(5, 0.38f)) * smoothstep(0.4f, 0.85f, -local.y);
+            wall *= 1 - 0.22f * streak;
+            float3 tangent = cross(float3(0, 1, 0), normal);
+            output.normal.xyz = normalize(normal + (tangent * tex.b + float3(0, tex.a, 0))
+                                         * (1 - pane) * 0.22f);
             // Оттенок неба сверху, тень откоса и шторы разной ширины.
             const float curtains = smoothstep(0.82f - 0.42f * seed, 0.86f - 0.42f * seed, d.x);
             glass *= 0.92f + 0.55f * local.y;
@@ -179,14 +203,15 @@ SurfaceData ReadSurface(VertexOutput input)
             if (!shop) glass = lerp(glass, float3(0.51f, 0.45f, 0.36f), curtains * 0.60f);
             glass *= 1 - 0.42f * Coverage(-frame - 0.11f, pixel);
             wall *= 1 - 0.36f * Coverage(frame - 0.16f, pixel);
-            if (shop && d.y > 1.18f) wall = float3(0.68f, 0.18f, 0.055f);
+            if (shop && d.y > 1.18f) wall = kind == 17 ? float3(0.43f, 0.05f, 0.025f)
+                                                       : float3(0.68f, 0.18f, 0.055f);
             wall = lerp(wall, (shop ? 0.48f : 0.87f).xxx, Coverage(frame - 0.078f, pixel));
             float lit = step(0.71f, seed) * (1 - smoothstep(0.0f, 0.65f, daylight));
             glass = lerp(glass, float3(1, 0.57f, 0.22f), lit);
             emission = pane * lit * detail * 1.8f;
             color = lerp(color * (shop ? 0.55f : 0.77f), lerp(wall, glass, pane), detail);
             color *= lerp(0.39f, 1, smoothstep(0.56f, 0.60f, input.worldPosition.y));
-            output.material.y = lerp(input.material.y, 0.28f, pane * detail);
+            output.material.y = lerp(input.material.y + 0.15f * tex.g, 0.28f, pane * detail);
         }
     } else if (kind == 7) {
         emission = 7 * (1 - smoothstep(0, 0.8f, daylight));
