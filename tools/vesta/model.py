@@ -22,7 +22,7 @@ scene.render.resolution_percentage = 100
 scene.view_settings.view_transform = 'AgX'
 scene.view_settings.look = 'AgX - Medium High Contrast'
 axle, track, radius = 1.3175, 1.524, .3184
-nose, tail, cowl = 1.741, -2.04, .877
+nose, tail, cowl = 1.707, -2.04, .877
 arch = .382
 car = bpy.data.collections.new('Vesta SW Cross NG')
 scene.collection.children.link(car)
@@ -162,7 +162,15 @@ def box(name, mat, center, size, bevel=0):
 
 def belt(y):
     t = max(0,y-cowl)
-    return 1.052-.057*y-.026*t-.034*t*t-.087*smooth(-1.65,tail,y)
+    return 1.052-.057*y-.049*t-.052*t*t-.087*smooth(-1.65,tail,y)
+
+def setback(h):
+    # Верхний угол фары уходит назад относительно нижнего. Ниже уровня
+    # арки оставляем точное положение колеса и кромки подкрылка.
+    return .153*smooth(.646,.953,h)
+
+def fender_y(y,h):
+    return y-setback(h)*smooth(1.038,nose,y)
 
 def width(y,h):
     # Изгиб листа под окнами и две встречные выштамповки дверей.
@@ -195,14 +203,14 @@ def width(y,h):
     # На самом верху крыла единая дуга кромки капота. Если продолжать
     # сюда расширение над колесом, оно даёт волну на линии разъёма.
     if y>cowl:
-        edge = cubic(.8207,.814,.794,.7791,(y-cowl)/(nose-cowl))
+        edge = cubic(.8207,.822,.819,.802,(y-cowl)/(nose-cowl))
         depth = belt(y)-h
-        x = mix(x,edge+.73*depth,smooth(.103,0,depth)*smooth(cowl,cowl+.15,y))
+        x = mix(x,edge+.56*depth,smooth(.156,0,depth)*smooth(cowl,cowl+.15,y))
     # Мягкое ограничение ширины без плоских пятен на вершине крыла.
     return .878 - .003*math.log1p(exp((.878-x)/.003))
 
 def side(y,h,extra=0):
-    return (s*(width(y,h)+extra),y,h)
+    return (s*(width(y,h)+extra),fender_y(y,h),h)
 
 def underside(y):
     # Угол съезда: бампер поднимается за задним колесом.
@@ -212,8 +220,8 @@ def brow(a):
     # Общая линия стыка капота с решёткой и верхом фары.
     if a>1:
         return belt(nose-.84*(a-1))
-    inner = .793+.012*a*a
-    return mix(inner,belt(nose),smooth(.439,1,a))
+    inner = .795+.01*a*a
+    return mix(inner,belt(nose),smooth(.366,.933,a))
 
 def fascia(u,h,lift=0):
     # В зоне решётки поперечная координата независима от высоты.
@@ -221,20 +229,26 @@ def fascia(u,h,lift=0):
     a = abs(u)
     if a>1:
         y = nose-.84*(a-1)
-        return (math.copysign(width(y,h)+lift,u),y,h)
+        return (math.copysign(width(y,h)+lift,u),fender_y(y,h),h)
     x = .86*a
-    if a>.693:
-        span = .86*(1-.693)
-        x = cubic(.86-span,.86-span*2/3,width(nose,h),width(nose,h),(a-.693)/.307)
+    if a>.8:
+        # У края фары оставляем окрашенную полосу крыла. Сопряжение
+        # начинается дальше от оси, чем верхний угол блока оптики.
+        x = cubic(.688,.688+.172/3,width(nose,h),width(nose,h),(a-.8)/.2)
     # На виде сбоку пояс под номером выдвинут вперёд относительно
     # верхней решётки. Под фарами бампер образует выпуклую щёку.
-    reach = 2.145-.069*smooth(.525,.758,h)-.063*smooth(.492,.214,h)
+    reach = 2.154-.081*smooth(.552,.718,h)-.019*smooth(.55,.325,h)
+    reach -= .029*smooth(.292,.198,h)
     # Площадка знака сопряжена с поясом бампера.
-    reach += .013*smooth(.387,.452,h)*smooth(.577,.513,h)*(1-smooth(.2,.44,a))
+    reach += .01*smooth(.32,.425,h)*smooth(.578,.508,h)*(1-smooth(.2,.44,a))
     turn = .535*a*a+.465*a**5
-    y = mix(reach,nose,turn)+.031*exp(-((h-.59)/.105)**2)*smooth(.46,.78,a)*(1-a**9)
+    # В плане капот и фары раньше огибают крыло, чем пояс бампера.
+    turn += .094*smooth(.6,.775,h)*smooth(.57,.84,a)*(1-a**10)
+    y = mix(reach,nose,turn)-setback(h)*smooth(.56,.94,a)
+    y += .046*exp(-((h-.549)/.165)**2)*smooth(.463,.801,a)*(1-a**9)
+    y += .025*smooth(.26,.44,a)*smooth(.75,.565,a)*smooth(.685,.549,h)*smooth(.224,.35,h)
     # Вогнутая площадка противотуманной фары между двумя плечами скобы.
-    y -= .018*exp(-((h-.478)/.062)**2)*smooth(.57,.8,a)*smooth(.97,.855,a)
+    y -= .011*exp(-((h-.466)/.062)**2)*smooth(.57,.8,a)*smooth(.97,.855,a)
     angle = pi/2*smooth(.59,1,a)
     return (math.copysign(x+lift*sin(angle),u),y+lift*cos(angle),h)
 
@@ -297,26 +311,27 @@ def roof(u,v):
 def hood(u,v):
     a = abs(u)
     x0,y0,z0 = screen(True,u,0)
-    x1,y1,z1 = fascia(u,brow(a),.024*(1-smooth(.69,1,a)))
+    x1,y1,z1 = fascia(u,brow(a),.025*(1-smooth(.591,.86,a)))
     # У передней кромки касательная поворачивает вниз. Пара рёбер
     # расходится к ветровому стеклу и затухает до перегиба капота.
-    bow = 1-smooth(.774,1,a)
+    bow = 1-smooth(.583,.919,a)
     y = mix(y0,y1,v)+(y1-y0)*.77*(1-v)*v**4*bow
     z = cubic(z0,z0-.048,z1+.099,z1,v)
     x = mix(x0,x1,v)
     rail = .676-.124*v
-    folds = .025*smooth(rail-.038,rail+.024,a)*(1-smooth(rail+.03,.99,a))
-    folds -= .008*exp(-((a-rail+.023)/.025)**2)
+    folds = .018*smooth(rail-.049,rail+.035,a)*(1-smooth(rail+.038,.96,a))
+    folds -= .004*exp(-((a-rail+.023)/.034)**2)
     z += folds*smooth(0,.23,v)*smooth(.953,.64,v)
     # Стык с боковиной совпадает по всей длине, включая начало арки.
     f = smooth(.746,1,a)
     along = mix(cowl,nose,v)
     x += u*f*(width(along,belt(along))-mix(width(cowl,belt(cowl)),width(nose,belt(nose)),v))
+    y += f*(fender_y(along,belt(along))-mix(cowl,fender_y(nose,belt(nose)),v))
     z += f*(belt(along)-cubic(belt(cowl),belt(cowl)-.048,belt(nose)+.099,belt(nose),v))
     return (x,y,z)
 
 def hood_joint(v):
-    return .977-.025*(1-v)**12
+    return .938-.081*v**1.5-.029*(1-v)**12
 
 group('01 Body')
 hoodCols,hoodRows = 96,32
@@ -369,16 +384,20 @@ for s in (-1,1):
             # светлые щели на крыльях, особенно заметные на выштамповке.
             low = radius+arch*sqrt(4*u*(1-u)) if j%2 else radius
             return side(y,mix(low,belt(y),v))
+        columns = int((b-a)*83)+6
         panel = grid(['Rear corner','Rear quarter','Doors','Front fender','Front corner'][j],
-                     pearl,int((b-a)*83)+6,62,sheet,out)
+                     pearl,columns,62,sheet,out)
         # Нормаль берём с непрерывной поверхности. У края арки шаг сетки
         # резко меняет направление, усреднение по граням давало полоску.
         normals = []
         for vert in panel.data.vertices:
-            x,y,h = vert.co
+            x,_,h = vert.co
+            u = (vert.index%(columns+1))/columns
+            y = mix(a,b,.5-.5*cos(pi*u) if j%2 else u)
             e = .002
-            normals.append(Vector((s*2*e,width(y-e,h)-width(y+e,h),
-                                   width(y,h-e)-width(y,h+e))).normalized())
+            dy = Vector(side(y+e,h))-Vector(side(y-e,h))
+            dz = Vector(side(y,h+e))-Vector(side(y,h-e))
+            normals.append(s*dy.cross(dz).normalized())
         panel.data.normals_split_custom_set_from_vertices(normals)
         if j in (1,2,3):
             doors.append(panel)
