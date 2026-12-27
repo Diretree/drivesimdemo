@@ -191,8 +191,6 @@ def width(y,h):
     x += .003*extent*exp(-((h-lower+.014)/.021)**2)
     x -= .006*smooth(.015,.23,d)*smooth(1.22,.58,d)*exp(-((h-upper+.025)/.031)**2)
     x += .004*exp(-((h-ridge)/.04)**2)*smooth(.62,.33,d)
-    # Излом заднего крыла от верхней кромки арки к нижнему краю фонаря.
-    x -= .014*smooth(1.46,1.87,-y)*exp(-((h-.72+.32*(y+1.57))/.048)**2)
     x -= .004*exp(-((h-.424+.024*y)/.042)**2)*smooth(1.05,.74,abs(y))
     # На самом верху крыла единая дуга кромки капота. Если продолжать
     # сюда расширение над колесом, оно даёт волну на линии разъёма.
@@ -271,8 +269,15 @@ def roof_edge(y):
     # Одна дуга на всю длину крыши, включая верх спойлера.
     return 1.478-.033*(y+.422)**2-.014*smooth(-.83,-1.84,y)
 
+def roof_width(y):
+    # Полуширина в плоскости крыши. К пятой двери сходятся и рейлинги,
+    # и боковины, и кромки спойлера. У стекла сзади остаётся около 1,08 м.
+    return .592-.05*smooth(-.32,-1.49,y)
+
 def cabin(u,y,t,extra=0):
-    x = mix(width(y,belt(y)),.632,t)+.182*t*(1-t)
+    # Почти прямая образующая задней стойки, небольшая выпуклость у дверей.
+    bow = mix(.082,.036,smooth(-1.26,-1.76,y))
+    x = mix(width(y,belt(y)),roof_width(y),t)+bow*t*(1-t)
     blend = mix(t+.83*t**4*(1-t),t+.14*t*(1-t),smooth(-1.35,-1.65,y))
     return (u*(x+extra),y,mix(belt(y),roof_edge(y),blend))
 
@@ -287,7 +292,7 @@ def screen(front,u,t,lift=0):
 
 def roof(u,v):
     y = mix(pillar(False,1),pillar(True,1),v)
-    return (.632*u,mix(screen(False,u,1)[1],screen(True,u,1)[1],v),roof_edge(y)+.044*(1-u*u))
+    return (roof_width(y)*u,mix(screen(False,u,1)[1],screen(True,u,1)[1],v),roof_edge(y)+.044*(1-u*u))
 
 def hood(u,v):
     a = abs(u)
@@ -346,7 +351,7 @@ for front in (True,False):
              v,.006*(1-u)),out)
         if not front:
             grid('Spoiler return',black,10,5,lambda u,v:screen(False,s*mix(.912,1,u),
-                 .69+.145*v,.009),out)
+                 .69+.16*v,.009),out)
 
 for s in (-1,1):
     group('02 Left side' if s<0 else '03 Right side')
@@ -411,12 +416,19 @@ for s in (-1,1):
             frame = w<0
             t = mix(.003,.815,v) if frame else mix(.036,.784,v)
             a = -1.688+.457*t+.108*(1-v)**12
-            b = pillar(True,t)-.055-.175*v**7-.04*(1-v)**8
+            # Сначала задаём высоту стекла, затем берём на этой же
+            # высоте точку стойки. Вверху дуга плавно переходит в крышу.
+            # В конце дуги скорость подъёма падает до нуля, иначе
+            # в месте выхода на горизонталь получается острый угол.
+            rounded = v+v**10*(1-v)
+            top = mix(.003,.815,rounded) if frame else mix(.036,.784,rounded)
+            b = pillar(True,top)-.105-.065*v**4-.057*v**14-.03*(1-v)**8
             if not frame:
                 a = [a+.024,-1.002+.131*v**2.6,-.097-.068*t][w]
-                b = [-1.177+.304*t,-.265-.028*t,b-.026][w]
+                b = [-1.177+.304*t,-.265-.028*t,b-.024][w]
             y = mix(a,b,u)
-            t -= .069*v**2*smooth(-.224,.36,y)+.019*v**4*smooth(-.7,-1.28,y)
+            t = mix(t,top,smooth(-.32,-.115,y))
+            t -= .019*v**4*smooth(-.7,-1.28,y)
             return cabin(s,y,t,.005 if frame else .011)
         grid(['Quarter glass','Rear door glass','Front door glass','B and C pillars'][w],
              seal if w<0 else glass,54,24,window,out)
@@ -466,7 +478,7 @@ for s in (-1,1):
     def pillar_joint(t):
         y = pillar(True,t)
         # Аналогичный загиб у переднего верхнего угла окна.
-        y -= .045+.074*(t/.848)**8
+        y -= .045+.081*(t/.848)**5
         return cabin(s,y,t,.002)
     # Обвод двери идёт по возрастанию Y от задней стойки к передней.
     frame = [cabin(s,-1.167+.253*t,.817*t,.01) for t in np.linspace(0,1,37)]
@@ -518,7 +530,7 @@ grid('Shark fin',black,32,12,lambda u,v:(.032*cos(2*pi*u)*(1-.86*v),
 def spoiler(u,v):
     a = 2*u-1
     y = mix(pillar(False,1),-1.683,v)
-    return (.632*a*(1-.022*v*v),y-(.084+.01*v)*(1-a*a),
+    return (roof_width(y)*a*(1-.022*v*v),y-(.084+.01*v)*(1-a*a),
             roof_edge(y)+.044*(1-a*a)-.018*v**4)
 lip = grid('Roof spoiler',black,54,10,spoiler,(0,0,1))
 lip.modifiers.new('Lip thickness','SOLIDIFY').thickness = .038
@@ -527,12 +539,17 @@ fillet.width,fillet.segments = .009,3
 for s in (-1,1):
     def support(u,v):
         # Чёрная полоса от форточки к стеклу и боковая опора спойлера.
-        t = .70+.30*u
+        t = .69+.31*u
         a = Vector(cabin(s,pillar(False,t),t,.002))
-        b = Vector(spoiler(.5+s*.493,1-u))
-        b.z -= .012
-        return a.lerp(b,v)
+        b = Vector(spoiler(.5+s*.497,1-u))
+        b.z -= .033-.028*u
+        p = a.lerp(b,v)
+        p.x -= s*.026*v*(1-v)
+        return p
     grid('D pillar cap',black,18,6,support,(s,0,0))
+    # Под торцом спойлера закрываем и боковую грань до стекла.
+    grid('D pillar return',black,12,4,lambda u,v:support(0,u).lerp(
+        Vector(screen(False,s*(.998-.148*u),.69,.006)),v),(0,-1,0))
 path('High mount brake lamp',stop,lambda t:Vector(spoiler(.39+.22*t,1))+Vector((0,-.002,-.013)),.009)
 path('Rear wiper',seal,lambda t:screen(False,.61*t,.17,.028),.012)
 oval('Wiper hub',black,screen(False,0,.17,.014),(.032,.035,.025))
