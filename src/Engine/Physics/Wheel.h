@@ -49,12 +49,13 @@ struct Wheel
         return std::sin(shape * std::atan(x - kCurvature * (x - std::atan(x))));
     }
 
-    void Roll(float forward, float lateral, float drive, float brake, bool handbrake)
+    void Roll(float forward, float lateral, float drive, float brake, bool handbrake, float wetness)
     {
         constexpr float kInertia = 1.f; // кг·м²
         constexpr float kDtOverI = kStep / kInertia;
-        // Сухой асфальт: при удвоении нагрузки сцепление растёт слабее, чем вдвое.
-        const float grip = 1.05f * std::sqrt(load * kRestLoad);
+        // Оценочные пики для асфальта. Один предел для разгона, поворота и торможения.
+        constexpr float kDry = 1.05f, kWet = 0.72f;
+        const float grip = std::lerp(kDry, kWet, wetness) * std::sqrt(load * kRestLoad);
         const float speed = std::max(std::abs(forward), 1.5f); // сглаживание у остановки
         angle = std::atan2(lateral, speed);
         const float lateralFraction = -Magic(std::clamp(angle, -0.35f, 0.35f), 14.f, 1.9f);

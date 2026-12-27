@@ -180,8 +180,10 @@ bool Game::OnInit()
         }
         if (profileDrive_) cameraMode_ = CameraMode::kChase;
         timeRunning_ = !profiling_ && !profileDrive_ && !screenshotRequested_;
-        wetRoad_ = commandLine.find(L"--wet") != std::wstring::npos;
-        raining_ = commandLine.find(L"--rain") != std::wstring::npos;
+        // Режимы запуска сразу показывают установившуюся погоду.
+        weather_.raining = commandLine.find(L"--rain") != std::wstring::npos;
+        weather_.storm = weather_.raining ? 1.f : 0.f;
+        weather_.wetness = weather_.raining || commandLine.find(L"--wet") != std::wstring::npos ? 1.f : 0.f;
         if (commandLine.find(L"--night") != std::wstring::npos) SetTimeOfDay(22);
         else if (commandLine.find(L"--sunset") != std::wstring::npos) SetTimeOfDay(17.6f);
         if (simulation_ && !screenshotRequested_ && commandLine.find(L"--no-sound") == std::wstring::npos) {
@@ -983,8 +985,9 @@ void Game::HandleCameraInput(float deltaTime)
     // В городе перемотка идёт по суточной траектории, в демо меняем высоту.
     if (cityLoaded_) {
         if (input_.IsKeyJustPressed('T')) timeRunning_ = !timeRunning_;
-        if (input_.IsKeyJustPressed('P') && !raining_) wetRoad_ = !wetRoad_;
-        if (input_.IsKeyJustPressed('Y')) raining_ = !raining_;
+        if (input_.IsKeyJustPressed('Y')) weather_.raining = !weather_.raining;
+        if (input_.IsKeyJustPressed('P') && !weather_.raining && weather_.Rain() == 0)
+            weather_.wetness = weather_.wetness > 0 ? 0.f : 1.f;
         const int seek = int(input_.IsKeyDown(VK_F7)) - int(input_.IsKeyDown(VK_F6));
         if (seek) SetTimeOfDay(hour_ + seek * deltaTime * 2.f);
     } else {
@@ -1063,10 +1066,6 @@ void Game::OnUpdate(float deltaTime)
 {
     // Состояния клавиш обновляем ДО чтения (см. Input.h — фронт-детекция).
     input_.Update();
-    // Цикл в 32 с: в шейдере используются целые кратные фазы.
-    if (!screenshotRequested_) windPhase_ = std::fmod(windPhase_ + deltaTime * DirectX::XM_2PI / 32, DirectX::XM_2PI);
-    if (!screenshotRequested_) cloudTravel_ += deltaTime * (raining_ ? 12.0 : 7.5);
-    if (raining_ && (!screenshotRequested_ || profileDrive_)) rainTime_ = std::fmod(rainTime_ + deltaTime, 32.f);
 
     // Кадр ImGui: сначала бэкенды (время, шрифты), затем NewFrame — он
     // обновляет io.DisplaySize и вычисляет WantCaptureMouse/Keyboard,
@@ -1077,7 +1076,6 @@ void Game::OnUpdate(float deltaTime)
 
     if (profiling_ || profileDrive_) {
         ProfileCity(deltaTime);
-        if (profileDrive_) UpdateCar(deltaTime);
     } else {
         // Меню (M12) обрабатываем первым: пока оно открыто, физика, камеры и
         // управление машиной стоят на паузе (обслуживание — в HandleMenu).
@@ -1085,8 +1083,18 @@ void Game::OnUpdate(float deltaTime)
         if (!menuOpen_) {
             if (timeRunning_) SetTimeOfDay(hour_ + (std::min)(deltaTime, 0.1f) * 24.f / (60 * dayMinutes_));
             HandleCameraInput(deltaTime);
-            if (simulation_) UpdateCar(deltaTime);
         }
+    }
+    if (!menuOpen_) {
+        if (!screenshotRequested_ || profileDrive_) {
+            const float dt = (std::min)(deltaTime, 0.1f);
+            weather_.Advance(dt, std::sin(sunElevation_));
+            // За 32 с колебания ветвей и вертикальное падение капель повторяются.
+            windPhase_ = std::fmod(windPhase_ + dt * DirectX::XM_2PI / 32, DirectX::XM_2PI);
+            cloudTravel_ += dt * weather_.CloudSpeed();
+            if (weather_.Rain() > 0) rainTime_ = std::fmod(rainTime_ + dt, 32.f);
+        }
+        if (simulation_ && !profiling_) UpdateCar(deltaTime);
     }
 
     // Счётчик FPS: копим время и кадры, заголовок обновляем раз в 0.5 секунды.
@@ -1156,10 +1164,11 @@ void Game::OnRender()
     const float directLight = std::clamp(frameConstants.toSun.y / 0.12f, 0.0f, 1.0f);
     const float sunset = 1.0f - std::clamp(frameConstants.toSun.y / 0.35f, 0.0f, 1.0f);
     frameConstants.daylight = daylight;
-    frameConstants.wetRoad = wetRoad_ || raining_ ? 1.f : 0.f;
-    frameConstants.rain = raining_ ? 1.f : 0.f;
+    frameConstants.wetRoad = weather_.wetness;
+    frameConstants.rain = weather_.Rain();
     frameConstants.rainTime = rainTime_;
-    frameConstants.wind = {windPhase_, raining_ ? 1.6f : 1.f, static_cast<float>(cloudTravel_), 0};
+    frameConstants.wind = {windPhase_, 1.f + 0.6f * weather_.storm,
+                           static_cast<float>(cloudTravel_), weather_.storm};
     frameConstants.cloudsEnabled = cloudsEnabled_ ? 1.0f : 0.0f;
     frameConstants.useAces = useAces_ ? 1.0f : 0.0f;
     frameConstants.bloomEnabled = bloomEnabled_ ? 1.0f : 0.0f;
@@ -1171,7 +1180,7 @@ void Game::OnRender()
         sun_.color.z * (1.0f - 0.48f * sunset)
     };
     frameConstants.sunIntensity = (std::max)(sun_.intensity, 0.0f) * directLight;
-    if (raining_) frameConstants.sunIntensity *= 0.22f; // солнце за тучами
+    frameConstants.sunIntensity *= std::lerp(1.f, 0.22f, weather_.storm);
     // Приближение света неба: синий ночной фон и более яркий дневной.
     frameConstants.skyAmbient = {
         0.015f + 0.135f * daylight,
@@ -1222,7 +1231,7 @@ void Game::OnRender()
                 DrawBloom();
             }
             DrawPostProcess();
-            if (raining_ && !debugNormals_) DrawRain();
+            if (frameConstants.rain > 0 && !debugNormals_) DrawRain();
         }
     }
 
@@ -1347,7 +1356,7 @@ void Game::DrawPostProcess()
     context->PSSetShaderResources(6, 1, &ssao);
     ID3D11ShaderResourceView* ambient = ssaoEnabled_ && !debugNormals_ ? device_.AmbientView() : nullptr;
     context->PSSetShaderResources(7, 1, &ambient);
-    if (wetRoad_ || raining_) {
+    if (weather_.wetness > 0 || weather_.Rain() > 0) {
         ID3D11ShaderResourceView* geometry[] = {device_.GeometryNormalView(), device_.GeometryDepthView()};
         context->PSSetShaderResources(4, 2, geometry);
     }
@@ -1400,9 +1409,11 @@ void Game::DrawDebugUI()
                 ImGui::Checkbox("Run clock (T)", &timeRunning_);
                 if (ImGui::SliderFloat("Hour", &hour_, 0, 23.99f, "%.2f")) SetTimeOfDay(hour_);
                 ImGui::SliderFloat("Day (min)", &dayMinutes_, 1, 60, "%.1f", ImGuiSliderFlags_AlwaysClamp);
-                ImGui::Checkbox("Rain (Y)", &raining_);
-                ImGui::BeginDisabled(raining_);
-                ImGui::Checkbox("Wet road in dry weather (P)", &wetRoad_);
+                ImGui::Checkbox("Rain (Y)", &weather_.raining);
+                ImGui::Text("Rain %.0f%%   Cloud speed %.1f m/s", weather_.Rain() * 100,
+                            weather_.CloudSpeed());
+                ImGui::BeginDisabled(weather_.raining || weather_.Rain() > 0);
+                ImGui::SliderFloat("Wetness (P)", &weather_.wetness, 0, 1, "%.2f", ImGuiSliderFlags_AlwaysClamp);
                 ImGui::EndDisabled();
                 ImGui::SeparatorText("Renderer");
             }

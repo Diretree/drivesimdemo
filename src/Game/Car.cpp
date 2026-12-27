@@ -122,10 +122,10 @@ void Game::UpdateCar(float deltaTime)
         }
     }
     handbrake_ = input.handbrake;
-    simulation_->Advance(deltaTime, input);
+    simulation_->Advance(deltaTime, input, weather_.wetness);
     const auto pose = simulation_->GetPose();
     UpdateTireMarks(pose);
-    engineSound_.Update(pose.rpm, pose.speed, input.throttle && !input.brake, raining_,
+    engineSound_.Update(pose.rpm, pose.speed, input.throttle && !input.brake, weather_.Rain(),
                         control && !settings_.muted, deltaTime);
     for (auto* part : carParts_) {
         const auto& parent = part->carNode == 0 ? pose.body : pose.wheels[part->carNode - 1];

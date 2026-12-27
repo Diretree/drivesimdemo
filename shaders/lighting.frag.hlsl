@@ -164,7 +164,7 @@ float3 AmbientFromSky(float3 normal)
     // Верхние поверхности видят больше синего неба, боковые — светлый
     // горизонт. При дожде преобладает равномерный свет облачного слоя.
     const float3 clear = lerp(horizon, zenith, 0.46f + 0.25f * saturate(normal.y));
-    const float3 fromSky = lerp(clear * 0.48f, OvercastSky(daylight) * 0.66f, rain);
+    const float3 fromSky = lerp(clear * 0.48f, OvercastSky(daylight) * 0.66f, wind.w);
     // Тёплая подсветка снизу от освещённого грунта ослабевает к закату.
     const float3 bounce = float3(0.15f, 0.125f, 0.09f) * sunColor * (sunIntensity * saturate(toSun.y) / kPi);
     const float3 fromGround = skyAmbient * 0.22f + bounce;

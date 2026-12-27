@@ -2,6 +2,8 @@
 
 #include <Engine/Core/HrCheck.h>
 
+#include <cmath>
+
 namespace game {
 namespace {
 // 256 текселей на 90°: детали квартала различимы даже в боковом стекле.
@@ -64,15 +66,21 @@ void Game::RenderCarReflections(const FrameConstants& frame)
     const auto distance = XMVectorGetX(XMVector3Length(eye - XMLoadFloat3(&probePosition_)));
     const auto sunDelta = XMVectorGetX(XMVector3Length(XMLoadFloat3(&frame.toSun) - XMLoadFloat3(&probeSun_)));
     // Сброс машины и резкая смена погоды требуют сразу всех направлений.
+    const float stormDelta = std::abs(frame.wind.w - probeStorm_);
+    const float wetDelta = std::abs(frame.wetRoad - probeWetness_);
     const bool reset = !environmentReady_ || distance > 4 || sunDelta > 0.1f ||
-                       frame.rain != probeRain_ || frame.cloudsEnabled != probeClouds_;
+                       stormDelta > 0.25f || wetDelta > 0.25f || frame.cloudsEnabled != probeClouds_;
     if (reset) nextFace_ = 0;
     if (nextFace_ == 0) {
         // На стоянке не обновляем карту из-за вибрации подвески или поворота камеры.
-        if (!reset && distance < 0.05f && sunDelta < 0.002f) return;
+        // Плавные переходы обновляют по грани, даже если автомобиль стоит.
+        if (!reset && distance < 0.05f && sunDelta < 0.002f && stormDelta < 0.025f &&
+            wetDelta < 0.025f && frame.wind.z - probeTravel_ < 3.f) return;
         XMStoreFloat3(&probePosition_, eye);
         probeSun_ = frame.toSun;
-        probeRain_ = frame.rain;
+        probeStorm_ = frame.wind.w;
+        probeWetness_ = frame.wetRoad;
+        probeTravel_ = frame.wind.z;
         probeClouds_ = frame.cloudsEnabled;
     }
 

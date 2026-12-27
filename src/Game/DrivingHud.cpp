@@ -104,6 +104,11 @@ void Game::DrawDrivingHud()
     if (!showRenderSettings_) {
         draw->AddRectFilled(point(22, 22), point(162, 52), kPanel, 8 * scale);
         text(92, 37, 15, kMuted, "TAB   Settings");
+        if (weather_.wetness > 0 && height > 360) {
+            draw->AddRectFilled(point(22, 58), point(162, 88), kPanel, 8 * scale);
+            std::snprintf(buffer, sizeof(buffer), "Road wet  %.0f%%", std::ceil(100 * weather_.wetness));
+            text(92, 73, 15, kWhite, buffer);
+        }
     }
 }
 

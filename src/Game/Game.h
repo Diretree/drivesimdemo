@@ -4,6 +4,7 @@
 // Текстурированная сцена, две камеры, нормали (F2), каркас (F3) и сравнение света (F4).
 
 #include "Settings.h"
+#include "Weather.h"
 
 #include <Engine/Assets/CityData.h>
 #include <Engine/Assets/Mesh.h>
@@ -64,7 +65,7 @@ struct FrameConstants // b0 — обновляется раз в кадр
     float wetRoad;
     float rain;
     float rainTime;
-    DirectX::XMFLOAT4 wind; // фаза, амплитуда, перенос облаков и резерв
+    DirectX::XMFLOAT4 wind; // фаза, амплитуда, перенос облаков и доля грозовой облачности
 };
 
 // Второй поток вершин: одна запись на экземпляр. Порядок строк и параметров
@@ -233,7 +234,9 @@ private:
     bool environmentReady_ = false;
     DirectX::XMFLOAT3 probePosition_ {};
     DirectX::XMFLOAT3 probeSun_ {};
-    float probeRain_ = 0;
+    float probeStorm_ = 0;
+    float probeWetness_ = 0;
+    float probeTravel_ = 0;
     float probeClouds_ = 0;
     dsim::gfx::PixelShader skyPixelShader_;
     dsim::gfx::PixelShader postPixelShader_;
@@ -340,8 +343,7 @@ private:
     bool debugGeometry_ = false;
     bool ssaoEnabled_ = true;
     bool cloudsEnabled_ = true;
-    bool wetRoad_ = false;
-    bool raining_ = false;
+    Weather weather_;
     float rainTime_ = 0;
     float windPhase_ = 0;
     double cloudTravel_ = 0; // перенос облаков в метрах, без сброса фазы ветра

@@ -57,7 +57,7 @@ float3 Clouds(float3 ray, float3 background, float alignment)
     float mass = CloudMass(p);
     float density = 0.81f * mass + 0.11f * CloudNoise(edge)
                   + 0.055f * CloudNoise(NextScale(edge)) + 0.025f * CloudNoise(NextScale(NextScale(edge)));
-    float cover = smoothstep(0.48f, 0.61f, density + 0.13f * rain);
+    float cover = smoothstep(0.48f, 0.61f, density + 0.18f * wind.w);
     // Проба в сторону солнца оценивает, сколько света закрывает соседняя часть облака.
     float shade = CloudMass(p + 0.27f * toSun.xz);
     float light = saturate(0.68f + 2.8f * (mass - shade) - 1.65f * (density - 0.5f));
@@ -113,7 +113,7 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     if (cloudsEnabled > 0.5f && direction.y > 0.0f) {
         color = Clouds(direction, color, alignment);
     }
-    color = lerp(color, OvercastSky(daylight), 0.62f * rain);
+    color = lerp(color, OvercastSky(daylight), 0.62f * wind.w);
     if (direction.y < 0.15f && direction.y > -0.999f) color = Skyline(direction, color);
     // В F2 постпроцесс выводит компоненты нормалей напрямую; кодируем небо
     // здесь, чтобы диагностический фон сохранил обычный вид.

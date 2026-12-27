@@ -128,7 +128,7 @@ void EngineSound::SetMasterVolume(float volume)
     }
 }
 
-void EngineSound::Update(float rpm, float speed, bool accelerating, bool raining, bool audible, float deltaTime)
+void EngineSound::Update(float rpm, float speed, bool accelerating, float rain, bool audible, float deltaTime)
 {
     if (!output_) return;
     auto& out = *output_;
@@ -137,10 +137,10 @@ void EngineSound::Update(float rpm, float speed, bool accelerating, bool raining
     const float gain = accelerating ? 0.22f : 0.09f;
     out.volume = audible ? std::lerp(out.volume, gain, weight) : 0;
     // Уровень ветра достигает максимума при 108 км/ч. Погода меняется мягче мотора.
-    const float wind = 0.02f + 0.33f * (std::min)(std::abs(speed) / 30.f, 1.f);
+    const float wind = 0.02f + 0.05f * rain + 0.33f * (std::min)(std::abs(speed) / 30.f, 1.f);
     const float fade = 1 - std::exp(-4 * deltaTime);
     out.windVolume = audible ? std::lerp(out.windVolume, wind, fade) : 0;
-    out.rainVolume = audible ? std::lerp(out.rainVolume, raining ? 0.22f : 0.f, fade) : 0;
+    out.rainVolume = audible ? std::lerp(out.rainVolume, 0.22f * rain, fade) : 0;
     if (FAILED(out.motor->SetFrequencyRatio(out.pitch)) || FAILED(out.motor->SetVolume(out.volume)) ||
         FAILED(out.wind->SetVolume(out.windVolume)) || FAILED(out.rain->SetVolume(out.rainVolume))) {
         LogWrite(LogLevel::Warn, "XAudio2: voice update failed");

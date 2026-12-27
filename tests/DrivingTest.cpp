@@ -1,10 +1,30 @@
 #include <Engine/Physics/DriveSimulation.h>
+#include <Game/Weather.h>
 
 #include <cmath>
 #include <cstdio>
 
 int main()
 {
+    game::Weather weather;
+    const auto advanceWeather = [&](int seconds, float sun) {
+        for (int i = 0; i < seconds * 60; ++i) weather.Advance(1.f / 60, sun);
+    };
+    weather.raining = true;
+    advanceWeather(1, 1);
+    if (!(weather.storm > 0 && weather.Rain() == 0 && weather.wetness == 0)) return 19;
+    advanceWeather(3, 1);
+    if (!(weather.Rain() > 0 && weather.Rain() < 1 && weather.wetness > 0 && weather.wetness < 1)) return 20;
+    advanceWeather(12, 1);
+    if (!(weather.Rain() == 1 && weather.wetness == 1)) return 21;
+    weather.raining = false;
+    advanceWeather(7, 1);
+    if (!(weather.Rain() == 0 && weather.wetness > 0.9f && weather.wetness < 1)) return 22;
+    auto night = weather;
+    advanceWeather(80, 1);
+    for (int i = 0; i < 80 * 60; ++i) night.Advance(1.f / 60, 0);
+    if (!(weather.wetness == 0 && night.wetness > 0.5f && night.wetness < 1)) return 23;
+
     dsim::DriveSimulation car;
     const DirectX::XMFLOAT2 house[] = {{-10, 40}, {10, 40}, {10, 50}, {-10, 50}};
     if (!car.Init({0, 0, 0}, 0)) return 1;
@@ -46,6 +66,22 @@ int main()
                            DirectX::XMVectorGetZ(cruising.body.r[3]);
     std::printf("80 km/h to rest: %.2f m\n", distance);
     if (!(std::abs(stopped.speed) < 0.1f && distance > 24 && distance < 38)) return 11;
+    // Одинаковый разгон, затем торможение на участке с заданной влажностью.
+    float previous = distance;
+    for (float wetness : {0.5f, 1.f}) {
+        car.Reset();
+        for (int i = 0; i < 15 * 60 && car.GetPose().speed < kSpeed; ++i)
+            car.Advance(1.f / 60, {.throttle = true});
+        const auto initial = car.GetPose();
+        if (!(std::abs(initial.speed - cruising.speed) < 0.05f)) return 24;
+        for (int i = 0; i < 5 * 60; ++i)
+            car.Advance(1.f / 60, {.brake = true}, wetness);
+        const auto end = car.GetPose();
+        const float braking = DirectX::XMVectorGetZ(end.body.r[3]) - DirectX::XMVectorGetZ(initial.body.r[3]);
+        std::printf("80 km/h to rest, wetness %.2f: %.2f m\n", wetness, braking);
+        if (!(std::abs(end.speed) < 0.1f && braking > previous + 1 && braking < 60)) return 25;
+        previous = braking;
+    }
     car.Reset();
     if (!car.AddBuilding(house, 10)) return 1;
     const auto impact = drive(420, {.throttle = true});

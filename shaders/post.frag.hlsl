@@ -104,7 +104,7 @@ float3 WetReflection(int2 pixel, float2 uv, float3 base)
     const float3 start = world.xyz / world.w;
     const float3 incident = normalize(start - cameraPosition);
     const float3 ray = reflect(incident, normalize(surface.xyz));
-    const float3 sky = SkyRadiance(ray, daylight, toSun);
+    const float3 sky = lerp(SkyRadiance(ray, daylight, toSun), OvercastSky(daylight), 0.62f * wind.w);
     float3 reflected = sky;
     uint width, height;
     depthBuffer.GetDimensions(width, height);

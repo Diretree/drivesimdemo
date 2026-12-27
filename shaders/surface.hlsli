@@ -114,8 +114,8 @@ SurfaceData ReadSurface(VertexOutput input)
                           * saturate(0.73f + tex.r + tex.g) * (1 - smoothstep(0.12f, 0.5f, footprint.x));
         color = asphalt.color * (2.65f + 0.48f * Noise(xz) + tex.g) * float3(1.11f, 1, 0.88f);
         color = lerp(color, float3(0.78f, 0.74f, 0.63f), paint);
-        if (wetRoad > 0) color *= 0.65f;
-        output.material.y = wetRoad > 0 ? 0.4f : asphalt.roughness;
+        color *= lerp(1, 0.65f, wetRoad);
+        output.material.y = lerp(asphalt.roughness, 0.4f, wetRoad);
         output.normal.xyz = normalize(normal + float3(asphalt.slope.x, 0, asphalt.slope.y) * 0.52f);
     } else if (kind == 2 || verge) {
         const float4 tex = cityDetail.Sample(detailSampler, xz / 8) - 0.5f;
@@ -148,7 +148,8 @@ SurfaceData ReadSurface(VertexOutput input)
         output.normal.xyz = normalize(normal + float3(concrete.slope.x, 0, concrete.slope.y) * 0.48f);
         output.material.y = concrete.roughness;
         if (kind == 3 || passage) {
-            color = paving;
+            color = paving * lerp(1, 0.75f, wetRoad);
+            output.material.y = lerp(concrete.roughness, 0.48f, wetRoad);
         } else {
             const Ground asphalt = SampleGround(0, xz / 2.1f);
             float central = smoothstep(-8, -4, centralDistance);
@@ -191,12 +192,25 @@ SurfaceData ReadSurface(VertexOutput input)
             if (wetRoad > 0 && across < 3.86f) {
                 // Вода задерживается в колеях и у обочины. В луже рельеф
                 // асфальта скрыт под тонкой плёнкой, остаётся слабая рябь.
-                const float fill = Noise(xz * 0.63f) + 0.16f * Noise(xz * 2.4f)
-                                 + 0.13f * tracks + 0.16f * dust + 0.10f * tex.g;
-                const float puddle = smoothstep(0.61f, 0.77f, fill);
-                color *= lerp(0.58f, 0.89f, paint);
-                output.material.y = lerp(0.42f, 0.14f, puddle);
-                output.normal.xyz = normalize(normal + float3(tex.b, 0, tex.a) * lerp(0.11f, 0.016f, puddle));
+                const float fill = 0.68f * Noise(xz * 0.81f) + 0.24f * Noise(xz * 2.4f)
+                                 + 0.19f * tracks + 0.22f * dust + 0.14f * tex.g;
+                // Сначала остаются только глубокие участки луж, затем плёнка.
+                const float puddle = smoothstep(0.58f, 0.81f, fill - (1 - wetRoad) * 0.68f) * wetRoad;
+                color *= lerp(1, lerp(0.58f, 0.89f, paint), wetRoad);
+                output.material.y = lerp(output.material.y, 0.42f, wetRoad);
+                output.material.y = lerp(output.material.y, 0.14f, puddle);
+                float2 water = tex.ba * lerp(0.11f, 0.016f, puddle);
+                // Расходящиеся круги от капель. За 32 с фаза делает ровно 64 оборота.
+                if (rain > 0 && puddle > 0) {
+                    float2 cell = xz * 3;
+                    float2 delta = frac(cell) - 0.5f;
+                    float age = frac(rainTime * 2 + Hash(floor(cell)));
+                    float wave = length(delta) - age * 0.45f;
+                    float ripple = sin(wave * 58) * saturate(1 - abs(wave) * 10) * (1 - age);
+                    water += delta * ripple * (0.36f * rain * puddle) * (1 - smoothstep(4, 14, rcp(input.position.w)));
+                }
+                float3 film = normal + float3(water.x, 0, water.y);
+                output.normal.xyz = normalize(lerp(output.normal.xyz, film, wetRoad));
                 // Альфа нормали: 0 — небо, 1 — поверхность, сверх 1 — доля отражения.
                 const float fade = 1 - smoothstep(18, 45, rcp(input.position.w));
                 output.normal.a += puddle * fade;

@@ -89,7 +89,7 @@ struct DriveSimulation::Impl
         return 175 * curve * ratio * traction / 2;
     }
 
-    void Step(DriverInput input)
+    void Step(DriverInput input, float wetness)
     {
         previous = current;
         // При 54 км/ч остаётся четверть парковочного угла (30°).
@@ -136,7 +136,7 @@ struct DriveSimulation::Impl
             const auto velocity = body->getLinearVelocity() + body->getAngularVelocity().cross(arm);
             // Н·м на колесо: при торможении передняя ось нагружается сильнее.
             wheel.Roll(velocity.dot(forward), velocity.dot(right), i < 2 ? drive : 0,
-                       pressure * (i < 2 ? 1150.f : 620.f), i >= 2 && input.handbrake);
+                       pressure * (i < 2 ? 1150.f : 620.f), i >= 2 && input.handbrake, wetness);
             local.q = local.q * PxQuat(wheel.spin, PxVec3(1, 0, 0));
             if (wheel.load <= 0) continue;
             const auto force = normal * wheel.load + forward * wheel.fx + right * wheel.fy;
@@ -292,7 +292,7 @@ void DriveSimulation::Reset()
     s.remainder = s.speed = 0;
     s.current.body = s.start;
     for (auto& wheel : s.current.wheels) wheel = PxTransform(PxIdentity);
-    s.Step({}); // первая поза колёс нужна до начала отрисовки
+    s.Step({}, 0); // первая поза колёс нужна до начала отрисовки
     s.previous = s.current;
 }
 
@@ -309,13 +309,13 @@ bool DriveSimulation::IsReverse() const
     return impl_->reverse;
 }
 
-void DriveSimulation::Advance(float seconds, DriverInput input)
+void DriveSimulation::Advance(float seconds, DriverInput input, float wetness)
 {
     auto& s = *impl_;
     // После паузы на перемещение окна не пытаемся догнать всё пропущенное время.
     s.remainder += std::clamp(seconds, 0.f, 0.1f);
     while (s.remainder >= kStep) {
-        s.Step(input);
+        s.Step(input, std::clamp(wetness, 0.f, 1.f));
         s.remainder -= kStep;
     }
 }
