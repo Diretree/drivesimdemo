@@ -7,7 +7,7 @@ int main()
 {
     dsim::DriveSimulation car;
     const DirectX::XMFLOAT2 house[] = {{-10, 40}, {10, 40}, {10, 50}, {-10, 50}};
-    if (!car.Init({0, 0, 0}, 0) || !car.AddBuilding(house, 10)) return 1;
+    if (!car.Init({0, 0, 0}, 0)) return 1;
     auto drive = [&](int frames, dsim::DriverInput input) {
         for (int i = 0; i < frames; ++i) car.Advance(1.f / 60, input);
         const auto pose = car.GetPose();
@@ -28,6 +28,26 @@ int main()
     car.Reset();
     if (!(drive(150, {.throttle = true, .steer = 0.5f}).x > 1)) return 6;
     car.Reset();
+    // Свободная прямая до добавления стены: торможение с 80 км/ч.
+    constexpr float kSpeed = 80.f / 3.6f;
+    for (int i = 0; i < 15 * 60 && car.GetPose().speed < kSpeed; ++i)
+        car.Advance(1.f / 60, {.throttle = true});
+    const auto cruising = car.GetPose();
+    if (!(cruising.speed >= kSpeed && cruising.gear >= 2)) return 8;
+    for (int i = 0; i < 4 * 60; ++i) {
+        car.Advance(1.f / 60, {.brake = true});
+        const auto pose = car.GetPose();
+        if (i == 0 && cruising.speed - pose.speed > 0.05f) return 9;
+        for (bool skidding : pose.skidding)
+            if (skidding) return 10;
+    }
+    const auto stopped = car.GetPose();
+    const float distance = DirectX::XMVectorGetZ(stopped.body.r[3]) -
+                           DirectX::XMVectorGetZ(cruising.body.r[3]);
+    std::printf("80 km/h to rest: %.2f m\n", distance);
+    if (!(std::abs(stopped.speed) < 0.1f && distance > 24 && distance < 38)) return 11;
+    car.Reset();
+    if (!car.AddBuilding(house, 10)) return 1;
     const auto impact = drive(420, {.throttle = true});
     // Передок упирается в ближнюю грань стены (половина толщины 8 см).
     const float expected = 40 - 0.08f - dsim::DriveSimulation::kFront;

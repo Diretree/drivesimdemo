@@ -1,8 +1,7 @@
 #include "DriveSimulation.h"
-#include "Hatchback.h"
+#include "Wheel.h"
 
 #include <PxPhysicsAPI.h>
-#include <enginedrivetrain/EngineDrivetrain.h>
 
 #include <algorithm>
 #include <cmath>
@@ -11,7 +10,8 @@
 namespace dsim {
 namespace {
 using namespace physx;
-constexpr float kStep = 1.f / 120;
+constexpr float kStep = Wheel::kStep;
+constexpr float kIdle = 85; // рад/с
 
 struct ReleasePhysX
 {
@@ -42,9 +42,11 @@ struct DriveSimulation::Impl
     Owner<PxScene> scene;
     Owner<PxMaterial> material;
     std::vector<Owner<PxRigidStatic>> scenery;
-    bool extension = false;
-    snippetvehicle::EngineDriveVehicle car {};
-    PxVehiclePhysXSimulationContext context;
+    Owner<PxRigidDynamic> body;
+    std::array<Wheel, 4> wheels {};
+    float steer = 0, pressure = 0;
+    float engine = kIdle, shift = 0;
+    int gear = 1;
     PxTransform start;
     struct Snapshot
     {
@@ -55,41 +57,89 @@ struct DriveSimulation::Impl
     float speed = 0;
     bool reverse = false;
 
-    ~Impl()
+    float DriveTorque(bool throttle)
     {
-        if (car.mPhysXState.physxActor.rigidBody) car.destroy();
-        if (extension) PxCloseVehicleExtension();
+        constexpr float kRatios[] = {-3.4f, 0, 3.6f, 2.1f, 1.4f, 1.03f, 0.82f};
+        constexpr float kFinal = 3.9f, kRedline = 660;
+        const float ratio = kRatios[gear + 1] * kFinal;
+        const float axle = (wheels[0].omega + wheels[1].omega) / 2;
+        engine = std::clamp(std::abs(axle * ratio), kIdle, kRedline);
+        const float rpmFraction = engine / kRedline;
+        shift = std::max(0.f, shift - kStep);
+        if (shift > 0) return 0;
+        if (!reverse) {
+            // Пробуксовка ведущих колёс не должна вызывать смену передачи.
+            const float roadFraction = std::abs(speed * ratio) / (kWheelRadius * kRedline);
+            const int next = roadFraction > 0.76f ? std::min(5, gear + 1) :
+                             roadFraction < 0.31f ? std::max(1, gear - 1) : gear;
+            if (next != gear) {
+                gear = next;
+                shift = 0.25f; // разрыв тяги при переключении
+                return 0;
+            }
+        }
+        if (!throttle || engine >= kRedline) return 0;
+        // Пик 175 Н·м на 55% диапазона, открытый дифференциал делит момент поровну.
+        const float curve = rpmFraction < 0.55f ? std::lerp(0.65f, 1.f, rpmFraction / 0.55f) :
+            std::lerp(1.f, 0.78f, (rpmFraction - 0.55f) / 0.45f);
+        // Снижаем тягу вблизи пика продольного сцепления (8–14% буксования).
+        const float direction = reverse ? -1.f : 1.f;
+        const float slip = std::max(direction * wheels[0].slip, direction * wheels[1].slip);
+        const float traction = std::clamp((0.14f - slip) / 0.06f, 0.f, 1.f);
+        return 175 * curve * ratio * traction / 2;
     }
 
     void Step(DriverInput input)
     {
-        auto& command = car.mCommandState;
-        // С клавиатуры ограничиваем скорость руля и уменьшаем угол на ходу.
-        // При 15 м/с (54 км/ч) доступна четверть парковочного угла.
-        const float target = input.steer / (1 + speed * speed / 75.f);
-        const float turn = 3.f * kStep;
-        command.steer += std::clamp(target - command.steer, -turn, turn);
-        command.throttle = input.throttle && !input.brake ? 1.f : 0.f;
-        command.nbBrakes = 2;
-        command.brakes[0] = input.brake ? 1.f : 0.f;
-        command.brakes[1] = input.handbrake ? 1.f : 0.f;
-        // На первой передаче холостые обороты соответствуют примерно 1,9 м/с.
-        // Размыкаем сцепление перед остановкой, иначе мотор тянет сквозь тормоз.
-        car.mTransmissionCommandState.clutch =
-            command.throttle == 0 && std::abs(speed) < 2.2f ? 1.f : 0.f;
-        car.mTransmissionCommandState.targetGear = reverse ? 0u :
-            PxVehicleEngineDriveTransmissionCommandState::eAUTOMATIC_GEAR;
-
         previous = current;
-        car.step(kStep, context);
+        // При 54 км/ч остаётся четверть парковочного угла (30°).
+        const float sensitivity = 1 / (1 + speed * speed / 75.f);
+        const float target = input.steer * (PxPi / 6) * sensitivity;
+        const float turn = 3.f * sensitivity * kStep;
+        steer += std::clamp(target - steer, -turn, turn);
+        // Набор давления за 0,25 с, отпускание за 0,1 с.
+        pressure = std::clamp(pressure + (input.brake ? 4.f : -10.f) * kStep, 0.f, 1.f);
+        const float drive = DriveTorque(input.throttle && !input.brake);
+        const auto& pose = previous.body;
+        const auto down = -pose.q.getBasisVector1();
+        PxRaycastBuffer hits[4];
+        for (int i = 0; i < 4; ++i) {
+            const float x = (i % 2 ? 0.5f : -0.5f) * kTrack;
+            const PxVec3 mount(x, -0.11f, (i < 2 ? 0.5f : -0.5f) * kWheelBase);
+            auto& hit = hits[i];
+            scene->raycast(pose.transform(mount), down, Wheel::kTravel + kWheelRadius, hit);
+            auto& wheel = wheels[i];
+            wheel.Suspend(hit.hasBlock ? hit.block.distance : 0, hit.hasBlock);
+            // Аккерман: радиус траектории уменьшается на смещение внутреннего колеса.
+            const float tangent = i < 2 ? std::tan(steer) : 0;
+            const float yaw = std::atan2(kWheelBase * tangent, kWheelBase - x * tangent);
+            current.wheels[i] = PxTransform(mount - PxVec3(0, Wheel::kTravel - wheel.compression, 0),
+                                             PxQuat(yaw, PxVec3(0, 1, 0)));
+        }
+        Wheel::Stabilize(wheels[0], wheels[1], 14000); // Н/м, передний стабилизатор жёстче
+        Wheel::Stabilize(wheels[2], wheels[3], 10000);
+        for (int i = 0; i < 4; ++i) {
+            auto& wheel = wheels[i];
+            auto& local = current.wheels[i];
+            const auto& hit = hits[i];
+            const auto arm = hit.hasBlock ? hit.block.position - pose.p : PxVec3(0);
+            const auto normal = hit.hasBlock ? hit.block.normal : -down;
+            const auto right = normal.cross(pose.q.rotate(local.q.getBasisVector2())).getNormalized();
+            const auto forward = right.cross(normal);
+            const auto velocity = body->getLinearVelocity() + body->getAngularVelocity().cross(arm);
+            // Н·м на колесо: при торможении передняя ось нагружается сильнее.
+            wheel.Roll(velocity.dot(forward), velocity.dot(right), i < 2 ? drive : 0,
+                       pressure * (i < 2 ? 1150.f : 620.f), i >= 2 && input.handbrake);
+            local.q = local.q * PxQuat(wheel.spin, PxVec3(1, 0, 0));
+            if (wheel.load <= 0) continue;
+            const auto force = normal * wheel.load + forward * wheel.fx + right * wheel.fy;
+            body->addForce(force);
+            body->addTorque(arm.cross(force)); // момент относительно центра масс
+        }
         scene->simulate(kStep);
         scene->fetchResults(true);
-        auto& body = *car.mPhysXState.physxActor.rigidBody;
-        current.body = body.getGlobalPose();
-        speed = body.getLinearVelocity().dot(current.body.q.getBasisVector2());
-        for (int i = 0; i < 4; ++i) {
-            current.wheels[i] = car.mBaseState.wheelLocalPoses[i].localPose;
-        }
+        current.body = body->getGlobalPose();
+        speed = body->getLinearVelocity().dot(current.body.q.getBasisVector2());
     }
 };
 
@@ -118,33 +168,19 @@ bool DriveSimulation::Init(DirectX::XMFLOAT3 start, float yaw)
     s.scene->addActor(*ground);
     s.scenery.push_back(std::move(ground));
 
-    s.extension = PxInitVehicleExtension(*s.foundation);
-    if (!s.extension) return false;
-    ConfigureHatchback(s.car);
-    if (!s.car.initialize(*s.physics, PxCookingParams(s.physics->getTolerancesScale()),
-                          *s.material, snippetvehicle::EngineDriveVehicle::eDIFFTYPE_MULTIWHEELDRIVE)) {
-        return false;
-    }
-    // Пример SDK создаёт формы без флагов. В столкновениях участвует кузов,
-    // а контакт шин с дорогой уже обрабатывают компоненты подвески.
-    auto& body = *s.car.mPhysXState.physxActor.rigidBody;
-    PxShape* shapes[5];
-    const auto count = body.getShapes(shapes, 5);
-    bool foundBox = false;
-    for (PxU32 i = 0; i < count; ++i) {
-        if (shapes[i]->getGeometry().getType() == PxGeometryType::eBOX) {
-            shapes[i]->setFlag(PxShapeFlag::eSIMULATION_SHAPE, true);
-            foundBox = true;
-        }
-    }
-    if (!foundBox) return false;
     s.start = PxTransform(PxVec3(start.x, start.y + kRideHeight, start.z), PxQuat(yaw, PxVec3(0, 1, 0)));
-    s.car.setUpActor(*s.scene, s.start, "Vesta SW Cross");
-    s.context.setToDefault();
-    s.context.frame = s.car.mBaseParams.frame;
-    s.context.gravity = desc.gravity;
-    s.context.physxScene = s.scene.get();
-    s.context.physxActorUpdateMode = PxVehiclePhysXActorUpdateMode::eAPPLY_ACCELERATION;
+    s.body.reset(s.physics->createRigidDynamic(s.start));
+    if (!s.body) return false;
+    s.body->setMass(Wheel::kMass);
+    s.body->setMassSpaceInertiaTensor(PxVec3(2200, 2550, 595)); // оценка по габаритам, кг·м²
+    constexpr float kHalfHeight = (kRoof - kClearance) / 2;
+    constexpr float kCenterY = kClearance + kHalfHeight - kRideHeight;
+    const PxBoxGeometry box(kWidth / 2, kHalfHeight, (kFront + kRear) / 2);
+    auto* shape = PxRigidActorExt::createExclusiveShape(*s.body, box, *s.material);
+    if (!shape) return false;
+    shape->setLocalPose(PxTransform(PxVec3(0, kCenterY, (kFront - kRear) / 2)));
+    shape->setFlag(PxShapeFlag::eSCENE_QUERY_SHAPE, false);
+    s.scene->addActor(*s.body);
     Reset();
     return true;
 }
@@ -176,27 +212,27 @@ bool DriveSimulation::AddBuilding(std::span<const DirectX::XMFLOAT2> ring, float
 void DriveSimulation::Reset()
 {
     auto& s = *impl_;
-    auto& body = *s.car.mPhysXState.physxActor.rigidBody->is<PxRigidDynamic>();
+    auto& body = *s.body;
     body.setGlobalPose(s.start);
     body.setLinearVelocity(PxVec3(0));
     body.setAngularVelocity(PxVec3(0));
-    s.car.mBaseState.setToDefault();
-    s.car.mCommandState.setToDefault();
-    auto& drive = s.car.mEngineDriveState;
-    drive.setToDefault();
-    drive.gearboxState.currentGear = drive.gearboxState.targetGear =
-        s.car.mEngineDriveParams.gearBoxParams.neutralGear + 1;
+    s.wheels = {};
+    s.steer = s.pressure = s.shift = 0;
+    s.gear = 1;
     s.reverse = false;
     s.remainder = s.speed = 0;
     s.current.body = s.start;
     for (auto& wheel : s.current.wheels) wheel = PxTransform(PxIdentity);
-    s.Step({.brake = true}); // первая поза колёс нужна до начала отрисовки
+    s.Step({}); // первая поза колёс нужна до начала отрисовки
     s.previous = s.current;
 }
 
 void DriveSimulation::ToggleReverse()
 {
-    if (std::abs(impl_->speed) < 0.5f) impl_->reverse = !impl_->reverse;
+    if (std::abs(impl_->speed) >= 0.5f) return;
+    impl_->reverse = !impl_->reverse;
+    impl_->gear = impl_->reverse ? -1 : 1;
+    impl_->shift = 0;
 }
 
 bool DriveSimulation::IsReverse() const
@@ -223,18 +259,15 @@ CarPose DriveSimulation::GetPose() const
     pose.body = Interpolate(s.previous.body, s.current.body, t);
     for (size_t i = 0; i < pose.wheels.size(); ++i) {
         pose.wheels[i] = Interpolate(s.previous.wheels[i], s.current.wheels[i], t) * pose.body;
-        const auto& state = s.car.mBaseState;
-        const auto& slip = state.tireSlipStates[i].slips;
+        const auto& wheel = s.wheels[i];
         // Пороги для визуального эффекта: скольжение больше 25% или увод
         // около 10 градусов. На парковочной скорости следов не оставляем.
-        pose.skidding[i] = state.tireGripStates[i].load > 0 && std::abs(s.speed) > 2.f &&
-            (std::abs(slip[PxVehicleTireDirectionModes::eLONGITUDINAL]) > 0.25f ||
-             std::abs(slip[PxVehicleTireDirectionModes::eLATERAL]) > 0.18f);
+        pose.skidding[i] = wheel.load > 0 && std::abs(s.speed) > 2.f &&
+            (std::abs(wheel.slip) > 0.25f || std::abs(wheel.angle) > 0.18f);
     }
     pose.speed = s.speed;
-    pose.rpm = s.car.mEngineDriveState.engineState.rotationSpeed * (60 / PxTwoPi);
-    pose.gear = int(s.car.mEngineDriveState.gearboxState.currentGear)
-              - int(s.car.mEngineDriveParams.gearBoxParams.neutralGear);
+    pose.rpm = s.engine * (60 / PxTwoPi);
+    pose.gear = s.shift > 0 ? 0 : s.gear;
     return pose;
 }
 

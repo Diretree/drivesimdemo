@@ -89,29 +89,22 @@ FetchContent_Declare(physxsdk
     URL https://codeload.github.com/NVIDIA-Omniverse/PhysX/tar.gz/f87feb8a733d81fe168e427656bdcc11be104187
     URL_HASH SHA256=aff4f9f48ee18130bac6083d46bb712c46f9431b107c9f46eb08510823982424
     SOURCE_SUBDIR physx)
-function(add_vehicle_sdk)
+function(add_physx_sdk)
     # SDK задаёт /std:c++14 и /WX. Ограничиваем стандарт этой областью:
     # в C++20 побитовые операции его enum вызывают C5054.
     set(CMAKE_CXX_STANDARD 14)
     set(PX_GENERATE_GPU_PROJECTS OFF)
     set(PX_GENERATE_STATIC_LIBRARIES ON)
     FetchContent_MakeAvailable(physxsdk)
-    set(vehicle_dir "${physxsdk_SOURCE_DIR}/physx/snippets/snippetvehiclecommon")
-    add_library(vehicle_sdk STATIC
-        "${vehicle_dir}/base/Base.cpp"
-        "${vehicle_dir}/physxintegration/PhysXIntegration.cpp"
-        "${vehicle_dir}/enginedrivetrain/EngineDrivetrain.cpp")
-    target_include_directories(vehicle_sdk SYSTEM PUBLIC "${vehicle_dir}")
-    target_compile_definitions(vehicle_sdk PUBLIC PX_PHYSX_STATIC_LIB)
-    target_link_libraries(vehicle_sdk PUBLIC physx_lib)
 endfunction()
-add_vehicle_sdk()
+add_physx_sdk()
 add_library(driving STATIC
     src/Engine/Physics/DriveSimulation.cpp
-    src/Engine/Physics/Hatchback.cpp)
+    src/Engine/Physics/Wheel.h)
 target_include_directories(driving PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_options(driving PRIVATE /W4 /utf-8)
-target_link_libraries(driving PRIVATE vehicle_sdk)
+target_compile_definitions(driving PRIVATE PX_PHYSX_STATIC_LIB)
+target_link_libraries(driving PRIVATE physx_lib)
 target_link_libraries(dsim PRIVATE driving)
 
 # Библиотеки Windows SDK:
