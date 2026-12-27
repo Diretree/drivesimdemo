@@ -37,19 +37,28 @@ void Limb(dsim::Mesh& mesh, XMVECTOR a, XMVECTOR b, float base, float tip, int s
 
 // Двусторонняя веточка. Нормали направляем от центра пучка к краям,
 // чтобы освещение не выдавало плоские прямоугольники.
-void Sprig(dsim::Mesh& mesh, XMVECTOR root, XMVECTOR dir, float angle, float length)
+void Sprig(dsim::Mesh& mesh, XMVECTOR root, XMVECTOR dir, float angle, float length, bool folded)
 {
     const auto x = XMVector3Normalize(XMVector3Cross(dir, g_XMIdentityR1));
     const auto side = x * std::cos(angle) + XMVector3Cross(dir, x) * std::sin(angle);
     const auto top = root + dir * length;
     const auto w = side * (0.50f * length);
-    const auto k = mesh.GetVertexCount();
-    Vertex(mesh, root - w, dir - side, 0, 0);
-    Vertex(mesh, root + w, dir + side, 1, 0);
-    Vertex(mesh, top + w, dir + side, 1, 1);
-    Vertex(mesh, top - w, dir - side, 0, 1);
+    // Вблизи сгибаем две половины вокруг черенка, сохраняя его точку крепления.
+    // На дальнем плане тот же рисунок занимает лишь два треугольника на сторону.
+    const auto fold = XMVector3Cross(dir, side) * (folded ? 0.21f * length : 0.f);
     auto& indices = mesh.GetIndices();
-    indices.insert(indices.end(), {k,k+1,k+2, k,k+2,k+3, k,k+2,k+1, k,k+3,k+2});
+    const int panels = folded ? 2 : 1;
+    for (int i = 0; i <= panels; ++i) {
+        const float u = static_cast<float>(i) / panels;
+        const float s = 2 * u - 1;
+        const auto offset = w * s + fold * std::abs(s);
+        const auto normal = dir + side * (0.65f * s);
+        const auto k = mesh.GetVertexCount();
+        Vertex(mesh, root + offset, normal, u, 0);
+        Vertex(mesh, top + offset, normal, u, 1);
+        if (i == panels) break;
+        indices.insert(indices.end(), {k,k+2,k+3, k,k+3,k+1, k,k+3,k+2, k,k+1,k+3});
+    }
 }
 } // namespace
 
@@ -87,7 +96,8 @@ void BuildTree(dsim::Mesh& wood, dsim::Mesh& forks, dsim::Mesh& crown, dsim::Mes
                     + lateral * std::sin(a) + trunk(1.7f * unit(rng) - (birch ? 1.45f : 0.32f)));
                 const auto root = XMVectorLerp(elbow, tip, 0.35f + 0.65f * unit(rng));
                 const float roll = unit(rng) * XM_PI;
-                Sprig(j < 4 ? crown : detail, root, dir, roll, 0.70f + unit(rng) * 0.58f);
+                const bool close = j >= 4;
+                Sprig(close ? detail : crown, root, dir, roll, 0.70f + unit(rng) * 0.58f, close);
             }
         }
     }
@@ -107,7 +117,7 @@ void BuildShrub(dsim::Mesh& mesh)
         const auto dir = XMVector3Normalize(axis * (radius + 0.1f)
             + XMVector3Cross(axis, g_XMIdentityR1) * (unit(rng) - 0.5f)
             + g_XMIdentityR1 * (unit(rng) - 0.18f));
-        Sprig(mesh, root, dir, roll, 0.34f + unit(rng) * 0.35f);
+        Sprig(mesh, root, dir, roll, 0.34f + unit(rng) * 0.35f, true);
     }
 }
 

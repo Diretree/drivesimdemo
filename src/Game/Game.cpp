@@ -748,7 +748,7 @@ bool Game::BuildCityScene(dsim::CityBlock& block)
 
     // --- 6. Озеленение и уличная мебель ---
     dsim::LogWrite(dsim::LogLevel::Info, std::format("Instanced building shells: {}", boxCount));
-    if (!AddStreetDetails(block, box) || !AddCrossing(box, kBoulevardY)) return false;
+    if (!AddStreetDetails(block, box, roads) || !AddCrossing(box, kBoulevardY)) return false;
 
     dsim::LogWrite(dsim::LogLevel::Info, std::format(
         "City: {} buildings (including stage), {} green areas, {} boulevards, "

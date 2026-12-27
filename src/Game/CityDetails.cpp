@@ -480,7 +480,8 @@ void Game::UpdateTireMarks(const dsim::CarPose& pose)
     }
 }
 
-bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box)
+bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
+                            const std::vector<const dsim::Mesh*>& roads)
 {
     using namespace DirectX;
     // Направление скамьи в данных отсутствует. Разворачиваем сиденьем
@@ -555,21 +556,27 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box)
     };
     size_t poplars = 0;
     size_t birches = 0;
-    const auto plant = [&](Point p, bool roadside = false) {
+    struct TreePlacement { size_t tree, first, end; };
+    std::vector<TreePlacement> roadsideTrees;
+    const auto freeForTree = [&](Point p, size_t ignore) {
         // Проезжая часть с тротуарами занимает по 7 м с каждой стороны.
-        if (NearLine(p, block.boulevards, 8.5f) || NearLine(p, block.paths, 2.2f)) return;
+        if (NearLine(p, block.boulevards, 8.5f) || NearLine(p, block.paths, 2.2f)) return false;
         for (const auto& building : block.buildings) {
-            if (InPolygon(p, building.footprint, 4)) return;
+            if (InPolygon(p, building.footprint, 4)) return false;
         }
         for (const auto& bench : block.benches) {
-            if (DistanceSq(p, {bench.x, bench.z}) < 4) return;
+            if (DistanceSq(p, {bench.x, bench.z}) < 4) return false;
         }
-        for (Point other : trees) {
-            if (DistanceSq(p, other) < 25) return; // хотя бы 5 м между стволами
+        for (size_t i = 0; i < trees.size(); ++i) {
+            if (i != ignore && DistanceSq(p, trees[i]) < 25) return false; // хотя бы 5 м между стволами
         }
         // Открытые места перед сценой и входом «Восхода».
-        if (p.x > 78 && p.x < 103 && p.y > 37 && p.y < 55) return;
-        if (p.x > 417 && p.x < 465 && p.y > -431 && p.y < -400) return;
+        if (p.x > 78 && p.x < 103 && p.y > 37 && p.y < 55) return false;
+        if (p.x > 417 && p.x < 465 && p.y > -431 && p.y < -400) return false;
+        return true;
+    };
+    const auto plant = [&](Point p, bool roadside = false) {
+        if (!freeForTree(p, trees.size())) return;
         trees.push_back(p);
         const float size = 0.75f + 0.55f * unit(random);
         const float tone = unit(random);
@@ -595,10 +602,12 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box)
                                       0.29f + tone * 0.11f, 0.041f, 1});
             const dsim::Material bark(roadside ? Surface::kBark : Surface::kBirch,
                                       {0.135f, 0.105f, 0.076f, 1});
+            const size_t first = renderObjects_.size();
             renderObjects_.push_back({tree.trunk, world, bark, 1600});
             renderObjects_.push_back({tree.forks, world, bark, 110});
             renderObjects_.push_back({tree.canopy, world, green, 1600});
             renderObjects_.push_back({tree.twigs, world, green, 95});
+            if (roadside) roadsideTrees.push_back({trees.size() - 1, first, renderObjects_.size()});
             return;
         }
         const Assembly tree {renderObjects_, box, placement};
@@ -659,6 +668,19 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box)
             if (park || unit(random) < 0.12f) plant(p);
         }
     }
+    // Сдвигаем только уже расставленные тополя: генерация дворов и фонарей
+    // не зависит от того, удалось ли найти место для нового положения ствола.
+    for (const auto& entry : roadsideTrees) {
+        auto& p = trees[entry.tree];
+        const Point shifted {p.x + 1.85f * std::sin(2.31f*p.x + p.y),
+                             p.y + 0.92f * std::cos(p.x + 1.73f*p.y)};
+        if (nearAccess(shifted, 2) || !freeForTree(shifted, entry.tree) ||
+            DistanceSq(shifted, Closest(shifted, kTrailStart, kTrailEnd)) < 2.25f) continue;
+        const auto move = XMMatrixTranslation(shifted.x - p.x, 0, shifted.y - p.y);
+        for (size_t i = entry.first; i < entry.end; ++i)
+            renderObjects_[i].world = renderObjects_[i].world * move;
+        p = shifted;
+    }
     auto grass = std::make_unique<dsim::Mesh>();
     auto blades = std::make_unique<dsim::Mesh>();
     auto bush = std::make_unique<dsim::Mesh>();
@@ -672,6 +694,13 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box)
     // Газон вдоль южной аллеи. У трёхметровых дорожек оставляем запас
     // под радиус куста или пучка травы. Разрывы сохраняют подходы к зебре.
     size_t patches = 0, shrubs = 0;
+    const auto addGrass = [&](const XMMATRIX& world, float dry) {
+        const dsim::Material grassColor(Surface::kBlade,
+            {0.095f + 0.14f*dry, 0.24f + 0.07f*dry, 0.045f, 1});
+        renderObjects_.push_back({patch, world, grassColor, 48});
+        renderObjects_.push_back({fine, world, grassColor, kFineGrassRange});
+        ++patches;
+    };
     for (float x = -132; x < 135; x += 0.88f) {
         const float alley = -15.16f - 0.147f * (x - 24.48f);
         for (int row = 0; row < 7; ++row) {
@@ -691,12 +720,61 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box)
                 renderObjects_.push_back({shrub, world, leafy({0.12f, 0.28f + unit(lawn)*0.12f, 0.038f, 1}), 175});
                 ++shrubs;
             } else {
-                const float dry = unit(lawn);
-                const dsim::Material grassColor(Surface::kBlade,
-                    {0.095f + 0.14f*dry, 0.24f + 0.07f*dry, 0.045f, 1});
-                renderObjects_.push_back({patch, world, grassColor, 48});
-                renderObjects_.push_back({fine, world, grassColor, kFineGrassRange});
-                ++patches;
+                addGrass(world, unit(lawn));
+            }
+        }
+    }
+    // По другую сторону аллеи и в промежутках между тополями — нерегулярные
+    // группы. Оставляем свободными дорожки, срезанный угол и подходы к зданиям.
+    for (float x = -132; x < 135; x += 0.84f) {
+        const float alley = -15.16f - 0.147f * (x - 24.48f);
+        for (float z : {-5.2f, -4.25f, -3.4f, -2.55f, 9.1f, 10.f}) {
+            const float density = 0.65f + 0.24f * std::sin(x * 0.53f + z * 0.7f);
+            if (unit(lawn) > density) continue;
+            const Point p {x + unit(lawn)*0.6f, alley + z + (unit(lawn)-0.5f)*0.42f};
+            if (NearLine(p, block.paths, 2.4f) || NearLine(p, block.boulevards, 7.9f) ||
+                nearAccess(p, 1) || DistanceSq(p, Closest(p, kTrailStart, kTrailEnd)) < 1.44f) continue;
+            if (std::any_of(block.buildings.begin(), block.buildings.end(),
+                    [&](const auto& building) { return InPolygon(p, building.footprint, 1.5f); })) continue;
+            const float scale = 0.76f + 0.3f * unit(lawn);
+            const auto world = XMMatrixScaling(scale, scale, scale) * XMMatrixRotationY(unit(lawn)*XM_2PI)
+                             * XMMatrixTranslation(p.x, 0, p.y);
+            addGrass(world, unit(lawn));
+        }
+    }
+
+    // Правая обочина: в CreateBoulevard каждый четырёхугольник хранит
+    // по две вершины в начале и конце. UV задают расстояние вдоль и поперёк.
+    // Берём только обычную полосу 4,1–6,5 м, без въездов и скосов.
+    for (const auto* road : roads) {
+        const auto& vertices = road->GetVertices();
+        for (size_t i = 0; i + 3 < vertices.size(); i += 4) {
+            const auto* v = &vertices[i];
+            const float begin = v[0].uv.x * 8, end = v[2].uv.x * 8;
+            if (end < kBankStation + 18 || begin > kBankStation + 335) continue;
+            const auto offset = [&](int j) { return (v[j].uv.y - 0.5f) * 14; };
+            if (std::abs(offset(0)-4.1f) > 0.01f || std::abs(offset(1)-6.5f) > 0.01f ||
+                std::abs(offset(3)-6.5f) > 0.01f) continue;
+            const auto normal = XMLoadFloat3(&v[0].normal);
+            const auto tilt = XMMatrixRotationAxis(XMVector3Cross(g_XMIdentityR1, normal),
+                                                    std::acos(std::clamp(v[0].normal.y, -1.f, 1.f)));
+            for (float station = begin + 0.85f; station < end - 0.8f; station += 0.94f) {
+                if (station < kBankStation + 18 || station > kBankStation + 335) continue;
+                if (std::any_of(std::begin(kAccesses), std::end(kAccesses), [&](const auto& access) {
+                    return access.right && station > access.begin - dsim::RoadAccess::kRamp - 1 &&
+                           station < access.end + dsim::RoadAccess::kRamp + 1;
+                })) continue;
+                const float t = (station - begin) / (end - begin);
+                const auto inner = XMVectorLerp(XMLoadFloat3(&v[0].position), XMLoadFloat3(&v[2].position), t);
+                const auto outer = XMVectorLerp(XMLoadFloat3(&v[1].position), XMLoadFloat3(&v[3].position), t);
+                for (float side : {0.31f, 0.69f}) {
+                    if (unit(lawn) < 0.24f) continue;
+                    const auto center = XMVectorLerp(inner, outer, side + (unit(lawn)-0.5f)*0.08f);
+                    if (NearLine({XMVectorGetX(center), XMVectorGetZ(center)}, block.paths, 2.3f)) continue;
+                    const auto world = XMMatrixScaling(0.82f, 0.62f, 0.82f) * XMMatrixRotationY(unit(lawn)*XM_2PI)
+                                     * tilt * XMMatrixTranslationFromVector(center);
+                    addGrass(world, unit(lawn));
+                }
             }
         }
     }

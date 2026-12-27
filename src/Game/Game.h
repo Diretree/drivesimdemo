@@ -161,7 +161,8 @@ private:
     bool BuildCityScene(dsim::CityBlock& block);
     bool AddBuildingDetails(const dsim::CityBuilding& building, float height, const dsim::Mesh* box);
     void AddStage(const dsim::CityGreenArea& area, const dsim::Mesh* box, float height);
-    bool AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box);
+    bool AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
+                          const std::vector<const dsim::Mesh*>& roads);
     bool AddCrossing(const dsim::Mesh* box, float roadY);
     void UpdateStreetLights(const FrameConstants& frame);
     // Демо-сцена M2–M7: земля 200×200, кубы, сферы, куб из файла .dsmesh.
