@@ -31,6 +31,7 @@ struct SurfaceData
     float4 albedo : SV_Target0;
     float4 normal : SV_Target1;
     float4 material : SV_Target2;
+    float reactive : SV_Target3;
 };
 
 // Сглаживание границ на ширину пикселя: разметка и рамы не должны
@@ -93,6 +94,8 @@ SurfaceData ReadSurface(VertexOutput input)
     float3 color = input.color.rgb;
     float emission = 0;
     const uint kind = (uint)input.surface.x; // dsim::Surface
+    // Машина, новые следы шин и геометрия, которую деформирует ветер.
+    output.reactive = (input.surface.y < 0 || kind == 11 || (kind >= 22 && kind <= 25)) ? 1 : 0;
     const float2 xz = input.worldPosition.xz;
     const float2 metres = input.uv * 8; // масштаб из MeshFactory
     const float2 footprint = fwidth(metres);

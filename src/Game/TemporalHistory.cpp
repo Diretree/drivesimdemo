@@ -57,13 +57,13 @@ void TemporalHistory::Resize(dsim::gfx::Device& device)
 ID3D11ShaderResourceView* TemporalHistory::Resolve(dsim::gfx::Device& device,
     ID3D11VertexShader* fullscreen, ID3D11RasterizerState* rasterizer,
     ID3D11DepthStencilState* depth, const DirectX::XMMATRIX& viewProjection,
-    DirectX::XMFLOAT2 jitter)
+    DirectX::XMFLOAT2 jitter, bool debugMask)
 {
     DirectX::XMFLOAT4X4 current;
     DirectX::XMStoreFloat4x4(&current, viewProjection);
     struct Constants {
         DirectX::XMMATRIX currentToPrevious;
-        float offsetX, offsetY, weight, padding;
+        float offsetX, offsetY, weight, debugMask;
     };
     // Clip текущего кадра -> мир -> стабильный clip предыдущего кадра.
     const auto previousMatrix = DirectX::XMLoadFloat4x4(&previous_);
@@ -71,7 +71,7 @@ ID3D11ShaderResourceView* TemporalHistory::Resolve(dsim::gfx::Device& device,
         ? DirectX::XMMatrixInverse(nullptr, viewProjection) * previousMatrix
         : DirectX::XMMatrixIdentity();
     const Constants data {transform, jitter.x / device.Width(), jitter.y / device.Height(),
-                          valid_ ? 0.85f : 0.0f, 0};
+                          valid_ ? 0.85f : 0.0f, debugMask ? 1.f : 0.f};
     constants_.Update(&data, sizeof(data));
     const unsigned int next = 1 - previousIndex_;
     auto* context = device.Context();
@@ -88,8 +88,10 @@ ID3D11ShaderResourceView* TemporalHistory::Resolve(dsim::gfx::Device& device,
     context->PSSetShaderResources(2, 2, sources);
     auto* currentDepth = device.GeometryDepthView();
     auto* previousDepth = depthViews_[previousIndex_].Get();
+    auto* reactiveMask = device.TemporalMaskView();
     context->PSSetShaderResources(5, 1, &currentDepth);
     context->PSSetShaderResources(8, 1, &previousDepth);
+    context->PSSetShaderResources(9, 1, &reactiveMask);
     auto* sampler = device.PostSampler();
     context->PSSetSamplers(2, 1, &sampler);
     auto* buffer = constants_.Get();
@@ -104,6 +106,7 @@ ID3D11ShaderResourceView* TemporalHistory::Resolve(dsim::gfx::Device& device,
     context->PSSetShaderResources(2, 2, empty);
     context->PSSetShaderResources(5, 1, empty);
     context->PSSetShaderResources(8, 1, empty);
+    context->PSSetShaderResources(9, 1, empty);
     previousIndex_ = next;
     previous_ = current;
     valid_ = true;

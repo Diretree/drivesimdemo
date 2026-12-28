@@ -18,7 +18,7 @@ public:
     ID3D11ShaderResourceView* Resolve(dsim::gfx::Device& device,
         ID3D11VertexShader* fullscreen, ID3D11RasterizerState* rasterizer,
         ID3D11DepthStencilState* depth, const DirectX::XMMATRIX& viewProjection,
-        DirectX::XMFLOAT2 jitter);
+        DirectX::XMFLOAT2 jitter, bool debugMask);
 
 private:
     dsim::gfx::PixelShader shader_;

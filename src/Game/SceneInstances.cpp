@@ -130,6 +130,9 @@ bool Game::InitInstances()
             { m.pbr.metallic, m.pbr.roughness, m.specularStrength, m.shininess },
             { static_cast<float>(m.surface), XMMatrixIsIdentity(object.world) ? 0.0f : 1.0f, 0, m.pbr.coat }
         };
+        // Отрицательное значение зарезервировано для частей машины:
+        // остальные значения surface.y у неё не используются.
+        if (object.carNode >= 0) object.instance.surface.y = -1.f;
         // Координата разметки совпадает с центром понижений с обеих сторон.
         if (m.surface == dsim::Surface::kRoad) {
             object.instance.surface.z = kCrossing;

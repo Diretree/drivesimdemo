@@ -19,6 +19,7 @@ bool Device::Init(const DeviceConfig& config)
 {
     window_ = config.window;
     vsync_ = config.vsync;
+    temporalMaskEnabled_ = config.temporalMask;
 
     // Если размеры не заданы — берём фактическую клиентскую область:
     // окно с рамкой меньше запрошенного внешнего размера.
@@ -45,6 +46,7 @@ bool Device::Init(const DeviceConfig& config)
     CreateNormalBuffer();
     CreateAmbientBuffer();
     CreateMaterialBuffers();
+    if (temporalMaskEnabled_) CreateTemporalMask();
     CreateSsaoBuffer();
     CreateDepthStencilState();
     return true;
@@ -371,6 +373,28 @@ void Device::CreateMaterialBuffers()
     }
 }
 
+void Device::CreateTemporalMask()
+{
+    D3D11_TEXTURE2D_DESC desc {};
+    desc.Width = width_;
+    desc.Height = height_;
+    desc.MipLevels = 1;
+    desc.ArraySize = 1;
+    desc.Format = DXGI_FORMAT_R8_UNORM;
+    desc.SampleDesc.Count = 1;
+    desc.Usage = D3D11_USAGE_DEFAULT;
+    desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    ID3D11Texture2D* texture = nullptr;
+    DSIM_REQUIRE(device_->CreateTexture2D(&desc, nullptr, &texture));
+    temporalMask_.Attach(texture);
+    ID3D11RenderTargetView* target = nullptr;
+    DSIM_REQUIRE(device_->CreateRenderTargetView(texture, nullptr, &target));
+    temporalMaskTarget_.Attach(target);
+    ID3D11ShaderResourceView* view = nullptr;
+    DSIM_REQUIRE(device_->CreateShaderResourceView(texture, nullptr, &view));
+    temporalMaskView_.Attach(view);
+}
+
 void Device::CreateDepthStencilState()
 {
     // Состояние depth-stencil ВКЛЮЧАЕТ depth test. Это отдельный объект от
@@ -429,6 +453,7 @@ void Device::BeginFrame(const float clearColor[4], bool hdrScene)
     for (const auto& materialTarget : materialTargets_) {
         context_->ClearRenderTargetView(materialTarget.Get(), noNormal);
     }
+    if (temporalMaskEnabled_) context_->ClearRenderTargetView(temporalMaskTarget_.Get(), noNormal);
     context_->ClearDepthStencilView(depthStencilView_.Get(),
                                     D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL,
                                     /*Depth=*/1.0f, /*Stencil=*/0);
@@ -437,8 +462,9 @@ void Device::BeginFrame(const float clearColor[4], bool hdrScene)
 void Device::BeginGeometry()
 {
     // G-buffer: albedo, нормаль и параметры материала. Глубина — отдельно.
-    ID3D11RenderTargetView* targets[] = { materialTargets_[0].Get(), normalTarget_.Get(), materialTargets_[1].Get() };
-    context_->OMSetRenderTargets(ARRAYSIZE(targets), targets, depthStencilView_.Get());
+    ID3D11RenderTargetView* targets[] = { materialTargets_[0].Get(), normalTarget_.Get(),
+                                          materialTargets_[1].Get(), temporalMaskTarget_.Get() };
+    context_->OMSetRenderTargets(temporalMaskEnabled_ ? 4 : 3, targets, depthStencilView_.Get());
 }
 
 void Device::BeginLighting()
@@ -604,6 +630,9 @@ void Device::Resize(uint32_t width, uint32_t height)
         materialTargets_[i].Reset();
         materialBuffers_[i].Reset();
     }
+    temporalMaskView_.Reset();
+    temporalMaskTarget_.Reset();
+    temporalMask_.Reset();
     ssaoView_.Reset();
     ssaoTarget_.Reset();
     ssaoBuffer_.Reset();
@@ -621,6 +650,7 @@ void Device::Resize(uint32_t width, uint32_t height)
     CreateNormalBuffer();
     CreateAmbientBuffer();
     CreateMaterialBuffers();
+    if (temporalMaskEnabled_) CreateTemporalMask();
     CreateSsaoBuffer();
 
     LogWrite(LogLevel::Info, std::format("Swap chain resized: {}x{}", width_, height_));
@@ -644,6 +674,9 @@ void Device::Shutdown()
         materialTargets_[i].Reset();
         materialBuffers_[i].Reset();
     }
+    temporalMaskView_.Reset();
+    temporalMaskTarget_.Reset();
+    temporalMask_.Reset();
     ssaoView_.Reset();
     ssaoTarget_.Reset();
     ssaoBuffer_.Reset();

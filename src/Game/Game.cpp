@@ -115,6 +115,7 @@ bool Game::OnInit()
     profileSchool_ = commandLine.find(L"--profile-school") != std::wstring::npos;
     fullShadowGeometry_ = commandLine.find(L"--full-shadow-geometry") != std::wstring::npos;
     experimentalTaa_ = commandLine.find(L"--experimental-taa") != std::wstring::npos;
+    temporalMaskDebug_ = experimentalTaa_ && commandLine.find(L"--temporal-mask-debug") != std::wstring::npos;
     profiling_ = profileTrees_ || profileSchool_ || commandLine.find(L"--profile-city") != std::wstring::npos;
     profileDrive_ = !profiling_ && commandLine.find(L"--profile-drive") != std::wstring::npos;
     profile1440_ = profileTrees_ || profileSchool_ ||
@@ -234,6 +235,7 @@ bool Game::InitGraphics()
     dsim::gfx::DeviceConfig deviceConfig {};
     deviceConfig.window = MainWindow().Handle();
     deviceConfig.vsync = !profile1440_ || profileVsync_;
+    deviceConfig.temporalMask = experimentalTaa_;
     if (profile1440_) {
         deviceConfig.width = 2560;
         deviceConfig.height = 1440;
@@ -1346,7 +1348,8 @@ void Game::OnRender()
             ID3D11ShaderResourceView* scene = device_.HdrSceneView();
             if (temporalActive) {
                 scene = temporalHistory_.Resolve(device_, shadowDebugVertexShader_.Get(),
-                    rasterizerSolid_.Get(), debugDepthState_.Get(), stableViewProjection, jitter);
+                    rasterizerSolid_.Get(), debugDepthState_.Get(), stableViewProjection, jitter,
+                    temporalMaskDebug_);
             }
             DrawPostProcess(scene);
             if (frameConstants.rain > 0 && !debugNormals_) DrawRain();

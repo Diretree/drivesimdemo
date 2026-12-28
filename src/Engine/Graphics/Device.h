@@ -27,6 +27,7 @@ struct DeviceConfig
     uint32_t width = 0;    // если 0 — берём клиентскую область окна
     uint32_t height = 0;
     bool vsync = true;     // синхронизация Present с частотой монитора
+    bool temporalMask = false; // отдельный G-buffer только для эксперимента TAA
 };
 
 class Device
@@ -88,6 +89,7 @@ public:
     [[nodiscard]] ID3D11ShaderResourceView* SsaoView() const { return ssaoView_.Get(); }
     [[nodiscard]] ID3D11ShaderResourceView* AmbientView() const { return ambientView_.Get(); }
     [[nodiscard]] ID3D11ShaderResourceView* MaterialDataView(uint32_t index) const { return materialViews_[index].Get(); }
+    [[nodiscard]] ID3D11ShaderResourceView* TemporalMaskView() const { return temporalMaskView_.Get(); }
 
 private:
     bool CreateDevice();
@@ -100,6 +102,7 @@ private:
     void CreateNormalBuffer();
     void CreateAmbientBuffer();
     void CreateMaterialBuffers();
+    void CreateTemporalMask();
     void CreateSsaoBuffer();
     void CreateDepthStencilState();
 
@@ -133,6 +136,9 @@ private:
     std::array<ComPtr<ID3D11Texture2D>, 2> materialBuffers_;
     std::array<ComPtr<ID3D11RenderTargetView>, 2> materialTargets_;
     std::array<ComPtr<ID3D11ShaderResourceView>, 2> materialViews_;
+    ComPtr<ID3D11Texture2D> temporalMask_;
+    ComPtr<ID3D11RenderTargetView> temporalMaskTarget_;
+    ComPtr<ID3D11ShaderResourceView> temporalMaskView_;
     ComPtr<ID3D11Texture2D> ssaoBuffer_;
     ComPtr<ID3D11RenderTargetView> ssaoTarget_;
     ComPtr<ID3D11ShaderResourceView> ssaoView_;
@@ -146,6 +152,7 @@ private:
     uint32_t width_ = 0;
     uint32_t height_ = 0;
     bool vsync_ = true;
+    bool temporalMaskEnabled_ = false;
 };
 
 } // namespace dsim::gfx
