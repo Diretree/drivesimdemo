@@ -86,7 +86,8 @@ def build_query():
         '  relation["building"]({b});\n'
         '  way["leisure"~"^(park|garden|recreation_ground|bandstand)$"]({b});\n'
         '  way["highway"~"^(footway|path|pedestrian|steps)$"]({b});\n'
-        '  way["highway"]["name"="бульвар Кулибина"]({b});\n'
+        '  way["highway"~"^(primary|secondary|tertiary|residential|unclassified|living_street|service|primary_link|secondary_link|tertiary_link|trunk|trunk_link)$"](53.5280,49.2590,53.5405,49.2805);\n'
+        '  node["highway"="traffic_signals"](53.5280,49.2590,53.5405,49.2805);\n'
         '  node["amenity"="bench"]({b});\n'
         '  node["natural"="tree"]({b});\n'
         ");\n"
@@ -216,7 +217,6 @@ def extract_buildings(elements):
             continue
         if len(ring) < 3 or not centroid_in_block(ring):
             continue
-        lat, lon = centroid(ring)
         entry = {
             "id": el["id"],
             "footprint": project_ring(ring),
@@ -225,6 +225,11 @@ def extract_buildings(elements):
         }
         if tags.get("name"):
             entry["name"] = tags["name"]
+        for key, field in (("building:material", "material"), ("design:ref", "series"),
+                           ("roof:shape", "roof"), ("addr:street", "street"),
+                           ("addr:housenumber", "number")):
+            if key in tags:
+                entry[field] = tags[key]
         levels = tags.get("building:levels")
         if levels:
             try:
@@ -353,6 +358,103 @@ def compute_bounds(buildings, greens, boulevards, paths, benches, trees):
     }
 
 
+# Оси квартала повёрнуты на 8,35°. Оставляем место для кольца на юго-западе
+# и коротких продолжений дорог за перекрёстками (до ограждения).
+COS, SIN = math.cos(0.146), math.sin(0.146)
+LIMITS = ((-540, 595), (-553, 540))
+
+
+def local(p):
+    x, z = p
+    return COS*x - SIN*z, SIN*x + COS*z
+
+
+def boundary():
+    (w, e), (s, n) = LIMITS
+    return [[round(COS*u + SIN*v, 2), round(-SIN*u + COS*v, 2)]
+            for u, v in [(w, s), (e, s), (e, n), (w, n)]]
+
+
+def clipped(a, b):
+    """Интервал параметра отрезка внутри обеих пар границ карты."""
+    begin, end = 0., 1.
+    for x, y, (lo, hi) in zip(local(a), local(b), LIMITS):
+        if x == y:
+            if not lo <= x <= hi:
+                return None
+            continue
+        t0, t1 = sorted(((lo-x)/(y-x), (hi-x)/(y-x)))
+        begin, end = max(begin, t0), min(end, t1)
+    if begin >= end:
+        return None
+    return [[round(x + (y-x)*t, 2) for x, y in zip(a, b)] for t in (begin, end)]
+
+
+def extract_roads(elements):
+    signals = {el["id"] for el in elements if el["type"] == "node"
+               and el.get("tags", {}).get("highway") == "traffic_signals"}
+    roads, approaches = [], []
+    for el in elements:
+        tags = el.get("tags", {})
+        kind = tags.get("highway")
+        if el["type"] != "way" or kind not in ("primary", "secondary", "residential",
+                                               "service", "unclassified", "living_street"):
+            continue
+        if tags.get("name") == "бульвар Кулибина" or tags.get("access") in ("private", "no"):
+            continue
+        if tags.get("service") == "emergency_access":
+            continue
+        points = project_ring([(p["lat"], p["lon"]) for p in el["geometry"]])
+        major = kind in ("primary", "secondary", "unclassified")
+        if not major and not any(-465 < u < 522 and -481 < v < 505 for u, v in map(local, points)):
+            continue
+        one_way = tags.get("oneway") == "yes"
+        # Ширина оценочная, если отсутствует тег. На разделённых улицах
+        # каждая линия OSM задаёт отдельную проезжую часть.
+        lanes = int(tags.get("lanes", 3 if kind == "primary" and one_way else 2)) if major else 0
+        width = lanes * 3.5 if major else (5.0 if kind == "service" else 6.5)
+        try:
+            width = max(3., min(18., float(tags.get("width", width))))
+        except ValueError:
+            pass
+        run = []
+        for i, (a, b) in enumerate(zip(points, points[1:])):
+            segment = clipped(a, b)
+            if not segment or segment[0] == segment[1]:
+                continue
+            start, end = segment
+            if not run or run[-1] != start:
+                run = [start]
+                roads.append(dict(id=el["id"], kind=kind, name=tags.get("name", ""),
+                                  width=width, lanes=lanes, oneWay=one_way, points=run))
+            run.append(end)
+            if not major:
+                continue
+            for node, p, q in [(el["nodes"][i+1], b, a), (el["nodes"][i], a, b)]:
+                if node not in signals or p not in segment or (one_way and p == a):
+                    continue
+                # На Дзержинского несколько узлов одного перекрёстка.
+                # Внутренние перемычки не получают собственных стоп-линий.
+                if el["id"] == 770690861:
+                    continue
+                dx, dz = p[0]-q[0], p[1]-q[1]
+                length = math.hypot(dx, dz)
+                _, v = local(p)
+                junction = v > 490
+                # На юго-востоке сигнал отмечен с обеих сторон узла.
+                # Берём только подъезды к перекрёстку.
+                if (node == 6915901405 and dz > 0) or (node == 6915901403 and dz < 0):
+                    continue
+                if not junction and not one_way and kind == "secondary" and abs(dx) > abs(dz):
+                    # Средняя проезжая часть Свердлова: по сигналу на каждом подходе.
+                    if (node in (12959838893, 6915901407, 2505399982)) != (dx > 0):
+                        continue
+                approaches.append(dict(id=node, point=p, direction=[round(dx/length, 6), round(dz/length, 6)],
+                                       width=width, oneWay=one_way, setback=14 if junction else 3,
+                                       transverse=abs(dz) > abs(dx)))
+    return roads, approaches
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])
     parser.add_argument(
@@ -365,10 +467,18 @@ def main():
         default=None,
         help="если задано, сохранить сырой ответ Overpass по этому пути",
     )
+    parser.add_argument("--input", nargs="+", help="сохранённые ответы Overpass вместо сетевого запроса")
     args = parser.parse_args()
 
-    print("Fetching OSM data (Overpass API)...")
-    data = fetch_overpass(build_query())
+    if args.input:
+        unique = {}
+        for path in args.input:
+            with open(path, encoding="utf-8") as f:
+                for el in json.load(f)["elements"]:
+                    unique[el["type"], el["id"]] = el
+        data = {"elements": list(unique.values())}
+    else:
+        data = fetch_overpass(build_query())
     elements = data.get("elements", [])
     print("  received {} elements".format(len(elements)))
 
@@ -390,6 +500,9 @@ def main():
     )
     benches = extract_points(elements, "amenity", "bench")
     trees = extract_points(elements, "natural", "tree")
+    roads, signals = extract_roads(elements)
+    if not roads or not signals:
+        parser.error("нужны данные автомобильных дорог и светофоров")
 
     scene = {
         "meta": {
@@ -413,6 +526,9 @@ def main():
         "paths": paths,
         "benches": benches,
         "trees": trees,
+        "boundary": boundary(),
+        "roads": roads,
+        "signals": signals,
     }
 
     out_path = args.out

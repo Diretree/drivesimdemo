@@ -122,6 +122,8 @@ bool LoadCityBlock(const std::wstring& path, CityBlock& out)
             building.id = item.value("id", std::uint64_t{});
             building.name = OptionalString(item, "name");
             building.kind = OptionalString(item, "kind");
+            building.material = OptionalString(item, "material");
+            building.series = OptionalString(item, "series");
             building.height = OptionalNumber(item, "height", 0.0f);
             if (!ReadPolyline(item.contains("footprint")
                                   ? item["footprint"]
@@ -143,6 +145,9 @@ bool LoadCityBlock(const std::wstring& path, CityBlock& out)
             for (const auto& item : source[key]) {
                 CityPolyline line;
                 line.kind = OptionalString(item, "kind");
+                line.width = OptionalNumber(item, "width", 0);
+                line.lanes = item.value("lanes", 0);
+                line.oneWay = item.value("oneWay", false);
                 if (!ReadPolyline(item.contains("points")
                                       ? item["points"]
                                       : nlohmann::json::array(),
@@ -156,6 +161,20 @@ bool LoadCityBlock(const std::wstring& path, CityBlock& out)
         };
         readPolylines(root, "boulevards", out.boulevards);
         readPolylines(root, "paths", out.paths);
+        readPolylines(root, "roads", out.roads);
+        if (!out.roads.empty()) {
+            if (!ReadPolyline(root.at("boundary"), out.boundary) || out.boundary.size() < 3) return false;
+            for (const auto& item : root.at("signals")) {
+                SignalApproach s {};
+                if (!ReadPoint(item.at("point"), s.point) || !ReadPoint(item.at("direction"), s.direction))
+                    return false;
+                s.width = item.at("width").get<float>();
+                s.setback = item.at("setback").get<float>();
+                s.oneWay = item.value("oneWay", false);
+                s.transverse = item.value("transverse", false);
+                out.signals.push_back(s);
+            }
+        }
 
         // --- зелёные зоны ---
         if (root.contains("greenAreas") && root["greenAreas"].is_array()) {

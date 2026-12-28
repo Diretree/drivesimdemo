@@ -70,7 +70,7 @@ void Game::DrawDrivingHud()
     const int minutes = static_cast<int>(hour_ * 60) % 1440;
     std::snprintf(buffer, sizeof(buffer), "%02d:%02d", minutes / 60, minutes % 60);
     text(58, bottom - 154, 19, timeRunning_ ? kWhite : kMint, buffer);
-    text(175, bottom - 154, 14, kMuted, "Kulibina Blvd");
+    text(175, bottom - 154, 14, kMuted, "Tolyatti");
     const float x = XMVectorGetX(pose.body.r[3]), z = XMVectorGetZ(pose.body.r[3]);
     const float mapY = bottom - 77;
     const auto project = [&](const XMFLOAT2& p) {
@@ -83,6 +83,17 @@ void Game::DrawDrivingHud()
             draw->AddLine(project(path[i - 1]), project(path[i]), IM_COL32(76, 105, 109, 255), scale);
         }
     }
+    for (const auto& road : streets_) {
+        for (size_t i = 1; i < road.points.size(); ++i) {
+            const auto a = road.points[i-1], b = road.points[i];
+            if ((a.x-x > 175 && b.x-x > 175) || (x-a.x > 175 && x-b.x > 175) ||
+                (a.y-z > 95 && b.y-z > 95) || (z-a.y > 95 && z-b.y > 95)) continue;
+            draw->AddLine(project(a), project(b), road.lanes ? kMuted : IM_COL32(121, 152, 162, 255),
+                          road.width * 0.7f * scale);
+        }
+    }
+    for (const auto& p : boundary_) draw->PathLineTo(project(p));
+    if (!boundary_.empty()) draw->PathStroke(kRed, 2 * scale, ImDrawFlags_Closed);
     for (const auto& [ring, bounds] : mapBuildings_) {
         // Отсекаем невидимые дома до триангуляции в ImGui. От стрелки
         // до границ карты 112 пикселей по ширине, до 59 по высоте.

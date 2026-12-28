@@ -33,6 +33,7 @@ struct CityBuilding
     std::vector<DirectX::XMFLOAT2> footprint;
     float height = 0.0f;
     std::string kind; // тип здания из OSM: apartments, retail, ...
+    std::string material, series;
 };
 
 // Зелёная зона: парк или эстрада — плоский полигон в XZ-плоскости.
@@ -48,6 +49,16 @@ struct CityPolyline
 {
     std::vector<DirectX::XMFLOAT2> points;
     std::string kind; // residential, footway, ...
+    float width = 0;
+    int lanes = 0; // 0 — без разметки
+    bool oneWay = false;
+};
+
+struct SignalApproach
+{
+    DirectX::XMFLOAT2 point, direction;
+    float width, setback;
+    bool oneWay, transverse;
 };
 
 // Скамейка: точка на бульваре (модель расставляет игра).
@@ -64,6 +75,9 @@ struct CityBlock
     std::vector<CityGreenArea> greenAreas;
     std::vector<CityPolyline> boulevards;
     std::vector<CityPolyline> paths;
+    std::vector<CityPolyline> roads;
+    std::vector<SignalApproach> signals;
+    std::vector<DirectX::XMFLOAT2> boundary;
     std::vector<CityBench> benches;
 
     // Высота для зданий без высоты в OSM (meta.defaultBuildingHeight).

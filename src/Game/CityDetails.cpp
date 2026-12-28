@@ -1,5 +1,6 @@
 #include "Game.h"
 #include "Boulevard.h"
+#include "RoadNetwork.h"
 #include "Vegetation.h"
 
 #include <Engine/Assets/MeshFactory.h>
@@ -433,8 +434,12 @@ bool InPolygon(Point p, const std::vector<Point>& ring, float margin = 0)
 bool NearLine(Point p, const std::vector<dsim::CityPolyline>& lines, float radius)
 {
     for (const auto& line : lines) {
+        const float reach = radius + line.width / 2;
         for (size_t i = 1; i < line.points.size(); ++i) {
-            if (DistanceSq(p, Closest(p, line.points[i - 1], line.points[i])) < radius * radius)
+            const auto a = line.points[i-1], b = line.points[i];
+            if (std::abs(p.x - a.x) > std::abs(b.x - a.x) + reach ||
+                std::abs(p.y - a.y) > std::abs(b.y - a.y) + reach) continue;
+            if (DistanceSq(p, Closest(p, a, b)) < reach * reach)
                 return true;
         }
     }
@@ -507,7 +512,7 @@ void Game::UpdateSound(const dsim::CarPose& pose, bool accelerating, float delta
             if (!pose.grounded[i]) continue;
             const auto wheel = pose.wheels[i].r[3];
             const Point p {XMVectorGetX(wheel), XMVectorGetZ(wheel)};
-            if (OnPavement(p, route_, mapPaths_)) frame.pavement += 0.25f;
+            if (OnPavement(p, route_, mapPaths_) || NearLine(p, streets_, 0)) frame.pavement += 0.25f;
             else frame.ground += 0.25f;
         }
     }
@@ -537,19 +542,25 @@ void Game::UpdateTireMarks(const dsim::CarPose& pose)
         const float yaw = std::atan2(p.x - start.x, p.y - start.y);
         start = p;
         // До края асфальта 3,9 м, оставляем запас на половину ширины шины.
+        float surfaceY = 0;
         for (size_t j = 1; j < route_.size(); ++j) {
-            if (DistanceSq(middle, Closest(middle, route_[j - 1], route_[j])) > 3.78f * 3.78f) continue;
+            if (DistanceSq(middle, Closest(middle, route_[j - 1], route_[j])) <= 3.78f * 3.78f)
+                surfaceY = roadY_;
+        }
+        if (!surfaceY && NearLine(middle, streets_, -0.12f))
+            surfaceY = XMVectorGetY(position) - dsim::DriveSimulation::kWheelRadius > (kStreetY+kDrivewayY)/2
+                ? kStreetY : kDrivewayY;
+        if (surfaceY > 0) {
             auto& mark = *tireMarks_[nextMark_];
             nextMark_ = (nextMark_ + 1) % tireMarks_.size();
             mark.maxDistance = 60;
             // Перекрытие 2 см скрывает стыки, подъём на 4 мм исключает
             // совпадение глубины с дорогой. Нормаль плоскости остаётся +Y.
-            const auto center = XMFLOAT3 {middle.x, roadY_ + 0.004f, middle.y};
+            const auto center = XMFLOAT3 {middle.x, surfaceY + 0.004f, middle.y};
             mark.instance.world = XMMatrixScaling(dsim::DriveSimulation::kWheelWidth, 1, length + 0.02f)
                                 * XMMatrixRotationY(yaw) * XMMatrixTranslationFromVector(XMLoadFloat3(&center));
             const float radius = length / 2 + 0.12f;
             mark.bounds = mark.lodBounds = BoundingBox(center, {radius, 0.01f, radius});
-            break;
         }
     }
 }
@@ -637,7 +648,8 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
     std::vector<Trunk> trunks;
     const auto freeForTree = [&](Point p, size_t ignore) {
         // Проезжая часть с тротуарами занимает по 7 м с каждой стороны.
-        if (NearLine(p, block.boulevards, 8.5f) || NearLine(p, block.paths, 2.2f)) return false;
+        if (NearLine(p, block.boulevards, 8.5f) || NearLine(p, block.paths, 2.2f) ||
+            NearLine(p, streets_, 2.2f)) return false;
         for (const auto& building : block.buildings) {
             if (InPolygon(p, building.footprint, 4)) return false;
         }
@@ -723,7 +735,8 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
                     if (sample % 3 != 0) continue;
                     // Стойка на краю тротуара, консоль над асфальтом.
                     const Point p {center.x - side * dz * 4.5f, center.y + side * dx * 4.5f};
-                    if (nearAccess(p, 0.5f) || NearLine(p, block.boulevards, 4)) continue;
+                    if (nearAccess(p, 0.5f) || NearLine(p, block.boulevards, 4) ||
+                        NearLine(p, streets_, 0.65f)) continue;
                     const float yaw = std::atan2(side * dz, -side * dx);
                     // Заглубляем стойку до грунта, в том числе на поперечном уклоне.
                     const auto placement = XMMatrixRotationY(yaw) * XMMatrixTranslation(p.x, 0, p.y);

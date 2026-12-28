@@ -162,6 +162,7 @@ private:
     bool BuildScene();
     // Геометрия квартала в метрах и экземпляры повторяющихся секций.
     bool BuildCityScene(dsim::CityBlock& block);
+    bool BuildRoadNetwork(const dsim::CityBlock& block, const dsim::Mesh* box);
     bool AddBuildingDetails(const dsim::CityBuilding& building, float height, const dsim::Mesh* box);
     void AddStage(const dsim::CityGreenArea& area, const dsim::Mesh* box, float height);
     bool AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
@@ -327,6 +328,9 @@ private:
     };
     std::vector<MapBuilding> mapBuildings_;
     std::vector<std::vector<DirectX::XMFLOAT2>> mapPaths_;
+    std::vector<dsim::CityPolyline> streets_;
+    std::vector<DirectX::XMFLOAT2> boundary_;
+    float signalTime_ = 0;
     bool handbrake_ = false;
     bool timeRunning_ = false;
     float hour_ = 12;
@@ -365,6 +369,7 @@ private:
     bool profiling_ = false;
     bool profileTrees_ = false;
     bool startAtSber_ = false;
+    bool startAtAvenue_ = false;
     bool profileDrive_ = false;
     bool profile1440_ = false;
     std::vector<DirectX::XMFLOAT2> route_;

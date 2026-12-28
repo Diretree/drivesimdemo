@@ -46,6 +46,7 @@ add_executable(dsim
     src/Game/Menu.cpp
     src/Game/Settings.cpp
     src/Game/CityDetails.cpp
+    src/Game/RoadNetwork.cpp
     src/Game/Vegetation.cpp
     src/Game/SceneInstances.cpp
 )
@@ -205,4 +206,9 @@ if(BUILD_TESTING)
     target_include_directories(sound_frame_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_compile_options(sound_frame_test PRIVATE /W4 /utf-8)
     add_test(NAME SoundFrame COMMAND sound_frame_test)
+    add_executable(road_network_test tests/RoadNetworkTest.cpp src/Engine/Assets/CityData.cpp src/Engine/Core/Log.cpp)
+    target_include_directories(road_network_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
+    target_compile_options(road_network_test PRIVATE /W4 /utf-8)
+    target_link_libraries(road_network_test PRIVATE driving)
+    add_test(NAME RoadNetwork COMMAND road_network_test WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 endif()

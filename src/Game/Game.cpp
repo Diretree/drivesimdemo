@@ -1,5 +1,6 @@
 #include "Game.h"
 #include "Boulevard.h"
+#include "RoadNetwork.h"
 
 #include <Engine/Assets/MeshFactory.h>
 #include <Engine/Assets/MeshIO.h>
@@ -92,6 +93,7 @@ bool Game::OnInit()
     shadowsEnabled_ = commandLine.find(L"--no-shadows") == std::wstring::npos;
     debugUiVisible_ = commandLine.find(L"--no-ui") == std::wstring::npos;
     startAtSber_ = commandLine.find(L"--sber") != std::wstring::npos;
+    startAtAvenue_ = commandLine.find(L"--avenue") != std::wstring::npos;
 
     // --screenshot: тестовая утилита для программной проверки рендера.
     // На первом кадре сливает back buffer в frame.raw (16-байтовый заголовок
@@ -148,6 +150,12 @@ bool Game::OnInit()
         }
         if (commandLine.find(L"--street") != std::wstring::npos) cameraMode_ = CameraMode::kFree;
         streetStart_ = freeCamera_;
+        if (commandLine.find(L"--district") != std::wstring::npos)
+            SetCityView({-8, 1180, -180}, 0.146f, -1.40f);
+        if (commandLine.find(L"--courtyard") != std::wstring::npos)
+            SetCityView({225, 7, 126}, 1.71f, -0.23f);
+        if (commandLine.find(L"--ring") != std::wstring::npos)
+            SetCityView({-547, 95, -484}, 0.22f, -0.80f);
         if (commandLine.find(L"--voskhod") != std::wstring::npos) {
             SetCityView({457, 5, -419}, -1.44f, 0);
         }
@@ -561,7 +569,7 @@ bool Game::BuildCityScene(dsim::CityBlock& block)
         return false;
     }
     renderObjects_.push_back({ ground,
-        DirectX::XMMatrixScaling(width + 200.0f, 1.0f, depth + 200.0f) *
+        DirectX::XMMatrixScaling(width + 1200.0f, 1.0f, depth + 1200.0f) *
             DirectX::XMMatrixTranslation(centerX, kGroundY, centerZ),
         { Surface::kGrass, { 0.24f, 0.31f, 0.145f, 1.0f } } });
 
@@ -617,7 +625,8 @@ bool Game::BuildCityScene(dsim::CityBlock& block)
         freeCamera_.SetPosition({ std::lerp(start.x, next.x, advance), kBoulevardY + 2.2f,
                                   std::lerp(start.y, next.y, advance) });
         freeCamera_.Look(std::atan2(next.x - start.x, next.y - start.y), -0.035f);
-        auto mesh = dsim::MeshFactory::CreateBoulevard(route_, kBoulevardY, kAccesses);
+        const auto accesses = BoulevardAccesses(route_, block.roads);
+        auto mesh = dsim::MeshFactory::CreateBoulevard(route_, kBoulevardY, accesses);
         const dsim::Mesh* ribbon = AddMesh(std::move(mesh));
         if (ribbon == nullptr) {
             dsim::LogWrite(dsim::LogLevel::Warn,
@@ -640,11 +649,16 @@ bool Game::BuildCityScene(dsim::CityBlock& block)
                 {Surface::kSkid, {0.037f, 0.039f, 0.042f, 1}}, -1.f});
         }
         for (const auto& path : block.paths) mapPaths_.push_back(path.points);
+        // Правая полоса Дзержинского перед Революционной.
+        if (startAtAvenue_) {
+            freeCamera_.SetPosition({536.f, 2.3f, 428.5f});
+            freeCamera_.Look(1.716f - freeCamera_.GetYaw(), -0.035f - freeCamera_.GetPitch());
+        }
         const float yaw = freeCamera_.GetYaw();
         const float dx = std::sin(yaw), dz = std::cos(yaw);
         constexpr float kLaneCenter = 1.75f;
         const auto origin = freeCamera_.GetPosition();
-        const DirectX::XMFLOAT3 start {origin.x + 8 * dx + kLaneCenter * dz, kBoulevardY,
+        const DirectX::XMFLOAT3 start {origin.x + 8 * dx + kLaneCenter * dz, startAtAvenue_ ? kStreetY : kBoulevardY,
                                        origin.z + 8 * dz - kLaneCenter * dx};
         simulation_ = std::make_unique<dsim::DriveSimulation>();
         if (!simulation_->Init(start, yaw, kGroundY) || !BuildCar()) {
@@ -659,6 +673,8 @@ bool Game::BuildCityScene(dsim::CityBlock& block)
         }
         simulation_->Reset();
     }
+
+    if (!BuildRoadNetwork(block, box)) return false;
 
     // --- 5. Здания: общая коробка для прямоугольников, уникальные призмы для остальных ---
     // Для небольших магазинов без измеренной высоты предполагаем один этаж.
@@ -1090,6 +1106,7 @@ void Game::OnUpdate(float deltaTime)
         if (!screenshotRequested_ || profileDrive_) {
             const float dt = (std::min)(deltaTime, 0.1f);
             weather_.Advance(dt, std::sin(sunElevation_));
+            signalTime_ = std::fmod(signalTime_ + dt, kSignalCycle);
             // За 32 с колебания ветвей и вертикальное падение капель повторяются.
             windPhase_ = std::fmod(windPhase_ + dt * DirectX::XM_2PI / 32, DirectX::XM_2PI);
             cloudTravel_ += dt * weather_.CloudSpeed();

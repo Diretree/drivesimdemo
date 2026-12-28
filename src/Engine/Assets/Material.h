@@ -9,7 +9,7 @@ namespace gfx { class Texture; }
 enum class Surface { kTexture, kSolid, kGrass, kPaving, kRoad, kFacade, kShop, kLamp, kLeaves,
                      kBrakeLight, kSign, kSkid, kAutoFinish, kPlate, kRunningLight,
                      kBrick, kTower, kBrickShop, kCrossingSign, kRoofSheet, kCondenser, kLoggia,
-                     kBark, kSprig, kBirch, kBlade };
+                     kBark, kSprig, kBirch, kBlade, kStreet, kSignal, kBarrier };
 
 // Диапазон обоих параметров — [0, 1]. По умолчанию — полуматовый диэлектрик.
 struct PbrParameters

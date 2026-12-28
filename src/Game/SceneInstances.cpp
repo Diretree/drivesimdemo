@@ -1,5 +1,6 @@
 #include "Game.h"
 #include "Boulevard.h"
+#include "RoadNetwork.h"
 #include "Vegetation.h"
 
 #include <Engine/Core/HrCheck.h>
@@ -165,7 +166,11 @@ void Game::SelectDetailLevels(const DirectX::XMFLOAT3& eye)
         const float inset = fade * fade * (3 - 2 * fade);
         for (size_t i = 0; i < count; ++i) {
             auto& object = first[i];
-            if (object.material.surface == dsim::Surface::kSprig) {
+            if (object.material.surface == dsim::Surface::kSignal) {
+                const int code = static_cast<int>(object.material.baseColor.w);
+                object.instance.surface.z = code % 3 == static_cast<int>(SignalLight(signalTime_, code >= 3))
+                    ? 1.f : 0.f;
+            } else if (object.material.surface == dsim::Surface::kSprig) {
                 // Порог из материала Tevy; у процедурных кустов своя маска.
                 const float cutoff = object.material.albedoTexture == &sprig_ ? 0.38f : 0.5f;
                 object.instance.surface.z = std::lerp(cutoff, 1.01f, inset);
@@ -196,7 +201,8 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawSta
         // Тонкие травинки меньше текселя карты теней, тень даёт основной слой.
         if (shadow && type == dsim::Surface::kBlade && object->maxDistance == kFineGrassRange) continue;
         if (shadow && (type == dsim::Surface::kGrass || type == dsim::Surface::kPaving ||
-                       type == dsim::Surface::kRoad || type == dsim::Surface::kSkid)) {
+                       type == dsim::Surface::kRoad || type == dsim::Surface::kStreet ||
+                       type == dsim::Surface::kSkid)) {
             continue;
         }
         const auto& bounds = object->carNode >= 0 ? object->lodBounds : object->bounds;

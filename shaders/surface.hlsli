@@ -104,6 +104,43 @@ SurfaceData ReadSurface(VertexOutput input)
     const bool verge = kind == 4 && input.uv.y < 2 && (input.uv.y - 0.5f) * 14 > 4.1f && centralDistance > 10;
     if (kind == 0) {
         color *= albedoTexture.Sample(albedoSampler, input.uv).rgb;
+    } else if (kind == 26) {
+        // Профиль улицы: число полос (0 у проезда), односторонность, ширина.
+        const Ground asphalt = SampleGround(0, xz / 2.1f);
+        float grain = cityDetail.Sample(detailSampler, xz / 8).g - 0.5f;
+        float variation = Noise(xz * 0.42f);
+        color = asphalt.color * (2.1f + 0.73f * variation + grain);
+        float paint = 0;
+        if (input.color.x > 0) {
+            float lane = input.uv.y * input.color.x;
+            float edge = min(input.uv.y, 1 - input.uv.y) * input.color.z;
+            float aa = fwidth(edge);
+            float divider = abs(frac(lane + 0.5f) - 0.5f) * input.color.z / input.color.x;
+            float dash = 1 - step(3, metres.x % 12);
+            if (input.color.y < 0.5f && abs(input.uv.y - 0.5f) * input.color.z < 0.38f) {
+                divider = abs((0.5f - input.uv.y) * input.color.z);
+                if (input.color.x >= 4) divider = abs(divider - 0.12f);
+                dash = 1;
+            }
+            paint = max(Coverage(abs(edge - 0.18f) - 0.065f, aa),
+                        Coverage(divider - 0.065f, aa) * dash * step(0.5f, edge));
+            paint *= (1 - smoothstep(0.15f, 0.65f, aa)) * saturate(0.86f + grain);
+        }
+        color = lerp(color, float3(0.82f, 0.81f, 0.72f), paint);
+        color *= lerp(1, 0.61f + paint * 0.28f, wetRoad);
+        output.normal.xyz = normalize(normal + float3(asphalt.slope.x, 0, asphalt.slope.y) * 0.55f);
+        output.material.y = lerp(asphalt.roughness, 0.34f, wetRoad);
+        output.normal.a += wetRoad * smoothstep(0.60f, 0.82f, variation + grain * 0.3f)
+                         * (1 - smoothstep(18, 45, rcp(input.position.w)));
+    } else if (kind == 27) {
+        float r = length(input.uv - 0.5f);
+        float lens = Coverage(r - 0.455f, fwidth(r));
+        color = lerp(0.015f.xxx, color * (0.06f + 0.94f * input.surface.z), lens);
+        emission = 5 * input.surface.z * lens;
+    } else if (kind == 28) {
+        float stripe = frac((xz.x + xz.y + input.worldPosition.y * 0.6f) / 1.1f);
+        color = lerp(color, float3(0.8f, 0.018f, 0.006f), step(0.5f, stripe));
+        emission = 0.32f;
     } else if (parking) {
         const Ground asphalt = SampleGround(0, xz / 2.1f);
         const float4 tex = cityDetail.Sample(detailSampler, xz / 8) - 0.5f;
