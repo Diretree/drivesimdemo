@@ -321,10 +321,11 @@ void Game::ProfileCity(float deltaTime)
         // поэтому только показание часов не описывает освещение каждой фазы.
         dsim::LogWrite(dsim::LogLevel::Info, std::format(
             "Profile conditions: sun height {:.3f}, rain {:.3f}, wetness {:.3f}, clouds {}, "
-            "shadows {}, full shadow geometry {}, SSAO {}, bloom {}, FXAA {}, PBR {}, VSync {}",
+            "shadows {}, full shadow geometry {}, SSAO {}, bloom {}, FXAA {}, PBR {}, VSync {}, experimental TAA {}",
             sunElevation_, weather_.Rain(), weather_.wetness, cloudsEnabled_,
-            shadowsEnabled_, fullShadowGeometry_, ssaoEnabled_, bloomEnabled_, fxaaEnabled_, usePbr_,
-            !profile1440_ || profileVsync_));
+            shadowsEnabled_, fullShadowGeometry_, ssaoEnabled_, bloomEnabled_,
+            fxaaEnabled_ && !(experimentalTaa_ && !debugShadow_ && !debugNormals_ && !debugGeometry_), usePbr_,
+            !profile1440_ || profileVsync_, experimentalTaa_));
         dsim::LogWrite(dsim::LogLevel::Info, std::format(
             "Profile {}: {}x{}, {} frames, {:.1f} FPS, p95 {:.2f} ms, p99 {:.2f} ms, avg {} draws / {} vertices ({} scene + {} CSM)",
             profileSchool_ ? "school" : profileTrees_ ? "trees" : profileDrive_ ? "drive" : kNames[profilePhase_],

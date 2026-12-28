@@ -5,6 +5,7 @@
 
 #include "Settings.h"
 #include "FrameProfiler.h"
+#include "TemporalHistory.h"
 #include "Weather.h"
 
 #include <Engine/Assets/CityData.h>
@@ -205,7 +206,7 @@ private:
                        bool capture = false, bool coarseShadow = false);
     void DrawLighting();
     void DrawSky();
-    void DrawPostProcess();
+    void DrawPostProcess(ID3D11ShaderResourceView* scene);
     void DrawRain();
     void DrawBloom();
     void DrawSsao();
@@ -389,6 +390,9 @@ private:
     // --profile-city: обзор и два пролёта по одной и той же оси OSM.
     bool profiling_ = false;
     FrameProfiler profiler_;
+    TemporalHistory temporalHistory_;
+    uint64_t temporalFrame_ = 0;
+    bool experimentalTaa_ = false;
     bool measureFrame_ = false;
     bool profileTrees_ = false;
     bool profileSchool_ = false;

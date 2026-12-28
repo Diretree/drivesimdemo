@@ -6,6 +6,7 @@
 #include <Engine/Assets/MeshIO.h>
 #include <Engine/Core/HrCheck.h>
 #include <Engine/Core/Log.h>
+#include <Engine/Render/TemporalSampling.h>
 
 #include <imgui.h>
 #include <imgui_impl_dx11.h>
@@ -112,6 +113,7 @@ bool Game::OnInit()
     profileTrees_ = commandLine.find(L"--profile-trees") != std::wstring::npos;
     profileSchool_ = commandLine.find(L"--profile-school") != std::wstring::npos;
     fullShadowGeometry_ = commandLine.find(L"--full-shadow-geometry") != std::wstring::npos;
+    experimentalTaa_ = commandLine.find(L"--experimental-taa") != std::wstring::npos;
     profiling_ = profileTrees_ || profileSchool_ || commandLine.find(L"--profile-city") != std::wstring::npos;
     profileDrive_ = !profiling_ && commandLine.find(L"--profile-drive") != std::wstring::npos;
     profile1440_ = profileTrees_ || profileSchool_ ||
@@ -242,6 +244,7 @@ bool Game::InitGraphics()
 
     // --- 2. Шейдеры (компилируются fxc-ом на этапе сборки, см. CMakeLists) ---
     const std::wstring shaderDir = ExeDirectory() + L"shaders";
+    if (experimentalTaa_ && !temporalHistory_.Init(device_, shaderDir)) return false;
     if (!vertexShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\mesh.vert.cso")) {
         return false;
     }
@@ -1218,11 +1221,17 @@ void Game::OnRender()
         camera->SetClipRange(cameraMode_ == CameraMode::kHood ? 0.15f : nearZ, 3600.0f);
     }
     const DirectX::XMMATRIX projection = camera->GetProjectionMatrix(aspect);
+    const DirectX::XMMATRIX stableViewProjection = view * projection;
+    const bool temporalActive = experimentalTaa_ && !debugShadow_ && !debugNormals_ && !debugGeometry_;
+    const auto jitter = temporalActive ? dsim::TemporalJitter(temporalFrame_++) : DirectX::XMFLOAT2 {};
+    const auto sceneProjection = temporalActive
+        ? dsim::ApplyTemporalJitter(projection, jitter, device_.Width(), device_.Height()) : projection;
+    if (!temporalActive && experimentalTaa_) temporalHistory_.Invalidate();
 
     FrameConstants frameConstants {};
     // Строковая конвенция DirectXMath: v * V * P -> объединённая матрица
     // равна V * P (порядок умножения «слева направо», см. mesh.vert.hlsl).
-    frameConstants.viewProj = DirectX::XMMatrixMultiply(view, projection);
+    frameConstants.viewProj = DirectX::XMMatrixMultiply(view, sceneProjection);
     frameConstants.invViewProj = DirectX::XMMatrixInverse(nullptr, frameConstants.viewProj);
 
     frameConstants.cameraPosition = camera->GetPosition();
@@ -1251,7 +1260,7 @@ void Game::OnRender()
     frameConstants.cloudsEnabled = cloudsEnabled_ ? 1.0f : 0.0f;
     frameConstants.useAces = useAces_ ? 1.0f : 0.0f;
     frameConstants.bloomEnabled = bloomEnabled_ ? 1.0f : 0.0f;
-    frameConstants.fxaaEnabled = fxaaEnabled_ ? 1.0f : 0.0f;
+    frameConstants.fxaaEnabled = fxaaEnabled_ && !temporalActive ? 1.0f : 0.0f;
     frameConstants.ssaoEnabled = ssaoEnabled_ && !debugNormals_ ? 1.0f : 0.0f;
     frameConstants.sunColor = {
         sun_.color.x,
@@ -1316,7 +1325,12 @@ void Game::OnRender()
                 DrawBloom();
                 if (measureFrame_) profiler_.Mark(Pass::kBloom);
             }
-            DrawPostProcess();
+            ID3D11ShaderResourceView* scene = device_.HdrSceneView();
+            if (temporalActive) {
+                scene = temporalHistory_.Resolve(device_, shadowDebugVertexShader_.Get(),
+                    rasterizerSolid_.Get(), debugDepthState_.Get(), stableViewProjection, jitter);
+            }
+            DrawPostProcess(scene);
             if (frameConstants.rain > 0 && !debugNormals_) DrawRain();
             if (measureFrame_) profiler_.Mark(Pass::kPost);
         }
@@ -1324,7 +1338,9 @@ void Game::OnRender()
 
     // Снимок до Present. Только --screenshot-ui включает интерфейс в кадр.
     if (captureUi_) DrawDebugUI();
-    if (screenshotRequested_ && (!profileDrive_ || phaseTime_ >= 7.f)) {
+    // Для экспериментальной истории дождёмся заполнения, а не первого кадра.
+    if (screenshotRequested_ && (!profileDrive_ || phaseTime_ >= 7.f) &&
+        (!temporalActive || temporalFrame_ >= 16)) {
         screenshotRequested_ = false;
         const std::wstring path = ExeDirectory() + L"frame.raw";
         const bool ok = device_.CaptureFrameRaw(path);
@@ -1432,11 +1448,10 @@ void Game::DrawBloom()
     context->Draw(3, 0);
 }
 
-void Game::DrawPostProcess()
+void Game::DrawPostProcess(ID3D11ShaderResourceView* scene)
 {
     device_.BeginPostProcess();
     ID3D11DeviceContext* context = device_.Context();
-    ID3D11ShaderResourceView* scene = device_.HdrSceneView();
     context->PSSetShaderResources(2, 1, &scene);
     ID3D11ShaderResourceView* bloom = bloomEnabled_ && !debugNormals_
         ? device_.BloomView(1) : nullptr;
@@ -1692,7 +1707,10 @@ void Game::OnResize(uint32_t width, uint32_t height)
 {
     if (profile1440_) return; // размер рендера фиксирован на время замера
     // Device пересоздаёт и backbuffer, и depth buffer под новый размер.
+    const auto oldWidth = device_.Width(), oldHeight = device_.Height();
     device_.Resize(width, height);
+    if (experimentalTaa_ && (oldWidth != device_.Width() || oldHeight != device_.Height()))
+        temporalHistory_.Resize(device_);
 }
 
 void Game::OnShutdown()
