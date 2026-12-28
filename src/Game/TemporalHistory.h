@@ -8,7 +8,7 @@
 
 namespace game {
 
-// Эксперимент для неподвижной камеры: история сбрасывается при её изменении.
+// Эксперимент: репроекция статичной сцены по глубине и движению камеры.
 class TemporalHistory
 {
 public:
@@ -26,6 +26,9 @@ private:
     std::array<dsim::ComPtr<ID3D11Texture2D>, 2> textures_;
     std::array<dsim::ComPtr<ID3D11RenderTargetView>, 2> targets_;
     std::array<dsim::ComPtr<ID3D11ShaderResourceView>, 2> views_;
+    std::array<dsim::ComPtr<ID3D11Texture2D>, 2> depthTextures_;
+    std::array<dsim::ComPtr<ID3D11RenderTargetView>, 2> depthTargets_;
+    std::array<dsim::ComPtr<ID3D11ShaderResourceView>, 2> depthViews_;
     DirectX::XMFLOAT4X4 previous_ {};
     unsigned int previousIndex_ = 0;
     bool valid_ = false;

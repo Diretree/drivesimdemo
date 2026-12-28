@@ -1227,6 +1227,23 @@ void Game::OnRender()
     const auto jitter = temporalActive ? dsim::TemporalJitter(temporalFrame_++) : DirectX::XMFLOAT2 {};
     const auto sceneProjection = temporalActive
         ? dsim::ApplyTemporalJitter(projection, jitter, device_.Width(), device_.Height()) : projection;
+    if (temporalActive) {
+        const auto position = camera->GetPosition();
+        const DirectX::XMFLOAT2 scale {DirectX::XMVectorGetX(projection.r[0]), DirectX::XMVectorGetY(projection.r[1])};
+        const float dx = position.x - temporalCameraPosition_.x;
+        const float dy = position.y - temporalCameraPosition_.y;
+        const float dz = position.z - temporalCameraPosition_.z;
+        // Резкий перенос, смена камеры или поля зрения не используют старую историю.
+        constexpr float kCutDistance = 5.0f;
+        if (temporalCameraMode_ != static_cast<int>(cameraMode_) ||
+            dx*dx + dy*dy + dz*dz > kCutDistance*kCutDistance ||
+            std::abs(scale.x - temporalProjectionScale_.x) > 0.0001f ||
+            std::abs(scale.y - temporalProjectionScale_.y) > 0.0001f)
+            temporalHistory_.Invalidate();
+        temporalCameraPosition_ = position;
+        temporalProjectionScale_ = scale;
+        temporalCameraMode_ = static_cast<int>(cameraMode_);
+    }
     if (!temporalActive && experimentalTaa_) temporalHistory_.Invalidate();
 
     FrameConstants frameConstants {};

@@ -45,5 +45,25 @@ int main()
     const auto identity = XMMatrixIdentity();
     const auto zeroSize = dsim::ApplyTemporalJitter(identity, {0.25f, 0.25f}, 0, 720);
     if (!XMMatrixIsIdentity(zeroSize)) return 1;
+    // Неподвижная точка: из текущего clip через мир получаем clip
+    // предыдущей камеры, даже когда камера переместилась и повернулась.
+    const auto projection = XMMatrixPerspectiveFovLH(1.0f, 16.0f/9.0f, 1.0f, 3600.0f);
+    const auto previousView = XMMatrixLookAtLH(XMVectorSet(0, 2, 0, 1),
+        XMVectorSet(0, 2, 10, 1), XMVectorSet(0, 1, 0, 0));
+    const auto currentView = XMMatrixLookAtLH(XMVectorSet(1, 2, 0, 1),
+        XMVectorSet(2, 2, 10, 1), XMVectorSet(0, 1, 0, 0));
+    const auto previousVP = previousView * projection;
+    const auto currentVP = currentView * projection;
+    const auto currentToPrevious = XMMatrixInverse(nullptr, currentVP) * previousVP;
+    for (float distance : {5.0f, 20.0f, 200.0f}) {
+        const auto world = XMVectorSet(0.5f, 1.5f, distance, 1);
+        const auto currentClip = XMVector3TransformCoord(world, currentVP);
+        const auto reprojected = XMVector3TransformCoord(currentClip, currentToPrevious);
+        const auto expected = XMVector3TransformCoord(world, previousVP);
+        if (!XMVector4NearEqual(reprojected, expected, XMVectorReplicate(0.0001f))) {
+            std::printf("Camera reprojection failed at distance %.1f\n", distance);
+            return 1;
+        }
+    }
     return 0;
 }

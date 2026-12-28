@@ -1,14 +1,12 @@
 #include "TemporalHistory.h"
 
 #include <Engine/Core/HrCheck.h>
-#include <cmath>
-
 namespace game {
 
 bool TemporalHistory::Init(dsim::gfx::Device& device, const std::wstring& shaderDir)
 {
     if (!shader_.LoadFromFile(device.D3DDevice(), shaderDir + L"\\temporal.frag.cso") ||
-        !constants_.Create(device.D3DDevice(), device.Context(), 16)) return false;
+        !constants_.Create(device.D3DDevice(), device.Context(), 80)) return false;
     Resize(device);
     return true;
 }
@@ -39,6 +37,21 @@ void TemporalHistory::Resize(dsim::gfx::Device& device)
         DSIM_REQUIRE(device.D3DDevice()->CreateShaderResourceView(texture, nullptr, &view));
         views_[i].Attach(view);
     }
+    desc.Format = DXGI_FORMAT_R32_FLOAT;
+    for (size_t i = 0; i < depthTextures_.size(); ++i) {
+        depthViews_[i].Reset();
+        depthTargets_[i].Reset();
+        depthTextures_[i].Reset();
+        ID3D11Texture2D* texture = nullptr;
+        DSIM_REQUIRE(device.D3DDevice()->CreateTexture2D(&desc, nullptr, &texture));
+        depthTextures_[i].Attach(texture);
+        ID3D11RenderTargetView* target = nullptr;
+        DSIM_REQUIRE(device.D3DDevice()->CreateRenderTargetView(texture, nullptr, &target));
+        depthTargets_[i].Attach(target);
+        ID3D11ShaderResourceView* view = nullptr;
+        DSIM_REQUIRE(device.D3DDevice()->CreateShaderResourceView(texture, nullptr, &view));
+        depthViews_[i].Attach(view);
+    }
 }
 
 ID3D11ShaderResourceView* TemporalHistory::Resolve(dsim::gfx::Device& device,
@@ -48,15 +61,16 @@ ID3D11ShaderResourceView* TemporalHistory::Resolve(dsim::gfx::Device& device,
 {
     DirectX::XMFLOAT4X4 current;
     DirectX::XMStoreFloat4x4(&current, viewProjection);
-    // Пока нет векторов движения, история пригодна только при неподвижной камере.
-    for (int row = 0; row < 4; ++row)
-        for (int col = 0; col < 4; ++col)
-            if (std::abs(current.m[row][col] - previous_.m[row][col]) > 0.000001f) valid_ = false;
-
-    struct Constants { float offsetX, offsetY, weight, padding; };
-    // История хранится на стабильной сетке, а на неё сдвигается текущий кадр.
-    const Constants data {jitter.x / device.Width(),
-                          jitter.y / device.Height(),
+    struct Constants {
+        DirectX::XMMATRIX currentToPrevious;
+        float offsetX, offsetY, weight, padding;
+    };
+    // Clip текущего кадра -> мир -> стабильный clip предыдущего кадра.
+    const auto previousMatrix = DirectX::XMLoadFloat4x4(&previous_);
+    const auto transform = valid_
+        ? DirectX::XMMatrixInverse(nullptr, viewProjection) * previousMatrix
+        : DirectX::XMMatrixIdentity();
+    const Constants data {transform, jitter.x / device.Width(), jitter.y / device.Height(),
                           valid_ ? 0.85f : 0.0f, 0};
     constants_.Update(&data, sizeof(data));
     const unsigned int next = 1 - previousIndex_;
@@ -64,13 +78,18 @@ ID3D11ShaderResourceView* TemporalHistory::Resolve(dsim::gfx::Device& device,
     // Сначала отвязываем потенциальное чтение прошлого кадра, затем RTV.
     ID3D11ShaderResourceView* empty[] = {nullptr, nullptr};
     context->PSSetShaderResources(2, 2, empty);
-    auto* target = targets_[next].Get();
-    context->OMSetRenderTargets(1, &target, nullptr);
+    context->PSSetShaderResources(8, 1, empty);
+    ID3D11RenderTargetView* targets[] = {targets_[next].Get(), depthTargets_[next].Get()};
+    context->OMSetRenderTargets(2, targets, nullptr);
     const D3D11_VIEWPORT viewport {0, 0, static_cast<float>(device.Width()),
                                    static_cast<float>(device.Height()), 0, 1};
     context->RSSetViewports(1, &viewport);
     ID3D11ShaderResourceView* sources[] = {device.HdrSceneView(), views_[previousIndex_].Get()};
     context->PSSetShaderResources(2, 2, sources);
+    auto* currentDepth = device.GeometryDepthView();
+    auto* previousDepth = depthViews_[previousIndex_].Get();
+    context->PSSetShaderResources(5, 1, &currentDepth);
+    context->PSSetShaderResources(8, 1, &previousDepth);
     auto* sampler = device.PostSampler();
     context->PSSetSamplers(2, 1, &sampler);
     auto* buffer = constants_.Get();
@@ -83,6 +102,8 @@ ID3D11ShaderResourceView* TemporalHistory::Resolve(dsim::gfx::Device& device,
     context->OMSetDepthStencilState(depth, 0);
     context->Draw(3, 0);
     context->PSSetShaderResources(2, 2, empty);
+    context->PSSetShaderResources(5, 1, empty);
+    context->PSSetShaderResources(8, 1, empty);
     previousIndex_ = next;
     previous_ = current;
     valid_ = true;

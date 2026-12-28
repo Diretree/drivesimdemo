@@ -393,6 +393,9 @@ private:
     TemporalHistory temporalHistory_;
     uint64_t temporalFrame_ = 0;
     bool experimentalTaa_ = false;
+    int temporalCameraMode_ = -1;
+    DirectX::XMFLOAT3 temporalCameraPosition_ {};
+    DirectX::XMFLOAT2 temporalProjectionScale_ {};
     bool measureFrame_ = false;
     bool profileTrees_ = false;
     bool profileSchool_ = false;
