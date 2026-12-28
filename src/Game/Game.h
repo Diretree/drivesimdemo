@@ -122,6 +122,21 @@ struct RenderObject
     float facadeDepthRatio = 0; // вынос от стены в единицах толщины детали
     enum class TreeLevel { kNone, kNear, kFar };
     TreeLevel treeLevel = TreeLevel::kNone;
+    const dsim::Mesh* shadowLod = nullptr; // упрощённый силуэт для дальних каскадов
+};
+
+// Ось от входа к улице и размеры подхода в метрах.
+struct Forecourt
+{
+    DirectX::XMFLOAT2 entrance, direction;
+    float width, depth;
+    bool school;
+
+    DirectX::XMFLOAT2 At(float right, float outward) const
+    {
+        return {entrance.x + direction.x*outward - direction.y*right,
+                entrance.y + direction.y*outward + direction.x*right};
+    }
 };
 
 struct DrawStats
@@ -186,7 +201,7 @@ private:
     bool InitInstances();
     void SelectDetailLevels(const DirectX::XMFLOAT3& eye);
     void DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawStats& stats,
-                       bool capture = false);
+                       bool capture = false, bool coarseShadow = false);
     void DrawLighting();
     void DrawSky();
     void DrawPostProcess();
@@ -333,6 +348,7 @@ private:
     std::vector<std::vector<DirectX::XMFLOAT2>> mapPaths_;
     std::vector<dsim::CityPolyline> streets_;
     std::vector<dsim::CityPolyline> approaches_;
+    std::vector<Forecourt> forecourts_;
     std::vector<DirectX::XMFLOAT2> boundary_;
     float signalTime_ = 0;
     bool handbrake_ = false;
@@ -372,6 +388,8 @@ private:
     // --profile-city: обзор и два пролёта по одной и той же оси OSM.
     bool profiling_ = false;
     bool profileTrees_ = false;
+    bool profileSchool_ = false;
+    bool fullShadowGeometry_ = false;
     bool startAtSber_ = false;
     bool startAtAvenue_ = false;
     bool profileDrive_ = false;
@@ -382,6 +400,7 @@ private:
     float phaseTime_ = 0;
     uint64_t profileDraws_ = 0;
     uint64_t profileVertices_ = 0;
+    uint64_t profileShadowVertices_ = 0;
 
     // Счётчики FPS: заголовок обновляем раз в 0.5 секунды.
     float fpsTimer_ = 0.0f;

@@ -60,7 +60,9 @@ std::string_view Letter(wchar_t c)
     case L'Г': return "080060";
     case L'Д': return "0710205067 09076769";
     case L'Е': return "60000868 0454";
+    case L'З': return "011050616354246567581807";
     case L'И': return "00086068";
+    case L'Й': return "02086268 203140";
     case L'К': return "0008 042460 2468";
     case L'Л': return "0811206068";
     case L'М': return "0800356068";
@@ -74,19 +76,25 @@ std::string_view Letter(wchar_t c)
     case L'Ф': return "3038 115162665616060211";
     case L'Х': return "0068 0860";
     case L'Ч': return "00031464 6068";
+    case L'Ш': return "00086860 3038";
+    case L'Ы': return "00083847453404 6068";
     case L'Ь': return "00085867655303";
+    case L'Я': return "68601001031464 3408";
+    case L'№': return "08003830 40506163534340 4565";
+    case L'3': return "001060342465675808";
+    case L'5': return "6000035364675808";
     default: return {};
     }
 }
 
 void AddSign(const Assembly& wall, std::wstring_view text, float width, float y, XMFLOAT4 background,
-             bool rooftop = false)
+             bool rooftop = false, XMFLOAT4 ink = {1, 0.96f, 0.84f, 1}, float lettering = 1)
 {
     const float advance = rooftop ? 31.f : 9.f;
-    const float unit = width / (advance * static_cast<float>(text.size()) + 3);
-    wall.Part({width, 12 * unit, 0.24f}, {0, y, -0.12f}, background, kFacadeRange);
-    float origin = -width / 2 + (3 + (advance-9)/2) * unit;
-    const XMFLOAT4 ink = rooftop ? XMFLOAT4{0.56f, 0.035f, 0.025f, 1} : XMFLOAT4{1, 0.96f, 0.84f, 1};
+    const float unit = width * lettering / (advance * static_cast<float>(text.size()) + 3);
+    wall.Part({width, 12 * unit / lettering, 0.24f}, {0, y, -0.12f}, background, kFacadeRange);
+    float origin = -width * lettering / 2 + (3 + (advance-9)/2) * unit;
+    if (rooftop) ink = {0.56f, 0.035f, 0.025f, 1};
     for (wchar_t c : text) {
         auto path = Letter(c);
         while (path.size() >= 4) {
@@ -97,7 +105,7 @@ void AddSign(const Assembly& wall, std::wstring_view text, float width, float y,
             const float dx = float(path[2] - path[0]), dy = float(path[1] - path[3]);
             const float x = origin + (float(path[0] - '0') + dx / 2) * unit;
             const float v = y + (float('4' - path[1]) + dy / 2) * unit;
-            const auto world = XMMatrixScaling((std::hypot(dx, dy) + 0.85f) * unit, 1.16f * unit, 0.06f)
+            const auto world = XMMatrixScaling((std::hypot(dx, dy) + 0.85f) * unit, 1.16f * unit / lettering, 0.06f)
                              * XMMatrixRotationZ(std::atan2(dy, dx))
                              * XMMatrixTranslation(x, v, -0.265f) * wall.placement;
             wall.objects.push_back({wall.box, world, {Surface::kSign, ink},
@@ -292,6 +300,189 @@ void AddPanelRoof(const Assembly& wall, float length, float height, bool highRis
         wall.Part({0.06f, 2.1f, 0.06f}, {x+1, height+band+2, 3.2f}, kSteel, 175);
     }
 }
+
+// Кулибина, 15 и 17. Оси фасада: X вправо при взгляде с улицы,
+// отрицательная Z — от стены к зрителю. Вынос крыльца не зависит от LOD.
+Assembly Offset(const Assembly& wall, float x, float y, float z)
+{
+    return {wall.objects, wall.box, XMMatrixTranslation(x, y, z)*wall.placement, wall.bounds};
+}
+
+constexpr XMFLOAT4 kEnamel {0.78f, 0.81f, 0.84f, 1};
+constexpr XMFLOAT4 kBlue {0.012f, 0.055f, 0.23f, 1};
+constexpr XMFLOAT4 kBrickRed {0.44f, 0.095f, 0.058f, 1};
+
+bool BlockPassage(const Assembly& wall, dsim::DriveSimulation* simulation, XMFLOAT3 center, XMFLOAT3 size)
+{
+    if (!simulation) return true;
+    const auto& m = wall.placement;
+    XMStoreFloat3(&center, XMVector3TransformCoord(XMLoadFloat3(&center), m));
+    return simulation->AddObstacle(center, size, std::atan2(XMVectorGetX(m.r[2]), XMVectorGetZ(m.r[2])));
+}
+
+void AddForecourt(const Assembly& wall, float width, float depth, std::vector<Forecourt>& areas,
+                  bool school = false)
+{
+    wall.Part({width, 0.082f, depth}, {0, 0.041f, -depth/2},
+              school ? XMFLOAT4{1, 1, 1, -1} : XMFLOAT4{1, 0.8f, 0.7f, 0},
+              650, Surface::kPaving);
+    const auto a = wall.placement.r[3], d = -wall.placement.r[2];
+    areas.push_back({{XMVectorGetX(a), XMVectorGetZ(a)}, {XMVectorGetX(d), XMVectorGetZ(d)}, width, depth, school});
+}
+
+void Steps(const Assembly& wall, float width, XMFLOAT4 stone)
+{
+    for (int i = 0; i < 5; ++i) {
+        const float h = 0.22f + i*0.15f, depth = 4.5f-i*0.36f;
+        wall.Part({width, h, depth}, {0, h/2, -depth/2}, stone, kFacadeRange);
+    }
+}
+
+void Handrail(const Assembly& wall, float x)
+{
+    constexpr XMFLOAT4 kMetal {0.32f, 0.36f, 0.39f, 1};
+    for (int i = 0; i <= 4; i += 2)
+        wall.Part({0.048f, 0.94f, 0.048f}, {x, 0.68f+0.15f*i, -4.36f+0.36f*i}, kMetal, 125);
+    auto rail = Offset(wall, x, 1.45f, -3.64f);
+    rail.placement = XMMatrixRotationX(-std::atan2(0.15f, 0.36f)) * rail.placement;
+    rail.Part({0.062f, 0.062f, 1.88f}, {0, 0, 0}, kMetal, 125);
+}
+
+bool SchoolEntry(const Assembly& entry, dsim::DriveSimulation* simulation,
+                 std::vector<Forecourt>& approaches)
+{
+    // Последние метры на уклоне обочины окрашивает шейдер бульвара.
+    AddForecourt(entry, 9.6f, 53.4f, approaches, true);
+    entry.Part({19, 0.101f, 19}, {0, 0.0505f, -9.5f}, {1, 0.68f, 0.55f, 0}, 450, Surface::kPaving);
+    Steps(entry, 14, kConcrete);
+    for (float x : {-6.85f, 6.85f}) Handrail(entry, x);
+    entry.Part({12, 3, 1.8f}, {0, 2.3f, -0.91f}, kEnamel, kFacadeRange);
+    entry.Part({11.8f, 2.35f, 0.14f}, {0, 2.26f, -1.86f}, {0.11f, 0.2f, 0.26f, 10},
+               kFacadeRange, Surface::kRibbonGlass);
+    for (float x : {-2.6f, 2.6f}) {
+        entry.Part({2.25f, 2.61f, 0.18f}, {x, 2.12f, -2}, kEnamel, 180);
+        entry.Part({2.05f, 2.28f, 0.08f}, {x, 2.14f, -2.13f}, {0.065f, 0.12f, 0.16f, 2},
+                   180, Surface::kRibbonGlass);
+        entry.Part({0.36f, 0.05f, 0.09f}, {x, 1.86f, -2.2f}, kSteel, 80);
+    }
+    entry.Part({15, 0.28f, 5.7f}, {0, 3.94f, -2.8f}, kEnamel, kFacadeRange);
+    for (float x : {-6.6f, -5.9f, 5.9f, 6.6f})
+        entry.Part({0.13f, 3.85f, 0.13f}, {x, 1.94f, -5.24f}, kSteel, kFacadeRange);
+    AddSign(Offset(entry, 0, 0, -5.65f), L"ГИМНАЗИЯ №35", 15, 4.63f, kEnamel, false, kBlue, 0.78f);
+    entry.Part({1.6f, 1.02f, 0.17f}, {-10, 4.13f, -0.15f}, kBlue, 170);
+    for (int i = 0; i < 4; ++i)
+        entry.Part({1.24f-0.09f*i, 0.048f, 0.04f}, {-10, 4.38f-i*0.15f, -0.25f}, kEnamel, 65);
+    // Ворота напротив козырька, далее более низкое секционное ограждение.
+    constexpr float kFence = 27;
+    constexpr XMFLOAT4 kIron {0.025f, 0.036f, 0.035f, 1};
+    for (int i = -10; i < 14; ++i) {
+        const float x = 3.f*i + 1.5f;
+        const float h = std::abs(x) < 3 ? 2.16f : 1.52f;
+        entry.Part({0.10f, h, 0.10f}, {x-1.5f, h/2, -kFence}, kIron, 210);
+        for (float y : {0.17f, h-0.09f})
+            entry.Part({3, 0.058f, 0.06f}, {x, y, -kFence}, kIron, 210);
+        for (int j = 1; j < 15; ++j)
+            entry.Part({0.027f, h-0.25f, 0.027f}, {x-1.5f+j*0.2f, h/2+0.04f, -kFence}, kIron, 95);
+    }
+    entry.Part({0.11f, 1.52f, 0.11f}, {42, 0.76f, -kFence}, kIron, 210);
+    entry.Part({0.16f, 7, 0.16f}, {-8.6f, 3.5f, -36}, kSteel, 210);
+    entry.Part({0.28f, 0.25f, 0.5f}, {-8.47f, 5.6f, -36.17f}, kEnamel, 100);
+    return BlockPassage(entry, simulation, {6, 0.76f, -kFence}, {72, 1.52f, 0.12f});
+}
+
+void SchoolWall(const Assembly& wall, size_t i, float length)
+{
+    const bool rear = i >= 1 && i <= 5;
+    const float top = rear ? kSchoolRear : kSchoolFront;
+    wall.Part({length, 0.23f, 0.36f}, {0, top, 0}, kSteel, 550);
+    if (i == 2 || i == 4) return; // глухие торцы учебного корпуса
+    if (i == 8 || i == 10) {
+        wall.Part({length, top-1, 0.24f}, {0, top/2, -0.05f}, kBrickRed, 650, Surface::kUtility);
+        return;
+    }
+    const int bays = (std::max)(1, int(std::round(length / 6.3f)));
+    const float pitch = length / bays;
+    for (int j = 0; j < bays; ++j) {
+        const float x = (j+0.5f)*pitch-length/2;
+        if (i == 9 && j >= bays-3) {
+            wall.Part({pitch, 6.95f, 0.21f}, {x, 4.36f, -0.09f}, kBrickRed, 650, Surface::kUtility);
+            continue;
+        }
+        for (int floor = 0; floor < (rear ? 4 : 2); ++floor) {
+            if (i == 9 && floor == 0 && std::abs(x+6) < 6) continue;
+            const float y = rear ? 2.1f+3.45f*floor : 1.86f+3.86f*floor;
+            const float h = !rear && !floor ? 1.24f : 1.94f;
+            const float tint = 0.07f * ((j*7+floor*3)%5);
+            wall.Part({pitch-0.24f, h, 0.16f}, {x, y, -0.09f},
+                      {0.085f+tint, 0.14f+tint, 0.19f+tint, 5}, 780, Surface::kRibbonGlass);
+            wall.Part({pitch-0.12f, 0.105f, 0.36f}, {x, y-h/2, -0.16f}, kEnamel, 170);
+        }
+        if (i == 3 && j%2 == 0)
+            wall.Part({0.65f, 0.6f, 4.6f}, {x, top+0.3f, 6}, kSteel, 480);
+        if (i == 9 && j%2 == 1) {
+            wall.Part({0.78f, 0.95f, 0.8f}, {x, top+0.47f, 4}, kSteel, 440);
+            wall.Part({1, 0.09f, 1}, {x, top+0.98f, 4}, kConcrete, 250);
+        }
+    }
+}
+
+bool MallWall(const Assembly& wall, size_t i, float length, dsim::DriveSimulation* simulation,
+              std::vector<Forecourt>& approaches)
+{
+    wall.Part({length, 0.2f, 0.4f}, {0, kMallHeight, 0}, kSteel, 520);
+    const bool front = i == 4 || i == 2;
+    if (i < 2 || i == 7) {
+        wall.Part({length*0.7f, 1.15f, 0.18f}, {0, 5.6f, -0.10f},
+                  {0.19f, 0.26f, 0.3f, 12}, 420, Surface::kRibbonGlass);
+        if (i == 1) AddServiceDoors(wall, length, false);
+        return true;
+    }
+    const float bays = std::round(length / 1.55f);
+    wall.Part({length, 4.35f, 0.56f}, {0, 5.98f, -0.26f}, {0.018f, 0.063f, 0.155f, bays},
+              820, Surface::kRibbonGlass);
+    for (float h : {3.98f, 7.92f})
+        wall.Part({length, 0.39f, 0.15f}, {0, h, -0.56f}, kBlue, 400);
+    for (int j = 0; j <= bays; ++j)
+        wall.Part({0.092f, 4.6f, 0.22f}, {length*(j/bays-0.5f), 5.99f, -0.65f}, kEnamel, 210);
+    if (!front) return true;
+    AddForecourt(wall, length, i == 4 ? 19.f : 10.f, approaches);
+    Steps(wall, length, {0.44f, 0.29f, 0.21f, 1});
+    for (float x : {-length/2+0.3f, length/2-0.3f}) Handrail(wall, x);
+    wall.Part({length, 2.88f, 0.24f}, {0, 2.28f, -0.12f}, {0.086f, 0.15f, 0.19f, bays},
+              510, Surface::kRibbonGlass);
+    const auto storefront = [&](float x, float width, std::wstring_view label, XMFLOAT4 color) {
+        const auto entrance = Offset(wall, x, 0.82f, -0.32f);
+        AddEntrance(entrance, 0, true);
+        AddSign(Offset(wall, x, 0, -0.85f), label, width, 3.96f, color);
+    };
+    if (i == 2) {
+        storefront(0, 8, L"ОПТИКА", {0.13f, 0.048f, 0.032f, 1});
+    } else {
+        storefront(-14, 8.5f, L"НАРОДНЫЙ", {0.7f, 0.025f, 0.018f, 1});
+        storefront(-6, 6.8f, L"АПТЕКА", {0.018f, 0.35f, 0.095f, 1});
+        for (float x : {-10.f, -2.2f, -0.65f}) Handrail(wall, x);
+        wall.Part({16.2f, 2.9f, 0.35f}, {6.5f, 2.28f, -0.32f}, {0.92f, 0.58f, 0.036f, 1}, 370);
+        AddSign(Offset(wall, 6.5f, 0, -0.8f), L"МАГАЗИН ХОРОШИХ НАПИТКОВ", 16.4f, 3.94f, kEnamel, false, kBlue);
+        for (float x : {3.8f, 10.4f})
+            AddSign(Offset(wall, x, 0, -0.56f), L"НАПИТКИ", 5.3f, 2.4f, kBrickRed);
+        // Автомат и наружные блоки по сторонам жёлтой витрины.
+        wall.Part({1.32f, 2.25f, 0.88f}, {-0.42f, 1.95f, -0.95f}, {0.02f, 0.26f, 0.63f, 1}, 160);
+        wall.Part({0.83f, 0.86f, 0.06f}, {-0.42f, 2.17f, -1.41f}, kSteel, 110);
+        for (float x : {-0.85f, 14.f})
+            wall.Part({0.89f, 0.62f, 0.55f}, {x, 3.03f, -0.82f}, kEnamel, 160, Surface::kCondenser);
+        for (float x : {-10.f, -7.8f, -4.f})
+            wall.Part({0.085f, 3.35f, 0.085f}, {x, 9.82f, 1}, kSteel, 230);
+        // Световой фонарь над торговым залом и вентиляционные шахты.
+        wall.Part({21, 1.65f, 12}, {0, 9, 20}, kBrickRed, 650);
+        wall.Part({21.5f, 0.19f, 12.5f}, {0, 9.87f, 20}, kSteel, 650);
+        wall.Part({20, 0.76f, 0.18f}, {0, 9.25f, 14}, {0.065f, 0.09f, 0.13f, 17}, 480, Surface::kRibbonGlass);
+        for (float x : {-15.f, -11.f, 8.f, 14.f}) {
+            wall.Part({0.8f, 1.4f, 0.8f}, {x, 8.9f, 9}, kSteel, 400);
+            wall.Part({1.2f, 0.12f, 1.2f}, {x, 9.6f, 9}, kConcrete, 300);
+        }
+    }
+    return BlockPassage(wall, simulation, {0, 0.41f, -2}, {length, 0.82f, 4});
+}
 } // namespace
 
 bool Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, const dsim::Mesh* box)
@@ -335,13 +526,24 @@ bool Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
         const float length = std::hypot(b.x - a.x, b.y - a.y);
         if (length < 0.4f) continue;
         const float yaw = std::atan2(a.y - b.y, b.x - a.x);
+        const bool school = building.id == kGymnasium35 && ring.size() == 12;
+        const bool mall = building.id == kMall15 && ring.size() == 8;
         const Assembly wall { renderObjects_, box, XMMatrixRotationY(yaw) *
-            XMMatrixTranslation((a.x + b.x) / 2, 0, (a.y + b.y) / 2), bounds, true };
+            XMMatrixTranslation((a.x + b.x) / 2, 0, (a.y + b.y) / 2), bounds, !school && !mall };
         // Торцы крыльев выходят в арки. Глухая кирпичная кладка до
         // перекрытия, толщина со стороны проезда как у стены PhysX.
         if (building.id == 1764948 && ring.size() == 8 && (i == 3 || i == 7)) {
             wall.Part({length, 3, 0.16f}, {0, 1.5f, 0}, {0.52f, 0.085f, 0.038f, 1},
                       3600, Surface::kUtility);
+            continue;
+        }
+        if (school) {
+            SchoolWall(wall, i, length);
+            if (i == 9 && !SchoolEntry(Offset(wall, -6, 0, 0), simulation_.get(), forecourts_)) return false;
+            continue;
+        }
+        if (mall) {
+            if (!MallWall(wall, i, length, simulation_.get(), forecourts_)) return false;
             continue;
         }
         if (pavilion) {
@@ -528,6 +730,20 @@ bool NearLine(Point p, const std::vector<dsim::CityPolyline>& lines, float radiu
     return false;
 }
 
+// Прямоугольные площадки: полукруг на конце широкой ленты ТЦ захватил
+// бы газон через дорогу. Вместо него проверяем две локальные координаты.
+bool OnForecourt(Point p, const std::vector<Forecourt>& areas, float margin)
+{
+    for (const auto& area : areas) {
+        const auto a = area.entrance, d = area.direction;
+        const float along = (p.x-a.x)*d.x + (p.y-a.y)*d.y;
+        if (along < -margin || along > area.depth+margin) continue;
+        const float half = area.school && along < 19+margin ? 9.5f : area.width/2;
+        if (std::abs((p.x-a.x)*d.y - (p.y-a.y)*d.x) < half+margin) return true;
+    }
+    return false;
+}
+
 // Асфальт, парковочные карманы и плитка. На южной стороне бульвара
 // вместо тротуара вдоль бордюра идёт газон (см. surface.hlsli).
 bool OnPavement(Point p, const std::vector<Point>& route, const std::vector<std::vector<Point>>& paths)
@@ -615,7 +831,8 @@ void Game::UpdateSound(const dsim::CarPose& pose, bool accelerating, float delta
             if (!pose.grounded[i]) continue;
             const auto wheel = pose.wheels[i].r[3];
             const Point p {XMVectorGetX(wheel), XMVectorGetZ(wheel)};
-            if (OnPavement(p, route_, mapPaths_) || NearLine(p, streets_, 0) || NearLine(p, approaches_, 0))
+            if (OnPavement(p, route_, mapPaths_) || NearLine(p, streets_, 0) ||
+                NearLine(p, approaches_, 0) || OnForecourt(p, forecourts_, 0))
                 frame.pavement += 0.25f;
             else frame.ground += 0.25f;
         }
@@ -773,7 +990,7 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
             XMMatrixRotationY(unit(random) * XM_2PI) * XMMatrixTranslation(p.x, 0, p.y);
         // Резервируем место и расходуем те же случайные числа, чтобы локальная
         // вырубка у въездов не переставляла деревья в остальных дворах.
-        if (nearAccess(p, 2)) return;
+        if (nearAccess(p, 2) || OnForecourt(p, forecourts_, 1.6f)) return;
         ++planted;
         if (roadside) ++poplars;
         else ++birches;
@@ -800,6 +1017,8 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
         renderObjects_.push_back({tree.canopy, world, green, 2000});
         renderObjects_.push_back({tree.farTrunk, world, bark, 2000});
         renderObjects_.push_back({tree.farCanopy, world, green, 2000});
+        renderObjects_[first].shadowLod = tree.farTrunk;
+        renderObjects_[first+1].shadowLod = tree.farCanopy;
         for (size_t i = first; i < first+4; ++i)
             renderObjects_[i].treeLevel = i < first+2 ? RenderObject::TreeLevel::kNear : RenderObject::TreeLevel::kFar;
         if (roadside) roadsideTrees.push_back({trees.size() - 1, first, renderObjects_.size()});
@@ -879,12 +1098,25 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
         auto& p = trees[entry.tree];
         const Point shifted {p.x + 1.85f * std::sin(2.31f*p.x + p.y),
                              p.y + 0.92f * std::cos(p.x + 1.73f*p.y)};
-        if (nearAccess(shifted, 2) || !freeForTree(shifted, entry.tree) ||
+        if (nearAccess(shifted, 2) || OnForecourt(shifted, forecourts_, 1.6f) || !freeForTree(shifted, entry.tree) ||
             DistanceSq(shifted, Closest(shifted, kTrailStart, kTrailEnd)) < 2.25f) continue;
         const auto move = XMMatrixTranslation(shifted.x - p.x, 0, shifted.y - p.y);
         for (size_t i = entry.first; i < entry.end; ++i)
             renderObjects_[i].world = renderObjects_[i].world * move;
         p = shifted;
+    }
+    // Высокие тополя обрамляют подход к воротам. Не сдвигаем их вместе
+    // с остальной аллеей и сохраняем коллизии и шум листвы общим путём.
+    for (const auto& area : forecourts_) {
+        if (!area.school) continue;
+        for (float side : {-1.f, 1.f}) {
+            plant(area.At(side*8, 45), true);
+            plant(area.At(side*9.5f, 32), true);
+            plant(area.At(side*13, 16));
+            plant(area.At(side*21, 33), true);
+            plant(area.At(side*27, 16));
+            plant(area.At(side*28, 33), true);
+        }
     }
     // Только реальные посадки после всех сдвигов, без резервов у въездов.
     if (simulation_) {
@@ -923,7 +1155,8 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
             const bool woody = hedge || cluster;
             if (!woody && unit(lawn) < 0.34f) continue;
             Point p {x + unit(lawn) * 0.42f, alley + 2.7f + row * 0.89f + unit(lawn) * 0.4f};
-            if (NearLine(p, streets_, 1) || NearLine(p, block.paths, 2.48f) || NearLine(p, block.boulevards, 8.3f) ||
+            if (OnForecourt(p, forecourts_, 0.9f) || NearLine(p, streets_, 1) ||
+                NearLine(p, block.paths, 2.48f) || NearLine(p, block.boulevards, 8.3f) ||
                 DistanceSq(p, Closest(p, kTrailStart, kTrailEnd)) < 1.44f) continue;
             if (woody && std::any_of(trees.begin(), trees.end(),
                     [&](Point tree) { return DistanceSq(tree, p) < 1.7f; })) continue;
@@ -946,7 +1179,8 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
             const float density = 0.65f + 0.24f * std::sin(x * 0.53f + z * 0.7f);
             if (unit(lawn) > density) continue;
             const Point p {x + unit(lawn)*0.6f, alley + z + (unit(lawn)-0.5f)*0.42f};
-            if (NearLine(p, streets_, 1) || NearLine(p, block.paths, 2.4f) || NearLine(p, block.boulevards, 7.9f) ||
+            if (OnForecourt(p, forecourts_, 0.6f) || NearLine(p, streets_, 1) ||
+                NearLine(p, block.paths, 2.4f) || NearLine(p, block.boulevards, 7.9f) ||
                 nearAccess(p, 1) || DistanceSq(p, Closest(p, kTrailStart, kTrailEnd)) < 1.44f) continue;
             if (std::any_of(block.buildings.begin(), block.buildings.end(),
                     [&](const auto& building) { return InPolygon(p, building.footprint, 1.5f); })) continue;
@@ -985,7 +1219,8 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
                     if (unit(lawn) < 0.24f) continue;
                     const auto center = XMVectorLerp(inner, outer, side + (unit(lawn)-0.5f)*0.08f);
                     const Point p {XMVectorGetX(center), XMVectorGetZ(center)};
-                    if (NearLine(p, block.paths, 2.3f) || NearLine(p, streets_, 0.7f)) continue;
+                    if (OnForecourt(p, forecourts_, 0.7f) || NearLine(p, block.paths, 2.3f) ||
+                        NearLine(p, streets_, 0.7f)) continue;
                     const auto world = XMMatrixScaling(0.82f, 0.62f, 0.82f) * XMMatrixRotationY(unit(lawn)*XM_2PI)
                                      * tilt * XMMatrixTranslationFromVector(center);
                     addGrass(world, unit(lawn));
@@ -1023,7 +1258,8 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
         const auto root = trees[trunk.tree];
         const float angle = unit(lawn)*XM_2PI;
         const Point p {root.x+1.9f*std::cos(angle), root.y+1.9f*std::sin(angle)};
-        if (NearLine(p, streets_, 2.1f) || NearLine(p, approaches_, 2.1f) || NearLine(p, block.paths, 3.6f) ||
+        if (OnForecourt(p, forecourts_, 2.3f) || NearLine(p, streets_, 2.1f) ||
+            NearLine(p, approaches_, 2.1f) || NearLine(p, block.paths, 3.6f) ||
             NearLine(p, block.boulevards, 9.1f) || nearAccess(p, 2) ||
             DistanceSq(p, Closest(p, kTrailStart, kTrailEnd)) < 9) continue;
         const bool hedge = unit(lawn) < 0.55f;
@@ -1037,6 +1273,25 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
                 renderObjects_.push_back({shrub, world, leafy({0.08f, 0.19f+unit(lawn)*0.14f, 0.04f, 1}), 140});
                 ++shrubs;
             } else addGrass(world, unit(lawn));
+        }
+    }
+    // Невысокие изгороди перед оградой и по сторонам школьного двора.
+    for (const auto& area : forecourts_) {
+        if (!area.school) continue;
+        const auto hedge = [&](float x, float d) {
+            const auto p = area.At(x, d);
+            if (NearLine(p, block.paths, 2.4f) || NearLine(p, streets_, 1.3f)) return;
+            const auto world = XMMatrixScaling(1.05f, 0.68f+0.12f*unit(lawn), 1.05f) *
+                XMMatrixRotationY(unit(lawn)*XM_2PI) * XMMatrixTranslation(p.x, 0, p.y);
+            renderObjects_.push_back({shrub, world, leafy({0.18f, 0.19f+0.14f*unit(lawn), 0.037f, 1}), 135});
+            ++shrubs;
+        };
+        for (float side : {-1.f, 1.f}) {
+            for (float x = 6; x < (side > 0 ? 41 : 29); x += 0.87f) {
+                hedge(side*x, 28.5f);
+                hedge(side*x, 36);
+            }
+            for (float d = 3; d < 26; d += 0.84f) hedge(side*10.6f, d);
         }
     }
     dsim::LogWrite(dsim::LogLevel::Info, std::format(
@@ -1089,6 +1344,8 @@ bool Game::AddCrossing(const dsim::Mesh* box, float roadY)
                 !railing(side * 4.29f, kGap, kGap + 24)) return false;
             const float x = side * 4.86f, z = -side * 2.65f;
             crossing.Part({0.075f, 2.6f, 0.075f}, {x, 1.3f, z}, kGalvanized, 210);
+            for (float h : {0.25f, 0.65f, 1.05f})
+                crossing.Part({0.08f, 0.2f, 0.08f}, {x, h, z}, kSteel, 65);
             crossing.Part({0.91f, 0.91f, 0.045f}, {x, 2.75f, z}, kGalvanized, 210,
                           Surface::kCrossingSign);
             if (!obstacle({x, 1.3f, z}, {0.075f, 2.6f, 0.075f})) return false;

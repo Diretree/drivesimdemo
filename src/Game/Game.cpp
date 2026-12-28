@@ -110,9 +110,12 @@ bool Game::OnInit()
                    usePbr_ ? "Lighting: PBR" : "Lighting: Blinn-Phong");
 
     profileTrees_ = commandLine.find(L"--profile-trees") != std::wstring::npos;
-    profiling_ = profileTrees_ || commandLine.find(L"--profile-city") != std::wstring::npos;
+    profileSchool_ = commandLine.find(L"--profile-school") != std::wstring::npos;
+    fullShadowGeometry_ = commandLine.find(L"--full-shadow-geometry") != std::wstring::npos;
+    profiling_ = profileTrees_ || profileSchool_ || commandLine.find(L"--profile-city") != std::wstring::npos;
     profileDrive_ = !profiling_ && commandLine.find(L"--profile-drive") != std::wstring::npos;
-    profile1440_ = profileTrees_ || (profileDrive_ && commandLine.find(L"--profile-drive-1440") != std::wstring::npos);
+    profile1440_ = profileTrees_ || profileSchool_ ||
+                   (profileDrive_ && commandLine.find(L"--profile-drive-1440") != std::wstring::npos);
     if (profile1440_) debugUiVisible_ = false;
     if (!InitGraphics()) {
         return false;
@@ -190,6 +193,16 @@ bool Game::OnInit()
         if (commandLine.find(L"--crossing") != std::wstring::npos) {
             SetCityView({75, 2.7f, -6.2f}, 1.712f, -0.085f);
         }
+        if (profileSchool_)
+            SetCityView({89.5f, 2.65f, -7.9f}, -3.003f, 0.016f); // фиксированный ракурс замера M24
+        else if (commandLine.find(L"--school") != std::wstring::npos)
+            SetCityView({87.1f, 2.55f, -6.9f}, -3.039f, -0.035f);
+        if (commandLine.find(L"--gate") != std::wstring::npos)
+            SetCityView({85.9f, 1.75f, -25}, -3.003f, 0.06f);
+        if (commandLine.find(L"--mall") != std::wstring::npos)
+            SetCityView({203, 2.35f, -41}, -2.05f, 0.075f);
+        if (commandLine.find(L"--campus") != std::wstring::npos)
+            SetCityView({158, 95, 29}, -2.84f, -0.74f);
         if (profileDrive_) cameraMode_ = CameraMode::kChase;
         timeRunning_ = !profiling_ && !profileDrive_ && !screenshotRequested_;
         // Режимы запуска сразу показывают установившуюся погоду.
@@ -480,7 +493,7 @@ void Game::RenderShadowMap(const FrameConstants& frameConstants)
         context->ClearDepthStencilView(depth, D3D11_CLEAR_DEPTH, 1.0f, 0);
         lightFrame.viewProj = frameConstants.lightViewProj[i];
         frameConstants_.Update(&lightFrame, sizeof(lightFrame));
-        DrawInstances(lightFrame.viewProj, true, shadowStats_);
+        DrawInstances(lightFrame.viewProj, true, shadowStats_, false, i > 0 && !fullShadowGeometry_);
     }
 }
 
@@ -711,6 +724,10 @@ bool Game::BuildCityScene(dsim::CityBlock& block)
             else if (building.kind == "school") height = 12;
             else height = block.defaultBuildingHeight;
         }
+        const bool school = building.id == kGymnasium35 && ring.size() == 12;
+        const bool mall = building.id == kMall15 && ring.size() == 8;
+        if (school) height = kSchoolFront;
+        if (mall) height = kMallHeight;
         const dsim::Mesh* prism = nullptr;
         auto world = DirectX::XMMatrixIdentity();
         if (ring.size() == 4) {
@@ -780,6 +797,19 @@ bool Game::BuildCityScene(dsim::CityBlock& block)
         if (building.id == 412277092) {
             surface = Surface::kTower;
             color = {0.76f, 0.75f, 0.69f, 1};
+        }
+        if (school || mall) {
+            // Ленты остекления имеют свой шаг, поэтому базовая стена без окон.
+            surface = Surface::kUtility;
+            color = school ? DirectX::XMFLOAT4{0.65f, 0.68f, 0.71f, 0}
+                           : DirectX::XMFLOAT4{0.56f, 0.45f, 0.33f, 0};
+            if (school) {
+                const std::vector<DirectX::XMFLOAT2> rear {ring[2], ring[3], ring[4], ring[5]};
+                const auto* upper = AddMesh(dsim::MeshFactory::CreatePrism(rear, kSchoolRear-kSchoolFront));
+                if (!upper) return false;
+                renderObjects_.push_back({upper, DirectX::XMMatrixTranslation(0, kSchoolFront, 0),
+                                          {surface, color}});
+            }
         }
         renderObjects_.push_back({ prism, world, {surface, color} });
         if (!AddBuildingDetails(building, height, box)) return false;
@@ -1513,11 +1543,19 @@ void Game::DrawDebugUI()
                 if (ImGui::Button("Courtyard")) SetCityView({225, 7, 126}, 1.71f, -0.23f);
                 ImGui::SameLine();
                 if (ImGui::Button("Arch")) SetCityView({-15.1f, 2, 15}, 0.143f, 0.06f);
+                if (ImGui::Button("School 35")) SetCityView({87.1f, 2.55f, -6.9f}, -3.039f, -0.035f);
+                ImGui::SameLine();
+                if (ImGui::Button("Gate")) SetCityView({85.9f, 1.75f, -25}, -3.003f, 0.06f);
+                ImGui::SameLine();
+                if (ImGui::Button("Mall")) SetCityView({203, 2.35f, -41}, -2.05f, 0.075f);
+                ImGui::SameLine();
+                if (ImGui::Button("Campus")) SetCityView({158, 95, 29}, -2.84f, -0.74f);
                 ImGui::TextDisabled("Hold Alt for slow flight");
             }
 
             ImGui::SeparatorText("Lighting");
             ImGui::Checkbox("Object shadows", &shadowsEnabled_);
+            ImGui::Checkbox("Full geometry in distant shadows", &fullShadowGeometry_);
             if (!cityLoaded_) ImGui::SliderFloat("Sun elevation", &sunElevation_,
                                                  kMinSunElevation, kMaxSunElevation, "%.2f");
             ImGui::Checkbox("Clouds (F8)", &cloudsEnabled_);

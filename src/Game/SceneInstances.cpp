@@ -131,7 +131,17 @@ bool Game::InitInstances()
             { static_cast<float>(m.surface), XMMatrixIsIdentity(object.world) ? 0.0f : 1.0f, 0, m.pbr.coat }
         };
         // Координата разметки совпадает с центром понижений с обеих сторон.
-        if (m.surface == dsim::Surface::kRoad) object.instance.surface.z = kCrossing;
+        if (m.surface == dsim::Surface::kRoad) {
+            object.instance.surface.z = kCrossing;
+            // Участок подхода на наклонной обочине: поперечная ось,
+            // проекция центра и полуширина в метрах.
+            object.instance.baseColor = {};
+            for (const auto& area : forecourts_) {
+                if (!area.school) continue;
+                const auto a = area.entrance, d = area.direction;
+                object.instance.baseColor = {-d.y, d.x, a.y*d.x-a.x*d.y, area.width/2};
+            }
+        }
         // Цвет земли берётся из карт покрытия, свободные каналы задают тропу.
         if (m.surface == dsim::Surface::kGrass)
             object.instance.baseColor = {kTrailStart.x, kTrailStart.y, kTrailEnd.x, kTrailEnd.y};
@@ -210,7 +220,8 @@ void Game::SelectDetailLevels(const DirectX::XMFLOAT3& eye)
     sceneStats_.distant = static_cast<uint32_t>(renderObjects_.size() - nearby_.size());
 }
 
-void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawStats& stats, bool capture)
+void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawStats& stats,
+                         bool capture, bool coarseShadow)
 {
     const Frustum frustum(viewProj);
     visible_.clear();
@@ -218,7 +229,8 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawSta
         if (capture && object->carNode >= 0) continue;
         const auto type = object->material.surface;
         // Тонкие травинки меньше текселя карты теней, тень даёт основной слой.
-        if (shadow && type == dsim::Surface::kBlade && object->maxDistance == kFineGrassRange) continue;
+        if (shadow && type == dsim::Surface::kBlade &&
+            (coarseShadow || object->maxDistance == kFineGrassRange)) continue;
         if (shadow && (type == dsim::Surface::kGrass || type == dsim::Surface::kPaving ||
                        type == dsim::Surface::kRoad || type == dsim::Surface::kStreet ||
                        type == dsim::Surface::kSkid)) {
@@ -248,11 +260,16 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawSta
     }
     context->Unmap(instanceBuffer_.Get(), 0);
 
+    // В каскадах 45–220 и 220–1250 м мелкие ветви меньше текселя.
+    // У LOD2 те же текстуры, корень и матрица ветра, что и у LOD1.
+    const auto passMesh = [coarseShadow](const RenderObject* o) {
+        return coarseShadow && o->shadowLod ? o->shadowLod : o->mesh;
+    };
     for (UINT first = 0; first < visible_.size();) {
-        const auto* mesh = visible_[first]->mesh;
+        const auto* mesh = passMesh(visible_[first]);
         const auto* texture = visible_[first]->material.albedoTexture;
         UINT end = first + 1;
-        while (end < visible_.size() && visible_[end]->mesh == mesh &&
+        while (end < visible_.size() && passMesh(visible_[end]) == mesh &&
                visible_[end]->material.albedoTexture == texture) {
             ++end;
         }
@@ -290,30 +307,32 @@ void Game::ProfileCity(float deltaTime)
         frameTimes_.push_back(deltaTime);
         profileDraws_ += sceneStats_.draws + shadowStats_.draws;
         profileVertices_ += sceneStats_.vertices + shadowStats_.vertices;
+        profileShadowVertices_ += shadowStats_.vertices;
     }
     phaseTime_ += deltaTime;
-    const float duration = profileTrees_ ? 8.f : profileDrive_ ? 10.f : kDuration[profilePhase_];
+    const float duration = (profileTrees_ || profileSchool_) ? 8.f : profileDrive_ ? 10.f : kDuration[profilePhase_];
     if (phaseTime_ >= kWarmup + duration && !frameTimes_.empty()) {
         const auto count = frameTimes_.size();
         const double seconds = std::accumulate(frameTimes_.begin(), frameTimes_.end(), 0.0);
         const auto percentile = frameTimes_.begin() + (count - 1) * 95 / 100;
         std::nth_element(frameTimes_.begin(), percentile, frameTimes_.end());
         dsim::LogWrite(dsim::LogLevel::Info, std::format(
-            "Profile {}: {}x{}, {} frames, {:.1f} FPS, p95 {:.2f} ms, avg {} draws / {} vertices (scene + CSM)",
-            profileTrees_ ? "trees" : profileDrive_ ? "drive" : kNames[profilePhase_],
+            "Profile {}: {}x{}, {} frames, {:.1f} FPS, p95 {:.2f} ms, avg {} draws / {} vertices ({} scene + {} CSM)",
+            profileSchool_ ? "school" : profileTrees_ ? "trees" : profileDrive_ ? "drive" : kNames[profilePhase_],
             device_.Width(), device_.Height(), count,
             static_cast<double>(count) / seconds, *percentile * 1000, profileDraws_ / count,
-            profileVertices_ / count));
-        if (profileTrees_ || profileDrive_ || ++profilePhase_ == std::size(kDuration)) {
+            profileVertices_ / count, (profileVertices_ - profileShadowVertices_) / count,
+            profileShadowVertices_ / count));
+        if (profileSchool_ || profileTrees_ || profileDrive_ || ++profilePhase_ == std::size(kDuration)) {
             profiling_ = false;
             PostMessageW(MainWindow().Handle(), WM_CLOSE, 0, 0);
             return;
         }
         phaseTime_ = 0;
         frameTimes_.clear();
-        profileDraws_ = profileVertices_ = 0;
+        profileDraws_ = profileVertices_ = profileShadowVertices_ = 0;
     }
-    if (profileDrive_) return;
+    if (profileDrive_ || profileSchool_) return;
     if (profileTrees_) {
         // Камера на краю тротуара, 12 м/с в сторону перехода, взгляд вдоль тополей.
         const float x = 4 + 12 * (std::max)(phaseTime_ - kWarmup, 0.f);

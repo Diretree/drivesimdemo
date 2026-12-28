@@ -6,6 +6,14 @@
 
 namespace game {
 
+// Два соседних здания по контурам OSM. У гимназии к бульвару
+// выходит двухэтажное крыло, за ним — четыре этажа учебных классов.
+inline constexpr uint64_t kGymnasium35 = 93603068;
+inline constexpr uint64_t kMall15 = 412535275;
+inline constexpr float kSchoolFront = 8.6f;
+inline constexpr float kSchoolRear = 14.6f;
+inline constexpr float kMallHeight = 8.2f;
+
 // Целое число окон на стену, чтобы оконный проём не огибал угол здания.
 inline int FacadeBays(float length)
 {

@@ -102,6 +102,8 @@ SurfaceData ReadSurface(VertexOutput input)
     const bool passage = kind == 4 && input.uv.y >= 4;
     const bool parking = kind == 4 && input.uv.y >= 2 && !passage;
     const bool verge = kind == 4 && input.uv.y < 2 && (input.uv.y - 0.5f) * 14 > 4.1f && centralDistance > 10;
+    const bool schoolPath = (kind == 3 && input.color.w < 0) ||
+        (verge && abs(dot(xz, input.color.xy) - input.color.z) < input.color.w);
     if (kind == 0) {
         color *= albedoTexture.Sample(albedoSampler, input.uv).rgb;
     } else if (kind == 26) {
@@ -154,6 +156,14 @@ SurfaceData ReadSurface(VertexOutput input)
         color *= lerp(1, 0.65f, wetRoad);
         output.material.y = lerp(asphalt.roughness, 0.4f, wetRoad);
         output.normal.xyz = normalize(normal + float3(asphalt.slope.x, 0, asphalt.slope.y) * 0.52f);
+    } else if (schoolPath) {
+        // Асфальт подхода к гимназии, включая участок до бордюра.
+        const Ground path = SampleGround(0, xz / 2.1f);
+        const float4 tex = cityDetail.Sample(detailSampler, xz / 8) - 0.5f;
+        const float patch = smoothstep(0.52f, 0.67f, Noise(xz*0.52f) + 0.25f*tex.r);
+        color = path.color * (1.76f + 0.92f*tex.g - 0.42f*patch) * lerp(1, 0.65f, wetRoad);
+        output.normal.xyz = normalize(normal + float3(path.slope.x, 0, path.slope.y) * 0.54f);
+        output.material.y = lerp(path.roughness, 0.36f, wetRoad);
     } else if (kind == 2 || verge) {
         const float4 tex = cityDetail.Sample(detailSampler, xz / 8) - 0.5f;
         const Ground grass = SampleGround(6, xz / 2);
@@ -187,6 +197,7 @@ SurfaceData ReadSurface(VertexOutput input)
         output.material.y = concrete.roughness;
         if (kind == 3 || passage) {
             color = paving * lerp(1, 0.75f, wetRoad);
+            if (kind == 3 && input.color.w == 0) color *= input.color.rgb;
             output.material.y = lerp(concrete.roughness, 0.48f, wetRoad);
         } else {
             const Ground asphalt = SampleGround(0, xz / 2.1f);
@@ -325,6 +336,21 @@ SurfaceData ReadSurface(VertexOutput input)
                 output.material.y = lerp(input.material.y + 0.15f * tex.g, 0.28f, pane * detail);
             }
         }
+    } else if (kind == 31) {
+        // Лента остекления. В альфе цвета — число секций, на одну ленту
+        // приходится один экземпляр куба независимо от числа рам.
+        float2 uv = input.uv;
+        float count = input.color.w;
+        float u = uv.x * count;
+        float2 aa = fwidth(float2(u, uv.y));
+        float seed = Hash(float2(floor(u), floor(input.worldPosition.y / 3.4f)));
+        float3 sky = float3(0.13f, 0.19f, 0.25f) * daylight * smoothstep(0.24f, 0.8f, uv.y);
+        float3 glass = color * (0.44f + 0.56f * seed) + sky;
+        float frame = max(Coverage(abs(frac(u + 0.5f) - 0.5f) - 0.029f, aa.x),
+                          Coverage(abs(uv.y - 0.76f) - 0.016f, aa.y));
+        frame = max(frame, Coverage(min(uv.y, 1-uv.y) - 0.035f, aa.y));
+        color = lerp(glass, float3(0.69f, 0.71f, 0.72f), frame);
+        output.material.y = lerp(0.18f, 0.63f, frame);
     } else if (kind == 21) {
         // Оттенки четырёх стёкол, отражение неба и горизонтальная фрамуга.
         float seed = Hash(float2(floor(input.uv.x * 4), floor(input.worldPosition.y / 3)));
