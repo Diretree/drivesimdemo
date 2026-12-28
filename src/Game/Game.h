@@ -166,6 +166,7 @@ private:
     bool BuildCityScene(dsim::CityBlock& block);
     bool BuildRoadNetwork(const dsim::CityBlock& block, const dsim::Mesh* box);
     bool AddBuildingDetails(const dsim::CityBuilding& building, float height, const dsim::Mesh* box);
+    void AddApproach(const DirectX::XMMATRIX& entrance, const dsim::Mesh* box);
     void AddStage(const dsim::CityGreenArea& area, const dsim::Mesh* box, float height);
     bool AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
                           const std::vector<const dsim::Mesh*>& roads);
@@ -331,6 +332,7 @@ private:
     std::vector<MapBuilding> mapBuildings_;
     std::vector<std::vector<DirectX::XMFLOAT2>> mapPaths_;
     std::vector<dsim::CityPolyline> streets_;
+    std::vector<dsim::CityPolyline> approaches_;
     std::vector<DirectX::XMFLOAT2> boundary_;
     float signalTime_ = 0;
     bool handbrake_ = false;

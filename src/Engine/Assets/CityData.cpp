@@ -148,6 +148,7 @@ bool LoadCityBlock(const std::wstring& path, CityBlock& out)
                 line.width = OptionalNumber(item, "width", 0);
                 line.lanes = item.value("lanes", 0);
                 line.oneWay = item.value("oneWay", false);
+                line.passageWidth = OptionalNumber(item, "passageWidth", 0);
                 if (!ReadPolyline(item.contains("points")
                                       ? item["points"]
                                       : nlohmann::json::array(),

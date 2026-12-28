@@ -44,11 +44,14 @@ VertexOutput main(VertexInput input, InstanceInput instance)
     if (instance.surface.x == 20) output.surface.y = input.normal.z < -0.5f ? 1 : 0;
     // Для прямоугольных домов используем единичный куб. Переводим UV стены
     // в тот же масштаб (8 м на повтор), что и у уникальных призм.
-    bool facade = instance.surface.x == 5 || instance.surface.x == 6 ||
+    bool facade = instance.surface.x == 5 || instance.surface.x == 6 || instance.surface.x == 29 ||
+                  instance.surface.x == 30 ||
                   (instance.surface.x >= 15 && instance.surface.x <= 17);
     if (facade && instance.surface.y > 0) {
         float width = abs(input.normal.x) > 0.5f ? length(instance.row2.xyz) : length(instance.row0.xyz);
-        output.uv = float2(input.uv.x * width, worldPosition.y) / 8;
+        // Число целых оконных модулей совпадает с FacadeBays в C++.
+        float bays = max(1, floor(width / 3.2f + 0.5f));
+        output.uv = float2(input.uv.x * bays * 3.2f, worldPosition.y) / 8;
     }
 
     return output;

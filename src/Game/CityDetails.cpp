@@ -20,8 +20,8 @@ using namespace DirectX;
 using dsim::Surface;
 
 // Размеры и отступы ниже — художественные допущения в метрах.
-// Дальний LOD — сама оболочка с процедурными окнами. Два ближних
-// добавляют группы деталей, переключаемые целиком для каждого дома.
+// Дальний LOD — сама оболочка с процедурными окнами. Вблизи
+// добавляем группы деталей, переключаемые целиком для каждого дома.
 constexpr float kFacadeRange = 320.0f;
 constexpr float kBalconyRange = 135.0f;
 constexpr float kWindowRange = 78.0f;
@@ -79,11 +79,14 @@ std::string_view Letter(wchar_t c)
     }
 }
 
-void AddSign(const Assembly& wall, std::wstring_view text, float width, float y, XMFLOAT4 background)
+void AddSign(const Assembly& wall, std::wstring_view text, float width, float y, XMFLOAT4 background,
+             bool rooftop = false)
 {
-    const float unit = width / (9.f * static_cast<float>(text.size()) + 3);
+    const float advance = rooftop ? 31.f : 9.f;
+    const float unit = width / (advance * static_cast<float>(text.size()) + 3);
     wall.Part({width, 12 * unit, 0.24f}, {0, y, -0.12f}, background, kFacadeRange);
-    float origin = -width / 2 + 3 * unit;
+    float origin = -width / 2 + (3 + (advance-9)/2) * unit;
+    const XMFLOAT4 ink = rooftop ? XMFLOAT4{0.56f, 0.035f, 0.025f, 1} : XMFLOAT4{1, 0.96f, 0.84f, 1};
     for (wchar_t c : text) {
         auto path = Letter(c);
         while (path.size() >= 4) {
@@ -97,11 +100,11 @@ void AddSign(const Assembly& wall, std::wstring_view text, float width, float y,
             const auto world = XMMatrixScaling((std::hypot(dx, dy) + 0.85f) * unit, 1.16f * unit, 0.06f)
                              * XMMatrixRotationZ(std::atan2(dy, dx))
                              * XMMatrixTranslation(x, v, -0.265f) * wall.placement;
-            wall.objects.push_back({wall.box, world, {Surface::kSign, {1, 0.96f, 0.84f, 1}},
+            wall.objects.push_back({wall.box, world, {Surface::kSign, ink},
                                     kFacadeRange, wall.bounds});
             path.remove_prefix(2);
         }
-        origin += 9 * unit;
+        origin += advance * unit;
     }
 }
 
@@ -116,7 +119,7 @@ struct Landmark
     XMFLOAT4 color;
 };
 constexpr Landmark kLandmarks[] = {
-    {125747319, 0, L"ВОСХОД", 15, {0.52f, 0.085f, 0.022f, 1}},
+    {125747319, 0, L"ВОСХОД", 34, {0.26f, 0.27f, 0.28f, 1}},
     {412535273, 1, L"ФАСОЛЬ", 7, {0.055f, 0.32f, 0.115f, 1}},
     {412281240, 4, L"МАГНИТ", 8, {0.64f, 0.035f, 0.025f, 1}},
     {168318222, 3, L"СБЕРБАНК", 7, {0.025f, 0.28f, 0.15f, 1}},
@@ -206,7 +209,7 @@ bool AddBankFence(const Assembly& wall, dsim::DriveSimulation* simulation)
     return true;
 }
 
-void AddWindowDetails(const Assembly& wall, float length, float height, int sections, bool brick)
+void AddWindowDetails(const Assembly& wall, float length, float height, int sections, bool brick, bool landmark)
 {
     // Размер проёма по ширине масштабируется вместе с UV стены.
     constexpr float kFloor = 3.f;
@@ -223,11 +226,15 @@ void AddWindowDetails(const Assembly& wall, float length, float height, int sect
         for (int level = 0; (level + 1) * kFloor <= height; ++level) {
             if (level == 0 && fromDoor < 2.6f) continue;
             const float y = (level + 0.5f) * kFloor;
-            for (float side : {-1.f, 1.f}) {
-                wall.Part({0.085f, 1.65f, 0.13f}, {x + side * 0.94f * scale, y, -0.06f},
-                          brick ? kFrame : kConcrete, kWindowRange);
+            // С улицы верхние рамы тоньше пикселя. Оставляем там шейдер
+            // и выступающий отлив, у двух ориентиров сохраняем все рамы.
+            if (level < 2 || landmark) {
+                for (float side : {-1.f, 1.f}) {
+                    wall.Part({0.085f, 1.65f, 0.13f}, {x + side * 0.94f * scale, y, -0.06f},
+                              brick ? kFrame : kConcrete, kWindowRange);
+                }
+                wall.Part({1.96f * scale, 0.09f, 0.14f}, {x, y + 0.82f, -0.06f}, kFrame, kWindowRange);
             }
-            wall.Part({1.96f * scale, 0.09f, 0.14f}, {x, y + 0.82f, -0.06f}, kFrame, kWindowRange);
             wall.Part({2.05f * scale, 0.085f, 0.28f}, {x, y - 0.81f, -0.13f}, kZinc, kWindowRange);
             // Разреженная, воспроизводимая расстановка блоков ниже подоконника.
             if (!level || balcony || (column * 13 + level * 7 + column * level) % 5 != 1) continue;
@@ -247,6 +254,42 @@ void AddWindowDetails(const Assembly& wall, float length, float height, int sect
         for (float y = 0.45f; y < height; y += kFloor)
             wall.Part({0.15f, 0.065f, 0.19f}, {x, y, -0.095f}, kSteel, 48);
         column += 4;
+    }
+}
+
+void AddServiceDoors(const Assembly& wall, float length, bool garages)
+{
+    const int count = garages ? (std::max)(1, int(length/3.5f)) : 1;
+    const float span = length / count;
+    const float width = (std::min)(garages ? 3.f : 2.1f, 0.82f*span);
+    for (int i = 0; i < count; ++i) {
+        const float x = (i+0.5f)*span - length/2;
+        wall.Part({width, 2.44f, 0.11f}, {x, 1.24f, -0.06f}, kSteel, kBalconyRange);
+        wall.Part({0.045f, 2.4f, 0.04f}, {x, 1.24f, -0.13f}, kConcrete, kWindowRange);
+        for (int j = 0; j < 5; ++j)
+            wall.Part({width*0.36f, 0.04f, 0.08f}, {x-width*0.24f, 1.7f+j*0.09f, -0.13f},
+                      {0.25f, 0.28f, 0.29f, 1}, kWindowRange);
+    }
+}
+
+void AddPanelRoof(const Assembly& wall, float length, float height, bool highRise)
+{
+    // У панельных домов на Революционной виден технический пояс с продухами.
+    const float band = highRise ? 1.6f : 1.05f;
+    wall.Part({length, band, 0.36f}, {0, height+band/2, 0}, kConcrete, 520);
+    wall.Part({length, 0.12f, 0.50f}, {0, height+band, 0}, kSteel, kFacadeRange);
+    const int bays = FacadeBays(length);
+    for (int i = 0; i < bays; i += 2) {
+        const float x = (i+0.5f)*length/bays - length/2;
+        wall.Part({0.23f, 0.38f, 0.04f}, {x, height+band*0.55f, -0.20f}, kSteel, 155);
+    }
+    if (length < 22) return;
+    const int boxes = (std::max)(1, int(length/24));
+    for (int i = 0; i < boxes; ++i) {
+        const float x = (i+0.5f)*length/boxes - length/2;
+        wall.Part({3.2f, band+0.85f, 2}, {x, height+(band+0.85f)/2, 3.2f}, kConcrete, 520);
+        wall.Part({3.5f, 0.15f, 2.3f}, {x, height+band+0.91f, 3.2f}, kSteel, 520);
+        wall.Part({0.06f, 2.1f, 0.06f}, {x+1, height+band+2, 3.2f}, kSteel, 175);
     }
 }
 } // namespace
@@ -280,7 +323,12 @@ bool Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
     const bool named = landmark != std::end(kLandmarks) && landmark->edge < ring.size();
     if (named) mainWall = landmark->edge;
     const bool pavilion = building.id == 168318434 || building.id == 168318433;
-    const bool detailed = HasDetailedFacade(building.id);
+    const bool landmarkHouse = building.id == 1764948 || building.id == 412277092;
+    const bool residential = building.kind == "apartments";
+    const bool utility = building.kind == "service" || building.kind == "garages";
+    const bool shop = pavilion || building.kind == "retail" || building.kind == "commercial" ||
+                      building.name == "Сбербанк" || building.name == "Магнит";
+    const bool highRise = building.series == "II-60";
     for (size_t i = 0; i < ring.size(); ++i) {
         auto a = ring[i], b = ring[(i + 1) % ring.size()];
         if (area < 0) std::swap(a, b); // наружу всегда смотрит локальная ось -Z
@@ -288,7 +336,14 @@ bool Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
         if (length < 0.4f) continue;
         const float yaw = std::atan2(a.y - b.y, b.x - a.x);
         const Assembly wall { renderObjects_, box, XMMatrixRotationY(yaw) *
-            XMMatrixTranslation((a.x + b.x) / 2, 0, (a.y + b.y) / 2), bounds, detailed };
+            XMMatrixTranslation((a.x + b.x) / 2, 0, (a.y + b.y) / 2), bounds, true };
+        // Торцы крыльев выходят в арки. Глухая кирпичная кладка до
+        // перекрытия, толщина со стороны проезда как у стены PhysX.
+        if (building.id == 1764948 && ring.size() == 8 && (i == 3 || i == 7)) {
+            wall.Part({length, 3, 0.16f}, {0, 1.5f, 0}, {0.52f, 0.085f, 0.038f, 1},
+                      3600, Surface::kUtility);
+            continue;
+        }
         if (pavilion) {
             constexpr XMFLOAT4 kTrim {0.24f, 0.034f, 0.021f, 1};
             wall.Part({length, 0.18f, 0.24f}, {0, height - 0.06f, 0}, kTrim, kFacadeRange);
@@ -310,14 +365,40 @@ bool Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
                 wall.Part({length + 0.8f, 0.15f, 7.8f}, {0, height - 0.035f, 3.5f}, kTrim, 3600);
                 wall.Part({length - 7, 0.10f, 0.16f}, {0, height + 1.52f, 3.5f}, kTrim, kFacadeRange);
             }
+        } else if (residential && !landmarkHouse) {
+            AddPanelRoof(wall, length, height, highRise);
         } else {
             wall.Part({length, 0.38f, 0.26f}, {0, height + 0.15f, 0}, kConcrete, kFacadeRange);
         }
+        if (utility) {
+            if (i == mainWall) AddServiceDoors(wall, length, building.kind == "garages");
+            continue;
+        }
+        if (shop && length >= 4) {
+            const int bays = FacadeBays(length);
+            const bool voskhod = building.id == 125747319;
+            const float top = height + (voskhod ? 1.1f : 0.f);
+            for (int j = 0; j <= bays; ++j) {
+                const float x = length * (float(j)/bays - 0.5f);
+                if (i == mainWall && std::abs(x) < 2.1f) continue;
+                wall.Part({0.14f, top, 0.32f}, {x, top/2, -0.14f}, kConcrete, voskhod ? kFacadeRange : 155);
+            }
+            if (voskhod) {
+                for (float y : {3.f, 6.f})
+                    wall.Part({length, 0.80f, 0.21f}, {0, y, -0.08f}, kConcrete, kFacadeRange);
+                if (i == mainWall) {
+                    for (int j = -4; j <= 4; ++j)
+                        wall.Part({0.18f, 1.3f, 0.25f}, {j*4.f, height+0.65f, -0.02f}, kSteel, kFacadeRange);
+                    wall.Part({34.f, 0.16f, 0.32f}, {0, height+1.1f, 0}, kSteel, kFacadeRange);
+                }
+            }
+        }
         if (i == mainWall && named) {
-            const float halfSign = 6 * landmark->width / (9.f * landmark->label.size() + 3);
-            const float signY = building.name == "Восход" || height < 4
+            const bool rooftop = building.id == 125747319;
+            const float halfSign = 6 * landmark->width / ((rooftop ? 31.f : 9.f) * landmark->label.size() + 3);
+            const float signY = rooftop ? height + 1.1f + halfSign : height < 4
                 ? height + halfSign : 2.75f + halfSign;
-            AddSign(wall, landmark->label, landmark->width, signY, landmark->color);
+            AddSign(wall, landmark->label, landmark->width, signY, landmark->color, rooftop);
             AddEntrance(wall, 0, true);
             if (building.id == 168318222 && !AddBankFence(wall, simulation_.get())) return false;
             // Площадка перед входом; ниже покрытия бульвара и дорожек.
@@ -325,45 +406,46 @@ bool Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
                       kConcrete, kFacadeRange, Surface::kPaving);
             continue;
         }
-        if (length < 8) continue;
-        const bool residential = building.kind == "apartments";
-        if (!residential && i != mainWall) continue;
         // Секция жилого дома — подъезд и две вертикальные группы балконов.
-        const int sections = residential ? (std::max)(1, static_cast<int>(length / 21)) : 1;
+        const int sections = residential ? (std::max)(1, static_cast<int>(length / (highRise ? 25 : 21))) : 1;
+        if (!shop && length >= 5)
+            AddWindowDetails(wall, length, height, sections, building.id == 1764948, landmarkHouse);
+        if (length < 8 || (!residential && i != mainWall)) {
+            if (i == mainWall && length >= 3 && length < 8) AddServiceDoors(wall, length, false);
+            continue;
+        }
         const float span = length / static_cast<float>(sections);
-        if (detailed) AddWindowDetails(wall, length, height, sections, building.id == 1764948);
         for (int section = 0; section < sections; ++section) {
             const float x = (section + 0.5f) * span - length / 2;
-            AddEntrance(wall, x, pavilion || building.kind == "retail");
+            if (!residential || length > 16 || i == mainWall) {
+                AddEntrance(wall, x, shop);
+                if (residential) AddApproach(XMMatrixTranslation(x, 0, 0)*wall.placement, box);
+            }
             if (!residential || span < 14) continue;
             for (float side : {-1.0f, 1.0f}) {
-                float center = x + side * span * 0.27f;
-                if (detailed) {
-                    // Сдвигаем плиту к центру ближайшего оконного модуля.
-                    const float bay = length / static_cast<float>(FacadeBays(length));
-                    center = (std::floor((center + length / 2) / bay) + 0.5f) * bay - length / 2;
-                }
+                // Сдвигаем плиту к центру ближайшего оконного модуля.
+                const float bay = length / static_cast<float>(FacadeBays(length));
+                const float target = x + side * span * 0.27f;
+                const float center = (std::floor((target + length / 2) / bay) + 0.5f) * bay - length / 2;
                 for (float floor = 3; floor + 2.8f <= height; floor += 3) {
                     wall.Part({3.3f, 0.16f, 1.1f}, {center, floor, -0.5f}, kConcrete, kBalconyRange);
-                    wall.Part({3.3f, 0.92f, 0.11f}, {center, floor + 0.53f, -1.02f},
-                              {0.27f, 0.39f, 0.46f, 1}, kBalconyRange);
+                    const XMFLOAT4 panel = highRise ? XMFLOAT4{0.49f, 0.31f, 0.20f, 1} :
+                        ((building.id + section + int(floor/3)) % 3 == 0 ? kConcrete : XMFLOAT4{0.27f, 0.39f, 0.46f, 1});
+                    wall.Part({3.3f, 0.92f, 0.11f}, {center, floor + 0.53f, -1.02f}, panel, kBalconyRange);
                     wall.Part({3.35f, 0.065f, 0.16f}, {center, floor + 1.015f, -1.02f},
                               kSteel, kBalconyRange);
-                    if (detailed) {
-                        // Застеклённые секции чередуются с открытыми лоджиями.
-                        const bool glazed = (static_cast<int>(floor / 3) + section + (side > 0)) % 4 != 0;
-                        if (glazed) {
-                            for (float end : {-1.59f, 1.59f})
-                                wall.Part({0.04f, 1.9f, 0.96f}, {center + end, floor + 1.92f, -0.48f},
-                                          {0.12f, 0.19f, 0.26f, 1}, kBalconyRange);
-                            wall.Part({3.26f, 1.84f, 0.04f}, {center, floor + 1.95f, -0.98f},
-                                      {0.14f, 0.23f, 0.31f, 1}, kBalconyRange, Surface::kLoggia);
-                            for (int j = -2; j <= 2; ++j)
-                                wall.Part({0.053f, 1.9f, 0.065f}, {center + j * 0.81f, floor + 1.96f, -1.02f},
-                                          kConcrete, kWindowRange);
-                            wall.Part({3.32f, 0.08f, 1.12f}, {center, floor + 2.89f, -0.52f},
-                                      kConcrete, kBalconyRange);
-                        }
+                    // Застеклённые секции чередуются с открытыми лоджиями.
+                    if ((static_cast<int>(floor / 3) + section + (side > 0)) % 4 != 0) {
+                        for (float end : {-1.59f, 1.59f})
+                            wall.Part({0.04f, 1.9f, 0.96f}, {center + end, floor + 1.92f, -0.48f},
+                                      {0.12f, 0.19f, 0.26f, 1}, kBalconyRange);
+                        wall.Part({3.26f, 1.84f, 0.04f}, {center, floor + 1.95f, -0.98f},
+                                  {0.14f, 0.23f, 0.31f, 1}, kBalconyRange, Surface::kLoggia);
+                        for (int j = -2; j <= 2; ++j)
+                            wall.Part({0.053f, 1.9f, 0.065f}, {center + j * 0.81f, floor + 1.96f, -1.02f},
+                                      kConcrete, kWindowRange);
+                        wall.Part({3.32f, 0.08f, 1.12f}, {center, floor + 2.89f, -0.52f},
+                                  kConcrete, kBalconyRange);
                     }
                     for (float end : {-1.59f, 1.59f}) {
                         wall.Part({0.10f, 0.92f, 0.97f}, {center + end, floor + 0.53f, -0.48f},
@@ -474,6 +556,27 @@ bool OnPavement(Point p, const std::vector<Point>& route, const std::vector<std:
 }
 } // namespace
 
+void Game::AddApproach(const DirectX::XMMATRIX& entrance, const dsim::Mesh* box)
+{
+    using namespace DirectX;
+    const Point a {XMVectorGetX(entrance.r[3]), XMVectorGetZ(entrance.r[3])};
+    const Point d {-XMVectorGetX(entrance.r[2]), -XMVectorGetZ(entrance.r[2])};
+    const auto at = [&](float t) { return Point{a.x+t*d.x, a.y+t*d.y}; };
+    // Ищем покрытие перед дверью. Если его нет, оставляем входную площадку.
+    float depth = 3;
+    for (float t = 2; t <= 18; t += 0.5f) {
+        const auto p = at(t);
+        if (NearLine(p, streets_, 0) || OnPavement(p, route_, mapPaths_)) {
+            depth = t+0.5f;
+            break;
+        }
+    }
+    const auto world = XMMatrixScaling(2.4f, 0.055f, depth) *
+                       XMMatrixTranslation(0, 0.0275f, -depth/2) * entrance;
+    renderObjects_.push_back({box, world, {Surface::kPaving, kConcrete}, kFacadeRange});
+    approaches_.push_back({{a, at(depth)}, "entrance", 2.4f});
+}
+
 void Game::UpdateSound(const dsim::CarPose& pose, bool accelerating, float deltaTime)
 {
     if (!engineSound_.Available()) return;
@@ -512,7 +615,8 @@ void Game::UpdateSound(const dsim::CarPose& pose, bool accelerating, float delta
             if (!pose.grounded[i]) continue;
             const auto wheel = pose.wheels[i].r[3];
             const Point p {XMVectorGetX(wheel), XMVectorGetZ(wheel)};
-            if (OnPavement(p, route_, mapPaths_) || NearLine(p, streets_, 0)) frame.pavement += 0.25f;
+            if (OnPavement(p, route_, mapPaths_) || NearLine(p, streets_, 0) || NearLine(p, approaches_, 0))
+                frame.pavement += 0.25f;
             else frame.ground += 0.25f;
         }
     }
@@ -645,7 +749,7 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
             if (DistanceSq(p, signal.point) < 19*19) return false;
         // Проезжая часть с тротуарами занимает по 7 м с каждой стороны.
         if (NearLine(p, block.boulevards, 8.5f) || NearLine(p, block.paths, 2.2f) ||
-            NearLine(p, streets_, 2.2f)) return false;
+            NearLine(p, streets_, 2.2f) || NearLine(p, approaches_, 1.2f)) return false;
         for (const auto& building : block.buildings) {
             if (InPolygon(p, building.footprint, 4)) return false;
         }
@@ -889,13 +993,37 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
             }
         }
     }
+    // Палисадники по обе стороны от подъезда. Отступ по нормали к стене
+    // оставляет место для ступеней и выступающих лоджий.
+    for (const auto& path : approaches_) {
+        const auto a = path.points.front(), b = path.points.back();
+        const float length = std::sqrt(DistanceSq(a, b));
+        const float dx = (b.x-a.x)/length, dz = (b.y-a.y)/length;
+        for (float side : {-1.f, 1.f}) {
+            const int count = 2 + int(5*unit(lawn));
+            for (int j = 0; j < count; ++j) {
+                const float offset = side*(2.45f+j*1.04f);
+                const float depth = 2.7f + unit(lawn)*0.46f;
+                const Point p {a.x+dx*depth+dz*offset, a.y+dz*depth-dx*offset};
+                if (NearLine(p, streets_, 1) || NearLine(p, block.paths, 2.5f) ||
+                    NearLine(p, approaches_, 1) || NearLine(p, block.boulevards, 8) ||
+                    std::any_of(block.buildings.begin(), block.buildings.end(),
+                        [&](const auto& home) { return InPolygon(p, home.footprint, 1.1f); })) continue;
+                const float size = 0.75f + unit(lawn)*0.4f;
+                const auto world = XMMatrixScaling(size, size, size)*XMMatrixRotationY(unit(lawn)*XM_2PI) *
+                                   XMMatrixTranslation(p.x, 0, p.y);
+                renderObjects_.push_back({shrub, world, leafy({0.09f, 0.21f+unit(lawn)*0.1f, 0.045f, 1}), 125});
+                ++shrubs;
+            }
+        }
+    }
     // Подлесок у стволов. Проверяем всю группу с запасом на радиус пучков,
     // чтобы не запускать обход дорожной сети для каждой травинки.
     for (const auto& trunk : trunks) {
         const auto root = trees[trunk.tree];
         const float angle = unit(lawn)*XM_2PI;
         const Point p {root.x+1.9f*std::cos(angle), root.y+1.9f*std::sin(angle)};
-        if (NearLine(p, streets_, 2.1f) || NearLine(p, block.paths, 3.6f) ||
+        if (NearLine(p, streets_, 2.1f) || NearLine(p, approaches_, 2.1f) || NearLine(p, block.paths, 3.6f) ||
             NearLine(p, block.boulevards, 9.1f) || nearAccess(p, 2) ||
             DistanceSq(p, Closest(p, kTrailStart, kTrailEnd)) < 9) continue;
         const bool hedge = unit(lawn) < 0.55f;

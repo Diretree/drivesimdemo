@@ -24,7 +24,8 @@ osm_to_block.py — конвертер данных OpenStreetMap в форма�
     * Ломаные (бульвар, дорожки) обрезаются по границам квартала:
       фрагменты за пределами отбрасываются; разрезанная ломаная даёт
       несколько записей с полями part/parts.
-    * Для multipolygon-зданий берётся кольцо outer с наибольшей площадью;
+    * Для Кулибина, 6А учитываются оба контура и арки; для остальных
+      multipolygon-зданий берётся кольцо outer с наибольшей площадью;
       отверстия (courtyards) пока игнорируются.
     * Деревьев в OSM на этом участке нет — зелень расставляем вручную позже.
 
@@ -164,6 +165,28 @@ def footprint_from_relation(el):
     return best
 
 
+PASSAGES = {416794376, 416796087}  # арки Кулибина, 6А
+PASSAGE_WIDTH = 6.2  # оценка, по 60 см отступа от проезда шириной 5 м
+
+
+def courtyard_wings(el):
+    """Два крыла между арками. OSM разбивает контуры на узлах въезда."""
+    ways = {m["ref"]: project_ring([(p["lat"], p["lon"]) for p in m["geometry"]])
+            for m in el["members"] if m["type"] == "way"}
+    for parts in ((131324671, 416794379, 416796092, 416794373),
+                  (416796094, None, 131324672, None)):
+        outer, extra, inner, more = parts
+        ring = ways[outer] + (ways[extra][1:] if extra else [])
+        ring += ways[inner] + (ways[more][1:] if more else [])
+        if len(ring) != 8:
+            raise ValueError("изменились узлы арок Кулибина, 6А")
+        for i, j in ((0, 1), (3, 2), (4, 5), (7, 6)):
+            a, b = ring[i], ring[j]
+            t = PASSAGE_WIDTH / (2 * math.dist(a, b))
+            ring[i] = [round(x + (y-x)*t, 2) for x, y in zip(a, b)]
+        yield ring
+
+
 # --- Отбор объектов ----------------------------------------------------------
 
 
@@ -236,7 +259,11 @@ def extract_buildings(elements):
                 entry["levels"] = int(float(levels))
             except ValueError:
                 pass
-        result.append(entry)
+        if el["type"] == "relation" and el["id"] == 1764948:
+            for wing in courtyard_wings(el):
+                result.append({**entry, "footprint": wing})
+        else:
+            result.append(entry)
     return result
 
 
@@ -427,6 +454,8 @@ def extract_roads(elements):
                 run = [start]
                 roads.append(dict(id=el["id"], kind=kind, name=tags.get("name", ""),
                                   width=width, lanes=lanes, oneWay=one_way, points=run))
+                if el["id"] in PASSAGES:
+                    roads[-1]["passageWidth"] = PASSAGE_WIDTH
             run.append(end)
             if not major:
                 continue

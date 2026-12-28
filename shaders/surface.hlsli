@@ -254,12 +254,12 @@ SurfaceData ReadSurface(VertexOutput input)
                 output.normal.a += puddle * fade;
             }
         }
-    } else if (kind == 5 || kind == 6 || (kind >= 15 && kind <= 17)) {
-        if (normal.y > 0.5f) {
+    } else if (kind == 5 || kind == 6 || (kind >= 15 && kind <= 17) || kind == 29 || kind == 30) {
+        if (abs(normal.y) > 0.5f) {
             color = float3(0.235f, 0.25f, 0.26f) * (0.9f + 0.2f * Noise(xz * 0.3f));
         } else {
             // Модули 3,2 × 3 м. Витрины магазинов шире жилых окон.
-            const bool shop = kind == 6 || kind == 17;
+            const bool shop = kind == 6 || kind == 17 || kind == 30;
             float2 cell = metres / float2(3.2f, 3.0f);
             float2 local = (frac(cell) - 0.5f) * float2(3.2f, 3.0f);
             float2 d = abs(local);
@@ -271,12 +271,12 @@ SurfaceData ReadSurface(VertexOutput input)
                              Coverage(abs(local.y - (shop ? 0.56f : 0.39f)) - 0.027f, footprint.y));
             float pane = Coverage(frame, pixel) * (1 - bars * (1 - smoothstep(0.10f, 0.29f, pixel)));
             // У павильонов один этаж; под свесом крыши остаётся полоса кирпича.
-            if (kind == 17 && input.worldPosition.y >= 3) pane = 0;
+            if (kind == 29 || (kind == 17 && input.worldPosition.y >= 3)) pane = 0;
             float detail = 1 - smoothstep(0.65f, 2.8f, pixel);
             float seed = Hash(floor(cell) + floor(input.color.rg * 100));
             float3 glass = lerp(float3(0.036f, 0.067f, 0.088f), float3(0.20f, 0.32f, 0.41f), seed);
             float3 wall = color * (1 + 0.22f * tex.r + 0.32f * tex.g);
-            if (kind == 15 || kind == 17) {
+            if (kind == 15 || kind == 17 || (kind == 29 && input.color.w > 0)) {
                 // Ложковая кладка с перевязкой в полкирпича, шов 10 мм.
                 const float2 size = float2(0.26f, 0.075f);
                 float2 brick = metres / size;
@@ -301,23 +301,29 @@ SurfaceData ReadSurface(VertexOutput input)
             float3 tangent = cross(float3(0, 1, 0), normal);
             output.normal.xyz = normalize(normal + (tangent * tex.b + float3(0, tex.a, 0))
                                          * (1 - pane) * 0.22f);
-            // Оттенок неба сверху, тень откоса и шторы разной ширины.
-            const float curtains = smoothstep(0.82f - 0.42f * seed, 0.86f - 0.42f * seed, d.x);
-            glass *= 0.92f + 0.55f * local.y;
-            glass += float3(0.06f, 0.095f, 0.14f) * daylight * smoothstep(-0.4f, 0.6f, local.y);
-            if (!shop) glass = lerp(glass, float3(0.51f, 0.45f, 0.36f), curtains * 0.60f);
-            glass *= 1 - 0.42f * Coverage(-frame - 0.11f, pixel);
-            wall *= 1 - 0.36f * Coverage(frame - 0.16f, pixel);
-            if (shop && d.y > 1.18f) wall = kind == 17 ? float3(0.43f, 0.05f, 0.025f)
-                                                       : float3(0.68f, 0.18f, 0.055f);
-            if (kind != 17 || input.worldPosition.y < 3)
-                wall = lerp(wall, (shop ? 0.48f : 0.87f).xxx, Coverage(frame - 0.078f, pixel));
-            float lit = step(0.71f, seed) * (1 - smoothstep(0.0f, 0.65f, daylight));
-            glass = lerp(glass, float3(1, 0.57f, 0.22f), lit);
-            emission = pane * lit * detail * 1.8f;
-            color = lerp(color * (shop ? 0.55f : 0.77f), lerp(wall, glass, pane), detail);
-            color *= lerp(0.39f, 1, smoothstep(0.56f, 0.60f, input.worldPosition.y));
-            output.material.y = lerp(input.material.y + 0.15f * tex.g, 0.28f, pane * detail);
+            // Стены арок, подстанций и гаражей глухие: пропускаем и рамы, и стекло.
+            if (kind == 29) {
+                color = wall * lerp(0.43f, 1, step(0.38f, input.worldPosition.y));
+                output.material.y = 0.84f;
+            } else {
+                // Оттенок неба сверху, тень откоса и шторы разной ширины.
+                const float curtains = smoothstep(0.82f - 0.42f * seed, 0.86f - 0.42f * seed, d.x);
+                glass *= 0.92f + 0.55f * local.y;
+                glass += float3(0.06f, 0.095f, 0.14f) * daylight * smoothstep(-0.4f, 0.6f, local.y);
+                if (!shop) glass = lerp(glass, float3(0.51f, 0.45f, 0.36f), curtains * 0.60f);
+                glass *= 1 - 0.42f * Coverage(-frame - 0.11f, pixel);
+                wall *= 1 - 0.36f * Coverage(frame - 0.16f, pixel);
+                if (shop && kind != 30 && d.y > 1.18f) wall = kind == 17 ? float3(0.43f, 0.05f, 0.025f)
+                                                           : float3(0.68f, 0.18f, 0.055f);
+                if (kind != 17 || input.worldPosition.y < 3)
+                    wall = lerp(wall, (shop ? 0.48f : 0.87f).xxx, Coverage(frame - 0.078f, pixel));
+                float lit = step(0.71f, seed) * (1 - smoothstep(0.0f, 0.65f, daylight));
+                glass = lerp(glass, float3(1, 0.57f, 0.22f), lit);
+                emission = pane * lit * detail * 1.8f;
+                color = lerp(color * (shop ? 0.55f : 0.77f), lerp(wall, glass, pane), detail);
+                color *= lerp(0.39f, 1, smoothstep(0.56f, 0.60f, input.worldPosition.y));
+                output.material.y = lerp(input.material.y + 0.15f * tex.g, 0.28f, pane * detail);
+            }
         }
     } else if (kind == 21) {
         // Оттенки четырёх стёкол, отражение неба и горизонтальная фрамуга.

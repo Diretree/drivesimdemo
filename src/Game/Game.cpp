@@ -154,6 +154,10 @@ bool Game::OnInit()
             SetCityView({-8, 1180, -180}, 0.146f, -1.40f);
         if (commandLine.find(L"--courtyard") != std::wstring::npos)
             SetCityView({225, 7, 126}, 1.71f, -0.23f);
+        if (commandLine.find(L"--panels") != std::wstring::npos)
+            SetCityView({540, 4, 303}, -0.98f, 0.21f);
+        if (commandLine.find(L"--arch") != std::wstring::npos)
+            SetCityView({-15.1f, 2, 15}, 0.143f, 0.06f);
         if (commandLine.find(L"--ring") != std::wstring::npos)
             SetCityView({-547, 95, -484}, 0.22f, -0.80f);
         if (commandLine.find(L"--voskhod") != std::wstring::npos) {
@@ -638,6 +642,7 @@ bool Game::BuildCityScene(dsim::CityBlock& block)
             { Surface::kRoad, { 0.095f, 0.104f, 0.115f, 1.0f } } });
     }
 
+    for (const auto& path : block.paths) mapPaths_.push_back(path.points);
     // Машина на правой полосе, в 8 м от начала, чтобы за ней поместилась камера.
     if (route_.size() >= 2 && !profiling_) {
         roadY_ = kBoulevardY;
@@ -648,7 +653,6 @@ bool Game::BuildCityScene(dsim::CityBlock& block)
             renderObjects_.push_back({ground, DirectX::XMMatrixIdentity(),
                 {Surface::kSkid, {0.037f, 0.039f, 0.042f, 1}}, -1.f});
         }
-        for (const auto& path : block.paths) mapPaths_.push_back(path.points);
         // Правая полоса Дзержинского перед Революционной.
         if (startAtAvenue_) {
             freeCamera_.SetPosition({536.f, 2.3f, 428.5f});
@@ -693,11 +697,20 @@ bool Game::BuildCityScene(dsim::CityBlock& block)
             const auto a = ring[i], b = ring[(i + 1) % ring.size()];
             twiceArea += a.x * b.y - a.y * b.x;
         }
-        const bool smallStore = building.kind == "retail" && std::abs(twiceArea) < 2 * 300.f;
-        // Два павильона на панорамах между банком и высоткой, высота оценочная.
+        // Если высота не указана, используем этажность похожих объектов
+        // квартала. Небольшие киоски и подстанции обычно одноэтажные.
         const bool pavilion = building.id == 168318433 || building.id == 168318434;
-        const float height = building.height > 0.0f ? building.height :
-            (pavilion ? 3.6f : (smallStore ? 3.f : block.defaultBuildingHeight));
+        const bool utility = building.kind == "service" || building.kind == "garages";
+        const float footprintArea = std::abs(twiceArea) / 2;
+        float height = building.height;
+        if (height <= 0) {
+            if (pavilion) height = 3.6f;
+            else if (utility || footprintArea < 300 || building.name == "Магнит") height = 3;
+            else if (building.kind == "kindergarten" || building.kind == "commercial" ||
+                     building.kind == "retail" || footprintArea < 1000) height = 6;
+            else if (building.kind == "school") height = 12;
+            else height = block.defaultBuildingHeight;
+        }
         const dsim::Mesh* prism = nullptr;
         auto world = DirectX::XMMatrixIdentity();
         if (ring.size() == 4) {
@@ -718,7 +731,7 @@ bool Game::BuildCityScene(dsim::CityBlock& block)
         }
         if (!prism) {
             auto shell = dsim::MeshFactory::CreatePrism(ring, height);
-            if (shell && HasDetailedFacade(building.id)) {
+            if (shell) {
                 // У CreatePrism в начале идут квады стен. На каждом ребре
                 // даём шейдеру ровно столько модулей, сколько у объёмных рам.
                 auto& vertices = shell->GetVertices();
@@ -742,13 +755,24 @@ bool Game::BuildCityScene(dsim::CityBlock& block)
         constexpr DirectX::XMFLOAT4 kPanels[] = {
             {0.72f, 0.62f, 0.48f, 1}, {0.63f, 0.67f, 0.68f, 1},
             {0.72f, 0.49f, 0.35f, 1}, {0.74f, 0.73f, 0.66f, 1} };
-        auto color = kPanels[buildingIndex % std::size(kPanels)];
+        auto color = kPanels[building.id % std::size(kPanels)];
         const bool shop = building.kind == "retail" || building.kind == "commercial"
                        || building.name == "Магнит" || building.name == "Сбербанк";
         if (building.kind == "school") color = {0.69f, 0.37f, 0.21f, 1};
         if (building.kind == "kindergarten") color = {0.86f, 0.68f, 0.27f, 1};
         if (building.kind == "hospital") color = {0.47f, 0.72f, 0.66f, 1};
         auto surface = shop ? Surface::kShop : Surface::kFacade;
+        if (utility) {
+            surface = Surface::kUtility;
+            color = building.material == "brick" ? DirectX::XMFLOAT4{0.52f, 0.21f, 0.11f, 1}
+                                                  : DirectX::XMFLOAT4{0.45f, 0.43f, 0.38f, 0};
+        }
+        if (building.series == "II-60") color = {0.64f, 0.64f, 0.60f, 1};
+        if (building.id == 125747318 || building.id == 125747337) color = {0.60f, 0.61f, 0.63f, 1};
+        if (building.id == 125747319) {
+            surface = Surface::kDepartmentStore;
+            color = {0.65f, 0.63f, 0.58f, 1};
+        }
         if (building.id == 1764948 || pavilion) {
             surface = pavilion ? Surface::kBrickShop : Surface::kBrick;
             color = {0.52f, 0.085f, 0.038f, 1};
@@ -1482,6 +1506,13 @@ void Game::DrawDebugUI()
                 if (ImGui::Button("Trees")) SetCityView({63, 1.8f, -9}, 2.02f, 0.32f);
                 ImGui::SameLine();
                 if (ImGui::Button("Alley")) SetCityView({64, 1.35f, -21}, 1.37f, -0.07f);
+                if (ImGui::Button("District")) SetCityView({-8, 1180, -180}, 0.146f, -1.40f);
+                ImGui::SameLine();
+                if (ImGui::Button("Ring")) SetCityView({-547, 95, -484}, 0.22f, -0.80f);
+                ImGui::SameLine();
+                if (ImGui::Button("Courtyard")) SetCityView({225, 7, 126}, 1.71f, -0.23f);
+                ImGui::SameLine();
+                if (ImGui::Button("Arch")) SetCityView({-15.1f, 2, 15}, 0.143f, 0.06f);
                 ImGui::TextDisabled("Hold Alt for slow flight");
             }
 

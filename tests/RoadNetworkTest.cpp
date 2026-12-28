@@ -31,4 +31,28 @@ int main()
                                (DirectX::XMVectorGetZ(p)-wall.center.z)*dz;
         if (!(distance > 2.2f && distance < 2.8f)) return 7;
     }
+
+    // У старого контура 6А стена перегораживала проезд во двор.
+    int passed = 0;
+    for (const auto& road : block.roads) {
+        if (!road.passageWidth) continue;
+        const game::PassageTop top(road);
+        const auto a = road.points.front();
+        const float dx = std::sin(top.yaw), dz = std::cos(top.yaw);
+        dsim::DriveSimulation car;
+        if (!car.Init({a.x-5*dx, game::kDrivewayY, a.y-5*dz}, top.yaw) ||
+            !car.AddObstacle(top.center, top.size, top.yaw)) return 8;
+        int wings = 0;
+        for (const auto& building : block.buildings) {
+            if (building.id != 1764948) continue;
+            if (!car.AddBuilding(building.footprint, block.defaultBuildingHeight)) return 9;
+            ++wings;
+        }
+        for (int step = 0; step < 300; ++step) car.Advance(1.f/60, {.throttle = true});
+        const auto p = car.GetPose().body.r[3];
+        const float travel = (DirectX::XMVectorGetX(p)-a.x)*dx + (DirectX::XMVectorGetZ(p)-a.y)*dz;
+        if (wings != 2 || !(travel > top.size.z + dsim::DriveSimulation::kRear)) return 10;
+        ++passed;
+    }
+    if (passed != 2) return 11;
 }

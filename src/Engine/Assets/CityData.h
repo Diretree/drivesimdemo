@@ -52,6 +52,7 @@ struct CityPolyline
     float width = 0;
     int lanes = 0; // 0 — без разметки
     bool oneWay = false;
+    float passageWidth = 0; // проезд под жилыми этажами Кулибина, 6А
 };
 
 struct SignalApproach

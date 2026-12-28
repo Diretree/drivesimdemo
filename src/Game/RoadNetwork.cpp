@@ -53,6 +53,13 @@ bool Game::BuildRoadNetwork(const dsim::CityBlock& block, const dsim::Mesh* box)
     // Собираем ленты одинакового профиля в один меш для GPU и PhysX.
     std::map<std::tuple<int, bool, float>, std::unique_ptr<dsim::Mesh>> groups;
     for (const auto& road : streets_) {
+        if (road.passageWidth > 0) {
+            const auto [center, size, yaw] = PassageTop(road);
+            const auto world = XMMatrixScaling(size.x, size.y, size.z) * XMMatrixRotationY(yaw) *
+                               XMMatrixTranslationFromVector(XMLoadFloat3(&center));
+            renderObjects_.push_back({box, world, {Surface::kBrick, {0.52f, 0.085f, 0.038f, 1}}});
+            if (simulation_ && !simulation_->AddObstacle(center, size, yaw)) return false;
+        }
         auto ribbon = dsim::MeshFactory::CreateRibbon(road.points, road.width, road.lanes ? kStreetY : kDrivewayY);
         if (!ribbon) return false;
         auto& mesh = groups[{road.lanes, road.oneWay, road.width}];

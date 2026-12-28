@@ -12,6 +12,22 @@ inline constexpr float kSignalCycle = 48.f;
 
 enum class Light { kRed, kYellow, kGreen };
 
+// Над аркой высотой в один этаж оставляем четыре жилых. Перекрытие
+// заходит на стены обоих крыльев на 12,5 см, закрывая стык.
+struct PassageTop
+{
+    DirectX::XMFLOAT3 center, size;
+    float yaw;
+
+    explicit PassageTop(const dsim::CityPolyline& road)
+    {
+        const auto a = road.points.front(), b = road.points.back();
+        center = {(a.x+b.x)/2, 9.f, (a.y+b.y)/2};
+        size = {road.passageWidth+0.25f, 12.f, std::hypot(b.x-a.x, b.y-a.y)};
+        yaw = std::atan2(b.x-a.x, b.y-a.y);
+    }
+};
+
 struct MapBarrier
 {
     DirectX::XMFLOAT3 center;
