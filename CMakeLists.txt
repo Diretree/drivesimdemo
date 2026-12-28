@@ -35,6 +35,7 @@ add_executable(dsim
     src/Engine/Graphics/Shaders.cpp
     src/Engine/Graphics/Texture.cpp
     src/Engine/Render/ShadowCascades.cpp
+    src/Engine/Render/TemporalSampling.cpp
     src/Engine/Scene/Camera.cpp
     src/Engine/Scene/FreeCamera.cpp
     src/Engine/Scene/OrbitCamera.cpp
@@ -200,6 +201,12 @@ if(BUILD_TESTING)
     target_include_directories(shadow_cascades_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_compile_options(shadow_cascades_test PRIVATE /W4 /utf-8)
     add_test(NAME ShadowCascades COMMAND shadow_cascades_test)
+    add_executable(temporal_sampling_test
+        tests/TemporalSamplingTest.cpp
+        src/Engine/Render/TemporalSampling.cpp)
+    target_include_directories(temporal_sampling_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_compile_options(temporal_sampling_test PRIVATE /W4 /utf-8)
+    add_test(NAME TemporalSampling COMMAND temporal_sampling_test)
     add_executable(driving_test tests/DrivingTest.cpp)
     target_link_libraries(driving_test PRIVATE driving)
     add_test(NAME Driving COMMAND driving_test)
