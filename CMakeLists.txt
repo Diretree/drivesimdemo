@@ -43,6 +43,7 @@ add_executable(dsim
     src/Game/Game.cpp
     src/Game/FrameProfiler.cpp
     src/Game/TemporalHistory.cpp
+    src/Game/ShadowHistory.cpp
     src/Game/Car.cpp
     src/Game/CarReflections.cpp
     src/Game/DrivingHud.cpp

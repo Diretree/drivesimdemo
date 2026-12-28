@@ -27,7 +27,7 @@ struct DeviceConfig
     uint32_t width = 0;    // если 0 — берём клиентскую область окна
     uint32_t height = 0;
     bool vsync = true;     // синхронизация Present с частотой монитора
-    bool temporalMask = false; // отдельный G-buffer только для эксперимента TAA
+    bool temporalMask = false; // G-buffer для стабилизации теней и эксперимента TAA
 };
 
 class Device
@@ -51,7 +51,8 @@ public:
     // Помимо цвета сцены записывать нормали и параметры материала.
     void BeginGeometry();
     // Рассчитать освещение по готовым буферам геометрии.
-    void BeginLighting();
+    void BeginLighting(ID3D11RenderTargetView* shadowHistory = nullptr,
+                       ID3D11RenderTargetView* shadowDepth = nullptr);
     // Переключиться с HDR-текстуры на backbuffer для полноэкранного прохода.
     void BeginPostProcess();
     // Установить один из двух HDR-буферов половинного разрешения.

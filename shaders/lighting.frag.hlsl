@@ -9,7 +9,19 @@ Texture2D<float> depthBuffer : register(t5);
 Texture2D<float4> albedoBuffer : register(t8);
 Texture2D<float4> materialBuffer : register(t9);
 TextureCube<float4> carEnvironment : register(t11);
+Texture2D<float> shadowHistoryDepth : register(t6);
+Texture2D<float> shadowHistoryVisibility : register(t7);
+Texture2D<float> shadowReactiveMask : register(t12);
 SamplerState environmentSampler : register(s4);
+
+cbuffer ShadowHistoryConstants : register(b2)
+{
+    row_major float4x4 shadowCurrentToPrevious;
+    float shadowHistoryEnabled;
+    float shadowHistoryActive;
+    float shadowHistoryFeedback;
+    float shadowHistoryPadding;
+};
 
 cbuffer StreetLights : register(b1)
 {
@@ -233,6 +245,8 @@ struct FragmentOutput
 {
     float4 color : SV_Target0;  // линейный HDR-цвет
     float4 ambient : SV_Target1; // отдельно окружающий свет до SSAO
+    float shadow : SV_Target2;
+    float shadowDepth : SV_Target3;
 };
 
 FragmentOutput main(float4 position : SV_Position)
@@ -244,6 +258,8 @@ FragmentOutput main(float4 position : SV_Position)
     const float3 normal = normalize(savedNormal.xyz);
     FragmentOutput output;
     output.ambient = 0.0f;
+    output.shadow = 1.0f;
+    output.shadowDepth = 1.0f;
     if (debugMode > 0.5f) {
         output.color = float4(normal * 0.5f + 0.5f, 1.0f);
         return output;
@@ -272,7 +288,30 @@ FragmentOutput main(float4 position : SV_Position)
     // камеры. Из матрицы viewProj для неё нужен только четвёртый столбец.
     const float viewDepth = mul(float4(worldPosition, 1.0f), viewProj).w;
     const bool leaf = material.w == 0;
-    const float visibility = nDotL > 0.0f || leaf ? SunVisibility(worldPosition, viewDepth) : 1.0f;
+    float visibility = nDotL > 0.0f || leaf ? SunVisibility(worldPosition, viewDepth) : 1.0f;
+    // История применяется только к видимости солнца, не к цвету и текстурам.
+    const bool reactive = shadowHistoryActive > 0.5f && shadowReactiveMask.Load(int3(pixel, 0)) > 0.5f;
+    output.shadowDepth = reactive ? -depth : depth;
+    if (shadowHistoryEnabled > 0.5f && !reactive && shadowTexel > 0) {
+        const float4 previous = mul(clipPosition, shadowCurrentToPrevious);
+        if (previous.w > 0) {
+            const float3 ndc = previous.xyz / previous.w;
+            const float2 previousUv = ndc.xy * float2(0.5f, -0.5f) + 0.5f;
+            if (all(previousUv >= 0) && all(previousUv < 1) && ndc.z >= 0 && ndc.z <= 1) {
+                const int2 previousPixel = int2(previousUv * float2(width, height));
+                const float previousDepth = shadowHistoryDepth.Load(int3(previousPixel, 0));
+                // Не используем динамические объекты и открывшиеся поверхности.
+                if (previousDepth > 0 && previousDepth < 1 && abs(previousDepth - ndc.z) < 0.0002f) {
+                    const float oldVisibility = shadowHistoryVisibility.Load(int3(previousPixel, 0));
+                    const float difference = abs(oldVisibility - visibility);
+                    // При резком изменении меньше задерживаем движущуюся тень.
+                    const float weight = shadowHistoryFeedback * (1 - smoothstep(0.15f, 0.65f, difference));
+                    visibility = lerp(visibility, oldVisibility, weight);
+                }
+            }
+        }
+    }
+    output.shadow = visibility;
     const float3 ambientLight = AmbientFromSky(normal);
     float3 lighting;
     float3 ambient;

@@ -6,6 +6,7 @@
 #include "Settings.h"
 #include "FrameProfiler.h"
 #include "TemporalHistory.h"
+#include "ShadowHistory.h"
 #include "Weather.h"
 
 #include <Engine/Assets/CityData.h>
@@ -204,7 +205,7 @@ private:
     void SelectDetailLevels(const DirectX::XMFLOAT3& eye);
     void DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawStats& stats,
                        bool capture = false, bool coarseShadow = false);
-    void DrawLighting();
+    void DrawLighting(const FrameConstants& frame, bool sunShadows);
     void DrawSky();
     void DrawPostProcess(ID3D11ShaderResourceView* scene);
     void DrawRain();
@@ -384,6 +385,10 @@ private:
     bool cityLoaded_ = false;
     std::string cityCopyright_;
     bool screenshotRequested_ = false; // тестовый флаг --screenshot (см. OnInit)
+    bool screenshotExit_ = false;
+    bool shadowSeries_ = false;
+    bool shadowSeriesMove_ = false;
+    unsigned int shadowSeriesFrame_ = 0;
     bool captureUi_ = false;
     bool debugUiVisible_ = true;       // отладочная панель ImGui (клавиша `)
 
@@ -391,6 +396,9 @@ private:
     bool profiling_ = false;
     FrameProfiler profiler_;
     TemporalHistory temporalHistory_;
+    ShadowHistory shadowHistory_;
+    bool stableShadows_ = true;
+    float shadowDeltaTime_ = 1.f / 144.f;
     uint64_t temporalFrame_ = 0;
     bool experimentalTaa_ = false;
     bool temporalMaskDebug_ = false;
@@ -402,6 +410,8 @@ private:
     bool profileSchool_ = false;
     bool fullShadowGeometry_ = false;
     bool startAtSber_ = false;
+    bool shadowReference_ = false;
+    float shadowReferenceDistance_ = 80.f;
     bool startAtAvenue_ = false;
     bool profileDrive_ = false;
     bool profile1440_ = false;

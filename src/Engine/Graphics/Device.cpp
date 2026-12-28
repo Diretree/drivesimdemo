@@ -467,11 +467,12 @@ void Device::BeginGeometry()
     context_->OMSetRenderTargets(temporalMaskEnabled_ ? 4 : 3, targets, depthStencilView_.Get());
 }
 
-void Device::BeginLighting()
+void Device::BeginLighting(ID3D11RenderTargetView* shadowHistory, ID3D11RenderTargetView* shadowDepth)
 {
     // Переключение отвязывает буферы геометрии и DSV перед их чтением.
-    ID3D11RenderTargetView* targets[] = { hdrSceneTarget_.Get(), ambientTarget_.Get() };
-    context_->OMSetRenderTargets(ARRAYSIZE(targets), targets, nullptr);
+    ID3D11RenderTargetView* targets[] = { hdrSceneTarget_.Get(), ambientTarget_.Get(),
+                                          shadowHistory, shadowDepth };
+    context_->OMSetRenderTargets(shadowHistory && shadowDepth ? 4 : 2, targets, nullptr);
     D3D11_VIEWPORT viewport {};
     viewport.Width = static_cast<float>(width_);
     viewport.Height = static_cast<float>(height_);

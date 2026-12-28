@@ -19,6 +19,7 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM,
 
 #include <algorithm>
 #include <cmath>
+#include <cwchar>
 #include <format>
 #include <string>
 
@@ -95,6 +96,16 @@ bool Game::OnInit()
     fxaaEnabled_ = commandLine.find(L"--no-fxaa") == std::wstring::npos;
     debugUiVisible_ = commandLine.find(L"--no-ui") == std::wstring::npos;
     startAtSber_ = commandLine.find(L"--sber") != std::wstring::npos;
+    shadowReference_ = commandLine.find(L"--shadow-reference") != std::wstring::npos;
+    const auto referenceArg = commandLine.find(L"--shadow-reference=");
+    if (referenceArg != std::wstring::npos) {
+        const wchar_t* begin = commandLine.c_str() + referenceArg + 19;
+        wchar_t* end = nullptr;
+        const float distance = std::wcstof(begin, &end);
+        if (end != begin && std::isfinite(distance) && distance >= 0 && distance <= 300)
+            shadowReferenceDistance_ = distance;
+        else dsim::LogWrite(dsim::LogLevel::Warn, "Invalid --shadow-reference distance (expected 0..300)");
+    }
     startAtAvenue_ = commandLine.find(L"--avenue") != std::wstring::npos;
 
     // --screenshot: тестовая утилита для программной проверки рендера.
@@ -102,6 +113,9 @@ bool Game::OnInit()
     // + RGBA8-строки); приложение продолжает работу. Используется
     // внешними скриптами-анализаторами пикселей (см. docs/PLAN.md, M2).
     screenshotRequested_ = commandLine.find(L"--screenshot") != std::wstring::npos;
+    screenshotExit_ = screenshotRequested_ && commandLine.find(L"--screenshot-exit") != std::wstring::npos;
+    shadowSeries_ = screenshotRequested_ && commandLine.find(L"--shadow-series") != std::wstring::npos;
+    shadowSeriesMove_ = shadowSeries_ && commandLine.find(L"--shadow-series-move") != std::wstring::npos;
     captureUi_ = commandLine.find(L"--screenshot-ui") != std::wstring::npos;
 
     // Пользовательские настройки (M12): громкость и привязки клавиш. Нет
@@ -115,11 +129,13 @@ bool Game::OnInit()
     profileSchool_ = commandLine.find(L"--profile-school") != std::wstring::npos;
     fullShadowGeometry_ = commandLine.find(L"--full-shadow-geometry") != std::wstring::npos;
     experimentalTaa_ = commandLine.find(L"--experimental-taa") != std::wstring::npos;
+    stableShadows_ = commandLine.find(L"--no-stabilize-shadows") == std::wstring::npos;
     temporalMaskDebug_ = experimentalTaa_ && commandLine.find(L"--temporal-mask-debug") != std::wstring::npos;
     profiling_ = profileTrees_ || profileSchool_ || commandLine.find(L"--profile-city") != std::wstring::npos;
     profileDrive_ = !profiling_ && commandLine.find(L"--profile-drive") != std::wstring::npos;
     profile1440_ = profileTrees_ || profileSchool_ ||
-                   (profileDrive_ && commandLine.find(L"--profile-drive-1440") != std::wstring::npos);
+                   (profileDrive_ && commandLine.find(L"--profile-drive-1440") != std::wstring::npos) ||
+                   (screenshotRequested_ && commandLine.find(L"--capture-1440") != std::wstring::npos);
     profileVsync_ = profile1440_ && commandLine.find(L"--profile-vsync") != std::wstring::npos;
     if (profile1440_) debugUiVisible_ = false;
     if (!InitGraphics()) {
@@ -217,6 +233,14 @@ bool Game::OnInit()
         weather_.wetness = weather_.raining || commandLine.find(L"--wet") != std::wstring::npos ? 1.f : 0.f;
         if (commandLine.find(L"--night") != std::wstring::npos) SetTimeOfDay(22);
         else if (commandLine.find(L"--sunset") != std::wstring::npos) SetTimeOfDay(17.6f);
+        const auto sunArg = commandLine.find(L"--sun-hour=");
+        if (sunArg != std::wstring::npos) {
+            const wchar_t* begin = commandLine.c_str() + sunArg + 11;
+            wchar_t* end = nullptr;
+            const float hour = std::wcstof(begin, &end);
+            if (end != begin && std::isfinite(hour) && hour >= 0 && hour < 24) SetTimeOfDay(hour);
+            else dsim::LogWrite(dsim::LogLevel::Warn, "Invalid --sun-hour (expected 0..24)");
+        }
         if (simulation_ && !screenshotRequested_ && commandLine.find(L"--no-sound") == std::wstring::npos) {
             engineSound_.SetMasterVolume(settings_.masterVolume);
             engineSound_.Init();
@@ -235,7 +259,8 @@ bool Game::InitGraphics()
     dsim::gfx::DeviceConfig deviceConfig {};
     deviceConfig.window = MainWindow().Handle();
     deviceConfig.vsync = !profile1440_ || profileVsync_;
-    deviceConfig.temporalMask = experimentalTaa_;
+    // Буфер нужен и для переключения стабилизации теней без перезапуска.
+    deviceConfig.temporalMask = true;
     if (profile1440_) {
         deviceConfig.width = 2560;
         deviceConfig.height = 1440;
@@ -244,6 +269,7 @@ bool Game::InitGraphics()
     if (!device_.Init(deviceConfig)) {
         return false;
     }
+    if (!shadowHistory_.Init(device_)) return false;
 
     // --- 2. Шейдеры (компилируются fxc-ом на этапе сборки, см. CMakeLists) ---
     const std::wstring shaderDir = ExeDirectory() + L"shaders";
@@ -686,8 +712,10 @@ bool Game::BuildCityScene(dsim::CityBlock& block)
         const float dx = std::sin(yaw), dz = std::cos(yaw);
         constexpr float kLaneCenter = 1.75f;
         const auto origin = freeCamera_.GetPosition();
-        const DirectX::XMFLOAT3 start {origin.x + 8 * dx + kLaneCenter * dz, startAtAvenue_ ? kStreetY : kBoulevardY,
-                                       origin.z + 8 * dz - kLaneCenter * dx};
+        // Контрольный кадр: дальше по прямой от банка, рядом с фонарём.
+        const float advance = shadowReference_ && startAtSber_ ? shadowReferenceDistance_ : 8.f;
+        const DirectX::XMFLOAT3 start {origin.x + advance * dx + kLaneCenter * dz, startAtAvenue_ ? kStreetY : kBoulevardY,
+                                       origin.z + advance * dz - kLaneCenter * dx};
         simulation_ = std::make_unique<dsim::DriveSimulation>();
         if (!simulation_->Init(start, yaw, kGroundY) || !BuildCar()) {
             dsim::LogWrite(dsim::LogLevel::Error, "Car initialization failed");
@@ -1146,6 +1174,7 @@ void Game::HandleCameraInput(float deltaTime)
 
 void Game::OnUpdate(float deltaTime)
 {
+    shadowDeltaTime_ = shadowSeries_ ? 1.f / 144.f : deltaTime;
     if (profiling_ || profileDrive_) profiler_.BeginUpdate();
     // Состояния клавиш обновляем ДО чтения (см. Input.h — фронт-детекция).
     input_.Update();
@@ -1178,7 +1207,7 @@ void Game::OnUpdate(float deltaTime)
             cloudTravel_ += dt * weather_.CloudSpeed();
             if (weather_.Rain() > 0) rainTime_ = std::fmod(rainTime_ + dt, 32.f);
         }
-        if (simulation_ && !profiling_) UpdateCar(deltaTime);
+        if (simulation_ && !profiling_ && (!shadowSeries_ || shadowSeriesFrame_ == 0)) UpdateCar(deltaTime);
     }
 
     // Счётчик FPS: копим время и кадры, заголовок обновляем раз в 0.5 секунды.
@@ -1298,6 +1327,8 @@ void Game::OnRender()
     UpdateStreetLights(frameConstants);
     // Ночью прямой солнечный свет равен нулю: карты нужны только для F5.
     const bool sunShadows = shadowsEnabled_ && frameConstants.sunIntensity > 0;
+    if (!stableShadows_ || debugShadow_ || debugGeometry_ || debugNormals_)
+        shadowHistory_.Invalidate();
     if (measureFrame_) profiler_.Mark(Pass::kStart);
     frameConstants.shadowTexel = sunShadows ? 1.0f / dsim::kShadowSize : 0.0f;
     if (sunShadows || debugShadow_) {
@@ -1339,7 +1370,7 @@ void Game::OnRender()
                 DrawSsao();
                 if (measureFrame_) profiler_.Mark(Pass::kSsao);
             }
-            DrawLighting();
+            DrawLighting(frameConstants, sunShadows && !debugNormals_);
             if (measureFrame_) profiler_.Mark(Pass::kLighting);
             if (bloomEnabled_ && !debugNormals_) {
                 DrawBloom();
@@ -1360,13 +1391,32 @@ void Game::OnRender()
     // Снимок до Present. Только --screenshot-ui включает интерфейс в кадр.
     if (captureUi_) DrawDebugUI();
     // Для экспериментальной истории дождёмся заполнения, а не первого кадра.
-    if (screenshotRequested_ && (!profileDrive_ || phaseTime_ >= 7.f) &&
+    if (shadowSeries_) {
+        // Детерминированная серия: неподвижная камера и шаг солнца 0,0025 часа
+        // (примерно 75 мс при стандартной длительности суток).
+        const auto path = ExeDirectory() + std::format(L"shadow-frame-{:02}.raw", shadowSeriesFrame_);
+        if (!device_.CaptureFrameRaw(path)) {
+            dsim::LogWrite(dsim::LogLevel::Error, "Shadow series capture failed");
+            PostMessageW(MainWindow().Handle(), WM_CLOSE, 0, 0);
+        } else if (++shadowSeriesFrame_ == 13) {
+            PostMessageW(MainWindow().Handle(), WM_CLOSE, 0, 0);
+        } else {
+            SetTimeOfDay(hour_ + 0.0025f);
+            if (shadowSeriesMove_) {
+                auto eye = freeCamera_.GetPosition();
+                // Небольшой боковой сдвиг для проверки репроекции истории.
+                eye.x += 0.1f;
+                freeCamera_.SetPosition(eye);
+            }
+        }
+    } else if (screenshotRequested_ && (!profileDrive_ || phaseTime_ >= 7.f) &&
         (!temporalActive || temporalFrame_ >= 16)) {
         screenshotRequested_ = false;
         const std::wstring path = ExeDirectory() + L"frame.raw";
         const bool ok = device_.CaptureFrameRaw(path);
         dsim::LogWrite(dsim::LogLevel::Info, std::format(
             "Screenshot {} -> {}", ok ? "saved" : "FAILED", dsim::ToUtf8(path)));
+        if (screenshotExit_) PostMessageW(MainWindow().Handle(), WM_CLOSE, 0, 0);
     }
 
     // Отладочная панель — поверх готового кадра (после постобработки).
@@ -1378,10 +1428,17 @@ void Game::OnRender()
     if (measureFrame_) profiler_.AfterPresent();
 }
 
-void Game::DrawLighting()
+void Game::DrawLighting(const FrameConstants& frame, bool sunShadows)
 {
-    device_.BeginLighting();
     ID3D11DeviceContext* context = device_.Context();
+    if (stableShadows_) {
+        shadowHistory_.Begin(device_, frame.viewProj, frame.cameraPosition, frame.toSun,
+                             static_cast<int>(cameraMode_), sunShadows, shadowDeltaTime_);
+    } else {
+        device_.BeginLighting();
+        ID3D11Buffer* empty = nullptr;
+        context->PSSetConstantBuffers(2, 1, &empty);
+    }
     ID3D11ShaderResourceView* geometry[] = { device_.GeometryNormalView(), device_.GeometryDepthView() };
     ID3D11ShaderResourceView* materials[] = { device_.MaterialDataView(0), device_.MaterialDataView(1) };
     context->PSSetShaderResources(4, 2, geometry);
@@ -1390,8 +1447,8 @@ void Game::DrawLighting()
     context->PSSetShaderResources(11, 1, &environment);
     auto* linear = checkerTexture_.Sampler();
     context->PSSetSamplers(4, 1, &linear);
-    ID3D11Buffer* frame = frameConstants_.Get();
-    context->PSSetConstantBuffers(0, 1, &frame);
+    ID3D11Buffer* frameBuffer = frameConstants_.Get();
+    context->PSSetConstantBuffers(0, 1, &frameBuffer);
     ID3D11Buffer* lights = streetLightBuffer_.Get();
     context->PSSetConstantBuffers(1, 1, &lights);
     ID3D11SamplerState* shadowSampler = shadowSampler_.Get();
@@ -1403,6 +1460,14 @@ void Game::DrawLighting()
     context->RSSetState(rasterizerSolid_.Get());
     context->OMSetDepthStencilState(debugDepthState_.Get(), 0);
     context->Draw(3, 0);
+    if (stableShadows_) {
+        shadowHistory_.End();
+        ID3D11ShaderResourceView* empty[] = {nullptr, nullptr};
+        context->PSSetShaderResources(6, 2, empty);
+        context->PSSetShaderResources(12, 1, empty);
+        ID3D11Buffer* noConstants = nullptr;
+        context->PSSetConstantBuffers(2, 1, &noConstants);
+    }
 }
 
 void Game::DrawSsao()
@@ -1608,6 +1673,7 @@ void Game::DrawDebugUI()
 
             ImGui::SeparatorText("Lighting");
             ImGui::Checkbox("Object shadows", &shadowsEnabled_);
+            ImGui::Checkbox("Stabilize sun shadows", &stableShadows_);
             ImGui::Checkbox("Full geometry in distant shadows", &fullShadowGeometry_);
             if (!cityLoaded_) ImGui::SliderFloat("Sun elevation", &sunElevation_,
                                                  kMinSunElevation, kMaxSunElevation, "%.2f");
@@ -1732,6 +1798,8 @@ void Game::OnResize(uint32_t width, uint32_t height)
     device_.Resize(width, height);
     if (experimentalTaa_ && (oldWidth != device_.Width() || oldHeight != device_.Height()))
         temporalHistory_.Resize(device_);
+    if (oldWidth != device_.Width() || oldHeight != device_.Height())
+        shadowHistory_.Resize(device_);
 }
 
 void Game::OnShutdown()
