@@ -397,6 +397,7 @@ private:
     bool startAtAvenue_ = false;
     bool profileDrive_ = false;
     bool profile1440_ = false;
+    bool profileVsync_ = false;
     std::vector<DirectX::XMFLOAT2> route_;
     std::vector<float> frameTimes_;
     int profilePhase_ = 0;

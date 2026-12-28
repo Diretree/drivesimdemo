@@ -116,6 +116,7 @@ bool Game::OnInit()
     profileDrive_ = !profiling_ && commandLine.find(L"--profile-drive") != std::wstring::npos;
     profile1440_ = profileTrees_ || profileSchool_ ||
                    (profileDrive_ && commandLine.find(L"--profile-drive-1440") != std::wstring::npos);
+    profileVsync_ = profile1440_ && commandLine.find(L"--profile-vsync") != std::wstring::npos;
     if (profile1440_) debugUiVisible_ = false;
     if (!InitGraphics()) {
         return false;
@@ -229,7 +230,7 @@ bool Game::InitGraphics()
     // --- 1. Устройство + swap chain (depth buffer создаётся внутри Device) ---
     dsim::gfx::DeviceConfig deviceConfig {};
     deviceConfig.window = MainWindow().Handle();
-    deviceConfig.vsync = !profile1440_;
+    deviceConfig.vsync = !profile1440_ || profileVsync_;
     if (profile1440_) {
         deviceConfig.width = 2560;
         deviceConfig.height = 1440;
