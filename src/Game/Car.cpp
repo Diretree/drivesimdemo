@@ -18,9 +18,11 @@ bool Game::BuildCar()
     using namespace DirectX;
     using dsim::Surface;
     const std::filesystem::path folder = ExeDirectory() + L"assets\\vesta";
+    // Номер часто виден под острым углом: сохраняем детали mip-цепочки.
+    constexpr UINT kPlateAnisotropy = 8;
     if (!plateTexture_.LoadFromFile(device_.D3DDevice(), device_.Context(),
                                     (folder / "plate.png").wstring(),
-                                    dsim::gfx::TextureColorSpace::kSrgb)) return false;
+                                    dsim::gfx::TextureColorSpace::kSrgb, kPlateAnisotropy)) return false;
     try {
         std::ifstream file(folder / "model.json");
         const auto parts = nlohmann::json::parse(file);

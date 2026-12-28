@@ -27,7 +27,6 @@ private:
     std::array<dsim::ComPtr<ID3D11RenderTargetView>, 2> targets_;
     std::array<dsim::ComPtr<ID3D11ShaderResourceView>, 2> views_;
     DirectX::XMFLOAT4X4 previous_ {};
-    DirectX::XMFLOAT2 previousJitter_ {};
     unsigned int previousIndex_ = 0;
     bool valid_ = false;
 };

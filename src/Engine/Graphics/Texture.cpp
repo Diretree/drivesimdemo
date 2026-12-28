@@ -3,6 +3,7 @@
 #include <Engine/Core/HrCheck.h>
 #include <Engine/Core/Log.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <format>
@@ -22,7 +23,7 @@
 namespace dsim::gfx {
 
 bool Texture::LoadFromFile(ID3D11Device* device, ID3D11DeviceContext* context,
-                           const std::wstring& path, TextureColorSpace colorSpace)
+                           const std::wstring& path, TextureColorSpace colorSpace, UINT anisotropy)
 {
     // Читаем через filesystem::path: stb_image не открывает UTF-16 пути Windows.
     std::ifstream file(std::filesystem::path(path), std::ios::binary | std::ios::ate);
@@ -88,7 +89,7 @@ bool Texture::LoadFromFile(ID3D11Device* device, ID3D11DeviceContext* context,
     texture->GetDesc(&desc);
     context->UpdateSubresource(texture.Get(), 0, nullptr, pixels.get(),
                                static_cast<UINT>(width) * 4u, 0);
-    if (!CreateMipChain(device, context, texture.Get(), 1)) return false;
+    if (!CreateMipChain(device, context, texture.Get(), std::clamp(anisotropy, 1u, 16u))) return false;
     LogWrite(LogLevel::Info, std::format("Texture loaded: {} ({}x{}, {} mip levels)",
                                          ToUtf8(path), width, height, desc.MipLevels));
     return true;

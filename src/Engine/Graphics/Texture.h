@@ -10,12 +10,13 @@ namespace dsim::gfx {
 // Цветовые карты обычно в sRGB, данные (нормали, шероховатость) — линейные.
 enum class TextureColorSpace { kSrgb, kLinear };
 
-// PNG/JPG -> RGBA8-текстура, SRV, цепочка mipmap и линейный sampler.
+// PNG/JPG -> RGBA8-текстура, SRV, цепочка mipmap и sampler.
 class Texture
 {
 public:
     bool LoadFromFile(ID3D11Device* device, ID3D11DeviceContext* context,
-                      const std::wstring& path, TextureColorSpace colorSpace);
+                      const std::wstring& path, TextureColorSpace colorSpace,
+                      UINT anisotropy = 1);
     // Одноразовый проход при загрузке, до установки состояния первого кадра.
     bool BakeDetailMap(ID3D11Device* device, ID3D11DeviceContext* context,
                        ID3D11VertexShader* fullscreen, ID3D11PixelShader* generator);

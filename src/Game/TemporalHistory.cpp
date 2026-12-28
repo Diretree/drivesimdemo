@@ -54,8 +54,9 @@ ID3D11ShaderResourceView* TemporalHistory::Resolve(dsim::gfx::Device& device,
             if (std::abs(current.m[row][col] - previous_.m[row][col]) > 0.000001f) valid_ = false;
 
     struct Constants { float offsetX, offsetY, weight, padding; };
-    const Constants data {(previousJitter_.x - jitter.x) / device.Width(),
-                          (previousJitter_.y - jitter.y) / device.Height(),
+    // История хранится на стабильной сетке, а на неё сдвигается текущий кадр.
+    const Constants data {jitter.x / device.Width(),
+                          jitter.y / device.Height(),
                           valid_ ? 0.85f : 0.0f, 0};
     constants_.Update(&data, sizeof(data));
     const unsigned int next = 1 - previousIndex_;
@@ -84,7 +85,6 @@ ID3D11ShaderResourceView* TemporalHistory::Resolve(dsim::gfx::Device& device,
     context->PSSetShaderResources(2, 2, empty);
     previousIndex_ = next;
     previous_ = current;
-    previousJitter_ = jitter;
     valid_ = true;
     return views_[next].Get();
 }

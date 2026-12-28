@@ -92,6 +92,7 @@ bool Game::OnInit()
     debugGeometry_ = commandLine.find(L"--geometry-buffer") != std::wstring::npos;
     ssaoEnabled_ = commandLine.find(L"--no-ssao") == std::wstring::npos;
     shadowsEnabled_ = commandLine.find(L"--no-shadows") == std::wstring::npos;
+    fxaaEnabled_ = commandLine.find(L"--no-fxaa") == std::wstring::npos;
     debugUiVisible_ = commandLine.find(L"--no-ui") == std::wstring::npos;
     startAtSber_ = commandLine.find(L"--sber") != std::wstring::npos;
     startAtAvenue_ = commandLine.find(L"--avenue") != std::wstring::npos;
