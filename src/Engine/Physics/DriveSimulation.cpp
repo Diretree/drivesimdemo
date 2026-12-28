@@ -329,6 +329,7 @@ CarPose DriveSimulation::GetPose() const
     for (size_t i = 0; i < pose.wheels.size(); ++i) {
         pose.wheels[i] = Interpolate(s.previous.wheels[i], s.current.wheels[i], t) * pose.body;
         const auto& wheel = s.wheels[i];
+        pose.grounded[i] = wheel.load > 0;
         // Пороги для визуального эффекта: скольжение больше 25% или увод
         // около 10 градусов. На парковочной скорости следов не оставляем.
         pose.skidding[i] = wheel.load > 0 && std::abs(s.speed) > 2.f &&

@@ -187,7 +187,8 @@ bool Game::OnInit()
         if (commandLine.find(L"--night") != std::wstring::npos) SetTimeOfDay(22);
         else if (commandLine.find(L"--sunset") != std::wstring::npos) SetTimeOfDay(17.6f);
         if (simulation_ && !screenshotRequested_ && commandLine.find(L"--no-sound") == std::wstring::npos) {
-            engineSound_.Init(); // применяет сохранённую громкость settings_
+            engineSound_.SetMasterVolume(settings_.masterVolume);
+            engineSound_.Init();
         }
     } else {
         orbitCamera_.SetTarget({ 0.0f, 1.0f, 0.0f });

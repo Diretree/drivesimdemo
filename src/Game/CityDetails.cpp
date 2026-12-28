@@ -4,6 +4,7 @@
 
 #include <Engine/Assets/MeshFactory.h>
 #include <Engine/Assets/MeshIO.h>
+#include <Engine/Audio/SoundFrame.h>
 #include <Engine/Core/Log.h>
 
 #include <algorithm>
@@ -439,7 +440,79 @@ bool NearLine(Point p, const std::vector<dsim::CityPolyline>& lines, float radiu
     }
     return false;
 }
+
+// Асфальт, парковочные карманы и плитка. На южной стороне бульвара
+// вместо тротуара вдоль бордюра идёт газон (см. surface.hlsli).
+bool OnPavement(Point p, const std::vector<Point>& route, const std::vector<std::vector<Point>>& paths)
+{
+    float station = 0;
+    for (size_t i = 1; i < route.size(); ++i) {
+        const auto a = route[i - 1], b = route[i];
+        const auto q = Closest(p, a, b);
+        const float d2 = DistanceSq(p, q);
+        if (d2 < 3.9f * 3.9f) return true;
+        if (d2 < 7 * 7) {
+            const float along = station + std::sqrt(DistanceSq(a, q));
+            const bool right = (b.x - a.x) * (p.y - a.y) < (b.y - a.y) * (p.x - a.x);
+            if (!right || along <= 436.1f || along >= 762.5f) return true;
+            for (const auto& access : kAccesses) {
+                if (access.right && along >= access.begin && along <= access.end) return true;
+            }
+        }
+        station += std::sqrt(DistanceSq(a, b));
+    }
+    for (const auto& path : paths) {
+        for (size_t i = 1; i < path.size(); ++i)
+            if (DistanceSq(p, Closest(p, path[i - 1], path[i])) < 1.5f * 1.5f) return true;
+    }
+    return false;
+}
 } // namespace
+
+void Game::UpdateSound(const dsim::CarPose& pose, bool accelerating, float deltaTime)
+{
+    if (!engineSound_.Available()) return;
+    dsim::SoundFrame frame;
+    frame.audible = !settings_.muted && GetForegroundWindow() == MainWindow().Handle();
+    if (!frame.audible) {
+        engineSound_.Update(frame, deltaTime);
+        return;
+    }
+    const dsim::Camera& listener = cameraMode_ == CameraMode::kOrbit
+        ? static_cast<const dsim::Camera&>(orbitCamera_) : freeCamera_;
+    const auto eye = listener.GetPosition();
+    // Первый столбец матрицы вида — направление вправо в мировых координатах.
+    XMFLOAT3 right;
+    XMStoreFloat3(&right, XMMatrixTranspose(listener.GetViewMatrix()).r[0]);
+    for (const auto& building : mapBuildings_) {
+        const auto p = building.bounds.Center;
+        frame.city.Add({p.x - eye.x, 3 - eye.y, p.z - eye.z}, right, 135);
+    }
+    for (size_t i = 0; i < soundTrees_.size(); ++i) {
+        const auto p = soundTrees_[i];
+        const XMFLOAT3 delta {p.x - eye.x, 5 - eye.y, p.y - eye.z};
+        frame.leaves.Add(delta, right, 28);
+        if (i % 7 == 0) frame.birds.Add(delta, right, 55);
+    }
+    frame.daylight = std::clamp((std::sin(sunElevation_) + 0.12f) / 0.32f, 0.f, 1.f);
+    frame.rain = weather_.Rain();
+    frame.wetness = weather_.wetness;
+    frame.gust = (0.65f + 0.35f * std::sin(3 * windPhase_)) * (1 + 0.6f * weather_.storm);
+    frame.vehicle = Driving() ? 1.f : 0.f;
+    frame.rpm = pose.rpm;
+    frame.speed = menuOpen_ ? 0.f : pose.speed;
+    frame.accelerating = accelerating;
+    if (Driving() && std::abs(frame.speed) > 0.01f) {
+        for (size_t i = 0; i < pose.wheels.size(); ++i) {
+            if (!pose.grounded[i]) continue;
+            const auto wheel = pose.wheels[i].r[3];
+            const Point p {XMVectorGetX(wheel), XMVectorGetZ(wheel)};
+            if (OnPavement(p, route_, mapPaths_)) frame.pavement += 0.25f;
+            else frame.ground += 0.25f;
+        }
+    }
+    engineSound_.Update(frame, deltaTime);
+}
 
 void Game::UpdateTireMarks(const dsim::CarPose& pose)
 {
@@ -694,8 +767,10 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
     }
     // Только реальные посадки после всех сдвигов, без резервов у въездов.
     if (simulation_) {
+        soundTrees_.reserve(trunks.size());
         for (const auto& trunk : trunks) {
             const auto p = trees[trunk.tree];
+            soundTrees_.push_back(p);
             if (!simulation_->AddTree({p.x + trunk.offset.x, p.y + trunk.offset.y}, trunk.radius)) return false;
         }
     }

@@ -22,6 +22,7 @@ struct CarPose
 {
     DirectX::XMMATRIX body;
     std::array<DirectX::XMMATRIX, 4> wheels; // мировые матрицы, сначала передняя ось
+    std::array<bool, 4> grounded {};
     std::array<bool, 4> skidding {}; // нагруженная шина скользит по дороге
     float speed = 0; // продольная скорость, м/с
     float rpm = 0;

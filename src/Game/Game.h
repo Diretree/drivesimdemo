@@ -196,6 +196,7 @@ private:
     void HandleCameraInput(float deltaTime);
     bool BuildCar();
     void UpdateCar(float deltaTime);
+    void UpdateSound(const dsim::CarPose& pose, bool accelerating, float deltaTime);
     void UpdateTireMarks(const dsim::CarPose& pose);
     void UpdateDrivingCamera(const dsim::CarPose& pose, float deltaTime);
     void SetCityView(const DirectX::XMFLOAT3& eye, float yaw, float pitch);
@@ -301,6 +302,7 @@ private:
     bool Driving() const { return cameraMode_ == CameraMode::kChase || cameraMode_ == CameraMode::kHood; }
     std::unique_ptr<dsim::DriveSimulation> simulation_;
     dsim::EngineSound engineSound_;
+    std::vector<DirectX::XMFLOAT2> soundTrees_;
 
     // --- Меню и настройки (M12) ---
     bool menuOpen_ = false;     // ESC-меню; пока открыто, мир на паузе

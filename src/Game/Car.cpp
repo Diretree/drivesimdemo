@@ -125,8 +125,6 @@ void Game::UpdateCar(float deltaTime)
     simulation_->Advance(deltaTime, input, weather_.wetness);
     const auto pose = simulation_->GetPose();
     UpdateTireMarks(pose);
-    engineSound_.Update(pose.rpm, pose.speed, input.throttle && !input.brake, weather_.Rain(),
-                        control && !settings_.muted, deltaTime);
     for (auto* part : carParts_) {
         const auto& parent = part->carNode == 0 ? pose.body : pose.wheels[part->carNode - 1];
         auto& data = part->instance;
@@ -139,6 +137,7 @@ void Game::UpdateCar(float deltaTime)
     }
     if (Driving()) UpdateDrivingCamera(pose, deltaTime);
     else snapCamera_ = true;
+    UpdateSound(pose, input.throttle && !input.brake, deltaTime);
 }
 
 void Game::UpdateDrivingCamera(const dsim::CarPose& pose, float deltaTime)

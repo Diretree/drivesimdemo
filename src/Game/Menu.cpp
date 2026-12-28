@@ -75,7 +75,7 @@ void Game::HandleMenu(float deltaTime)
     // в меню должны быть слышны сразу, даже на паузе. Машину не трогаем.
     if (simulation_) {
         const auto pose = simulation_->GetPose();
-        engineSound_.Update(pose.rpm, pose.speed, false, weather_.Rain(), !settings_.muted, deltaTime);
+        UpdateSound(pose, false, deltaTime);
     }
 }
 
