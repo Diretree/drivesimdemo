@@ -120,6 +120,8 @@ struct RenderObject
     InstanceData instance {};
     int carNode = -1; // -1 — город, 0 — кузов, 1..4 — колёса
     float facadeDepthRatio = 0; // вынос от стены в единицах толщины детали
+    enum class TreeLevel { kNone, kNear, kFar };
+    TreeLevel treeLevel = TreeLevel::kNone;
 };
 
 struct DrawStats

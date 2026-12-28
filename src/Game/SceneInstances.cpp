@@ -82,7 +82,7 @@ bool Game::InitInstances()
     const auto detailKey = [](const RenderObject& object) {
         const auto& c = object.lodBounds.Center;
         const auto& e = object.lodBounds.Extents;
-        return std::tie(c.x, c.y, c.z, e.x, e.y, e.z, object.maxDistance);
+        return std::tie(c.x, c.y, c.z, e.x, e.y, e.z, object.maxDistance, object.treeLevel);
     };
     std::sort(renderObjects_.begin(), renderObjects_.end(), [&](const auto& a, const auto& b) {
         if (a.mesh != b.mesh) return std::less<>{}(a.mesh, b.mesh);
@@ -90,16 +90,22 @@ bool Game::InitInstances()
             return std::less<>{}(a.material.albedoTexture, b.material.albedoTexture);
         return detailKey(a) < detailKey(b);
     });
+    // После сортировки экземпляры одного меша идут подряд. Границы Tevy
+    // по тысячам вершин достаточно вычислить один раз для каждого меша.
+    const dsim::Mesh* previousMesh = nullptr;
+    BoundingBox local;
     for (auto& object : renderObjects_) {
         const float determinant = XMVectorGetX(XMMatrixDeterminant(object.world));
         if (determinant == 0.0f || !std::isfinite(determinant)) {
             dsim::LogWrite(dsim::LogLevel::Error, "Scene: invalid world transform");
             return false;
         }
-        const auto& vertices = object.mesh->GetVertices();
-        BoundingBox local;
-        BoundingBox::CreateFromPoints(local, vertices.size(), &vertices.front().position,
-                                      sizeof(dsim::MeshVertex));
+        if (previousMesh != object.mesh) {
+            previousMesh = object.mesh;
+            const auto& vertices = object.mesh->GetVertices();
+            BoundingBox::CreateFromPoints(local, vertices.size(), &vertices.front().position,
+                                          sizeof(dsim::MeshVertex));
+        }
         local.Transform(object.bounds, object.world);
         if (object.material.surface == dsim::Surface::kSprig || object.material.surface == dsim::Surface::kBark ||
             object.material.surface == dsim::Surface::kBirch || object.material.surface == dsim::Surface::kBlade) {
@@ -112,6 +118,12 @@ bool Game::InitInstances()
         if (object.carNode >= 0) carParts_.push_back(&object);
         if (object.material.surface == dsim::Surface::kSkid) tireMarks_.push_back(&object);
         if (object.lodBounds.Extents.y == 0) object.lodBounds = object.bounds;
+        if (object.treeLevel != RenderObject::TreeLevel::kNone) {
+            // Единый центр после сдвига посадки: ствол и листва меняют
+            // модель в одном кадре, хотя габариты их мешей различаются.
+            XMStoreFloat3(&object.lodBounds.Center, object.world.r[3]);
+            object.lodBounds.Extents = {0, 0, 0};
+        }
         const auto& m = object.material;
         object.instance = {
             object.world, XMMatrixTranspose(XMMatrixInverse(nullptr, object.world)), m.baseColor,
@@ -159,6 +171,10 @@ void Game::SelectDetailLevels(const DirectX::XMFLOAT3& eye)
         const float range = first->maxDistance;
         const float distanceSq = culling_ ? DistanceSquared(first->lodBounds, eye) : 0;
         if (range < 0 || distanceSq > range * range) continue;
+        constexpr float kTreeSwitch = 200.f;
+        if (first->treeLevel != RenderObject::TreeLevel::kNone &&
+            (first->treeLevel == RenderObject::TreeLevel::kNear) != (distanceSq < kTreeSwitch*kTreeSwitch))
+            continue;
         // Последняя четверть дистанции: плавно уменьшаем высоту травы,
         // покрытие листвы или глубину выступов на фасаде.
         const float fade = range > 0 && distanceSq > 0.5625f * range * range
@@ -171,8 +187,11 @@ void Game::SelectDetailLevels(const DirectX::XMFLOAT3& eye)
                 object.instance.surface.z = code % 3 == static_cast<int>(SignalLight(signalTime_, code >= 3))
                     ? 1.f : 0.f;
             } else if (object.material.surface == dsim::Surface::kSprig) {
-                // Порог из материала Tevy; у процедурных кустов своя маска.
-                const float cutoff = object.material.albedoTexture == &sprig_ ? 0.38f : 0.5f;
+                // На дальних mip-уровнях альфа усредняется с прозрачным
+                // фоном. Понижаем порог, иначе с высоты видны одни стволы.
+                const float distance = std::sqrt(distanceSq);
+                const float cutoff = object.material.albedoTexture == &sprig_ ? 0.38f :
+                    std::lerp(0.5f, 0.17f, std::clamp((distance-75)/310, 0.f, 1.f));
                 object.instance.surface.z = std::lerp(cutoff, 1.01f, inset);
             } else if (object.material.surface == dsim::Surface::kBlade) {
                 if (inset >= 0.99f) continue;

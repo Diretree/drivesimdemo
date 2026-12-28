@@ -159,7 +159,7 @@ SurfaceData ReadSurface(VertexOutput input)
         const Ground grass = SampleGround(6, xz / 2);
         const Ground soil = SampleGround(9, xz / 1.3f);
         // Пятна высохшей земли от нескольких сантиметров до нескольких метров.
-        float dry = smoothstep(0.51f, 0.75f, Noise(xz / 6) * 0.65f + Noise(xz) * 0.35f
+        float dry = smoothstep(0.61f, 0.82f, Noise(xz / 6) * 0.65f + Noise(xz) * 0.35f
                                + tex.g * 0.52f + tex.r * 0.32f);
         if (kind == 2) {
             float2 ab = input.color.zw - input.color.xy;
@@ -167,7 +167,8 @@ SurfaceData ReadSurface(VertexOutput input)
             float trail = length(ap - ab * saturate(dot(ap, ab) / dot(ab, ab)));
             dry = max(dry, 1 - smoothstep(0.33f, 0.79f, trail + tex.g * 0.42f));
         }
-        color = lerp(grass.color * float3(1.25f, 1.65f, 1.15f), soil.color, dry);
+        float meadow = Noise(xz / 16);
+        color = lerp(grass.color * float3(1.15f, 2.15f, 1.10f) * (0.85f + meadow * 0.4f), soil.color, dry);
         float2 slope = lerp(grass.slope, soil.slope, dry);
         output.normal.xyz = normalize(normal + float3(slope.x, 0, slope.y) * 0.72f);
         output.material.y = lerp(grass.roughness, soil.roughness, dry);

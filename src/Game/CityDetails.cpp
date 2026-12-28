@@ -593,16 +593,6 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
         }
     }
 
-    // Одна слегка неровная крона на все деревья. Смещение зависит от нормали,
-    // поэтому совпадает у дублированных вершин на шве сферы.
-    auto sphere = dsim::MeshFactory::CreateSphere(12, 8);
-    for (auto& vertex : sphere->GetVertices()) {
-        const auto n = vertex.normal;
-        const float radius = 0.5f + 0.047f * std::sin(12 * n.x + 8 * n.y + 17 * n.z);
-        vertex.position = {n.x * radius, n.y * radius, n.z * radius};
-    }
-    const auto* crown = AddMesh(std::move(sphere));
-    if (!crown) return false;
     // Фиксированный seed: при перезапуске рощи остаются на тех же местах.
     std::mt19937 random(27848989u); // OSM ID бульвара
     std::uniform_real_distribution<float> unit(0, 1);
@@ -621,13 +611,15 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
         }
         return false;
     };
-    struct TreeMeshes { const dsim::Mesh *trunk, *canopy; };
+    struct TreeMeshes { const dsim::Mesh *trunk, *canopy, *farTrunk, *farCanopy; };
     TreeMeshes poplar {}, birch {};
     const auto loadTree = [&](const wchar_t* name, TreeMeshes& tree, TreeTextures& maps) {
         const auto prefix = ExeDirectory() + L"assets\\city\\vegetation\\" + name;
         tree.trunk = AddMesh(dsim::MeshIO::Load(prefix + L"-wood.dsmesh"));
         tree.canopy = AddMesh(dsim::MeshIO::Load(prefix + L"-leaves.dsmesh"));
-        return tree.trunk && tree.canopy &&
+        tree.farTrunk = AddMesh(dsim::MeshIO::Load(prefix + L"-lod2-wood.dsmesh"));
+        tree.farCanopy = AddMesh(dsim::MeshIO::Load(prefix + L"-lod2-leaves.dsmesh"));
+        return tree.trunk && tree.canopy && tree.farTrunk && tree.farCanopy &&
             maps.wood.LoadFromFile(device_.D3DDevice(), device_.Context(), prefix + L"-wood.png",
                                    dsim::gfx::TextureColorSpace::kSrgb) &&
             maps.leaves.LoadFromFile(device_.D3DDevice(), device_.Context(), prefix + L"-leaves.png",
@@ -647,6 +639,10 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
     struct Trunk { size_t tree; float radius; Point offset; };
     std::vector<Trunk> trunks;
     const auto freeForTree = [&](Point p, size_t ignore) {
+        if (!boundary_.empty() && !InPolygon(p, boundary_)) return false;
+        // Открытые углы у регулируемых перекрёстков и переходов.
+        for (const auto& signal : block.signals)
+            if (DistanceSq(p, signal.point) < 19*19) return false;
         // Проезжая часть с тротуарами занимает по 7 м с каждой стороны.
         if (NearLine(p, block.boulevards, 8.5f) || NearLine(p, block.paths, 2.2f) ||
             NearLine(p, streets_, 2.2f)) return false;
@@ -669,53 +665,40 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
         trees.push_back(p);
         const float size = 0.75f + 0.55f * unit(random);
         const float tone = unit(random);
-        const XMFLOAT4 leaves {0.064f + tone * 0.14f, 0.21f + tone * 0.16f, 0.05f, 1};
         const auto placement = XMMatrixScaling(size, size, size) *
             XMMatrixRotationY(unit(random) * XM_2PI) * XMMatrixTranslation(p.x, 0, p.y);
         // Резервируем место и расходуем те же случайные числа, чтобы локальная
         // вырубка у въездов не переставляла деревья в остальных дворах.
         if (nearAccess(p, 2)) return;
         ++planted;
-        if (p.x > -152 && p.x < 196 && (roadside || std::abs(p.y - (4.5f - 0.142f*p.x)) < 32)) {
-            if (roadside) ++poplars;
-            else ++birches;
-            const auto& tree = roadside ? poplar : birch;
-            // Силуэт задаём матрицей экземпляра: два радиуса и наклон ствола
-            // (до 6 см на метр). Корень на месте, общий меш для всех деревьев вида.
-            const float width = 1.f + 0.19f * std::sin(p.x * 1.73f);
-            const float depth = 1.f + 0.16f * std::cos(p.y * 2.51f);
-            auto shape = XMMatrixScaling(width, 1, depth);
-            shape.r[1] = XMVectorSet(0.06f * std::sin(p.y), 1, 0, 0);
-            // Подгоняем высоту моделей 25 и 18 м к масштабу аллеи.
-            const auto world = shape * XMMatrixScaling(0.8f, 0.72f, 0.8f) * placement;
-            const auto& maps = roadside ? poplarMaps_ : birchMaps_;
-            const float light = 0.85f + 0.3f * tone;
-            dsim::Material green(Surface::kSprig, {light, light, light, 1});
-            green.albedoTexture = &maps.leaves;
-            dsim::Material bark(roadside ? Surface::kBark : Surface::kBirch, {1, 1, 1, 1});
-            bark.albedoTexture = &maps.wood;
-            // Сечение Tevy на уровне бампера, с учётом наклона и смещения берёзы.
-            const auto axis = XMVector3TransformNormal(roadside ? XMVectorSet(0, 0.8f, -0.02f, 0)
-                : XMVectorSet(0.05f, 0.8f, 0.06f, 0), world);
-            const float radius = (roadside ? 0.45f : 0.17f) * size * 0.8f * std::sqrt(width * depth);
-            trunks.push_back({trees.size()-1, radius, {XMVectorGetX(axis), XMVectorGetZ(axis)}});
-            const size_t first = renderObjects_.size();
-            renderObjects_.push_back({tree.trunk, world, bark, 1600});
-            renderObjects_.push_back({tree.canopy, world, green, 1600});
-            if (roadside) roadsideTrees.push_back({trees.size() - 1, first, renderObjects_.size()});
-            return;
-        }
-        const Assembly tree {renderObjects_, box, placement};
-        trunks.push_back({trees.size()-1, 0.19f * size, {}});
-        tree.Part({0.38f, 5, 0.38f}, {0, 2.5f, 0}, {0.16f, 0.085f, 0.04f, 1}, 1600);
-        // Основной объём и две боковые ветви с общей геометрией кроны.
-        for (int i = -1; i <= 1; ++i) {
-            const auto scale = i == 0 ? XMMatrixScaling(5.3f, 7.2f, 5.3f)
-                                      : XMMatrixScaling(3.9f, 4.5f, 4.2f);
-            const auto world = scale * XMMatrixTranslation(i * 1.4f, i == 0 ? 6.7f : 5.1f, i * 0.67f)
-                               * placement;
-            renderObjects_.push_back({crown, world, {Surface::kLeaves, leaves}, 1600});
-        }
+        if (roadside) ++poplars;
+        else ++birches;
+        const auto& tree = roadside ? poplar : birch;
+        const float width = 1.f + 0.19f * std::sin(p.x * 1.73f);
+        const float depth = 1.f + 0.16f * std::cos(p.y * 2.51f);
+        auto shape = XMMatrixScaling(width, 1, depth);
+        shape.r[1] = XMVectorSet(0.06f * std::sin(p.y), 1, 0, 0);
+        // Подгоняем высоту моделей 25 и 18 м к масштабу аллеи.
+        const auto world = shape * XMMatrixScaling(0.8f, 0.72f, 0.8f) * placement;
+        const auto& maps = roadside ? poplarMaps_ : birchMaps_;
+        const float light = 0.85f + 0.3f * tone;
+        dsim::Material green(Surface::kSprig, {light, light, light, 1});
+        green.albedoTexture = &maps.leaves;
+        dsim::Material bark(roadside ? Surface::kBark : Surface::kBirch, {1, 1, 1, 1});
+        bark.albedoTexture = &maps.wood;
+        // Сечение Tevy на уровне бампера, с учётом наклона и смещения берёзы.
+        const auto axis = XMVector3TransformNormal(roadside ? XMVectorSet(0, 0.8f, -0.02f, 0)
+            : XMVectorSet(0.05f, 0.8f, 0.06f, 0), world);
+        const float radius = (roadside ? 0.45f : 0.17f) * size * 0.8f * std::sqrt(width * depth);
+        trunks.push_back({trees.size()-1, radius, {XMVectorGetX(axis), XMVectorGetZ(axis)}});
+        const size_t first = renderObjects_.size();
+        renderObjects_.push_back({tree.trunk, world, bark, 2000});
+        renderObjects_.push_back({tree.canopy, world, green, 2000});
+        renderObjects_.push_back({tree.farTrunk, world, bark, 2000});
+        renderObjects_.push_back({tree.farCanopy, world, green, 2000});
+        for (size_t i = first; i < first+4; ++i)
+            renderObjects_[i].treeLevel = i < first+2 ? RenderObject::TreeLevel::kNear : RenderObject::TreeLevel::kFar;
+        if (roadside) roadsideTrees.push_back({trees.size() - 1, first, renderObjects_.size()});
     };
 
     // Шаг отсчитываем по всей ломаной, сохраняя остаток при переходе
@@ -755,6 +738,27 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
         }
     }
 
+    // Ряды за кромкой городских улиц и отдельные деревья вдоль проездов.
+    for (const auto& road : streets_) {
+        const float spacing = road.lanes ? 11.f : 26.f;
+        float offset = spacing * unit(random);
+        for (size_t i = 1; i < road.points.size(); ++i) {
+            const auto a = road.points[i-1], b = road.points[i];
+            const float length = std::sqrt(DistanceSq(a, b));
+            if (length == 0) continue;
+            const float dx = (b.x-a.x)/length, dz = (b.y-a.y)/length;
+            for (; offset < length; offset += spacing) {
+                for (float side : {-1.f, 1.f}) {
+                    if (unit(random) < (road.lanes ? 0.12f : 0.43f)) continue;
+                    const float distance = side * (road.width/2 + 4.5f + unit(random)*2);
+                    plant({a.x + dx*offset - dz*distance, a.y + dz*offset + dx*distance},
+                          road.lanes && unit(random) < 0.78f);
+                }
+            }
+            offset -= length;
+        }
+    }
+
     // В парках плотная посадка, во дворах — редкие группы. Кандидаты
     // распределены по сетке со случайным сдвигом внутри ячейки.
     for (float x = block.bounds.x; x < block.bounds.z; x += 13) {
@@ -762,7 +766,7 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
             const Point p {x + unit(random) * 11, z + unit(random) * 11};
             const bool park = std::any_of(block.greenAreas.begin(), block.greenAreas.end(),
                 [&](const auto& area) { return area.kind == "park" && InPolygon(p, area.polygon); });
-            if (park || unit(random) < 0.12f) plant(p);
+            if (park || unit(random) < 0.18f) plant(p);
         }
     }
     // Сдвигаем только уже расставленные тополя: генерация дворов и фонарей
@@ -815,7 +819,7 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
             const bool woody = hedge || cluster;
             if (!woody && unit(lawn) < 0.34f) continue;
             Point p {x + unit(lawn) * 0.42f, alley + 2.7f + row * 0.89f + unit(lawn) * 0.4f};
-            if (NearLine(p, block.paths, 2.48f) || NearLine(p, block.boulevards, 8.3f) ||
+            if (NearLine(p, streets_, 1) || NearLine(p, block.paths, 2.48f) || NearLine(p, block.boulevards, 8.3f) ||
                 DistanceSq(p, Closest(p, kTrailStart, kTrailEnd)) < 1.44f) continue;
             if (woody && std::any_of(trees.begin(), trees.end(),
                     [&](Point tree) { return DistanceSq(tree, p) < 1.7f; })) continue;
@@ -838,7 +842,7 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
             const float density = 0.65f + 0.24f * std::sin(x * 0.53f + z * 0.7f);
             if (unit(lawn) > density) continue;
             const Point p {x + unit(lawn)*0.6f, alley + z + (unit(lawn)-0.5f)*0.42f};
-            if (NearLine(p, block.paths, 2.4f) || NearLine(p, block.boulevards, 7.9f) ||
+            if (NearLine(p, streets_, 1) || NearLine(p, block.paths, 2.4f) || NearLine(p, block.boulevards, 7.9f) ||
                 nearAccess(p, 1) || DistanceSq(p, Closest(p, kTrailStart, kTrailEnd)) < 1.44f) continue;
             if (std::any_of(block.buildings.begin(), block.buildings.end(),
                     [&](const auto& building) { return InPolygon(p, building.footprint, 1.5f); })) continue;
@@ -876,12 +880,35 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
                 for (float side : {0.31f, 0.69f}) {
                     if (unit(lawn) < 0.24f) continue;
                     const auto center = XMVectorLerp(inner, outer, side + (unit(lawn)-0.5f)*0.08f);
-                    if (NearLine({XMVectorGetX(center), XMVectorGetZ(center)}, block.paths, 2.3f)) continue;
+                    const Point p {XMVectorGetX(center), XMVectorGetZ(center)};
+                    if (NearLine(p, block.paths, 2.3f) || NearLine(p, streets_, 0.7f)) continue;
                     const auto world = XMMatrixScaling(0.82f, 0.62f, 0.82f) * XMMatrixRotationY(unit(lawn)*XM_2PI)
                                      * tilt * XMMatrixTranslationFromVector(center);
                     addGrass(world, unit(lawn));
                 }
             }
+        }
+    }
+    // Подлесок у стволов. Проверяем всю группу с запасом на радиус пучков,
+    // чтобы не запускать обход дорожной сети для каждой травинки.
+    for (const auto& trunk : trunks) {
+        const auto root = trees[trunk.tree];
+        const float angle = unit(lawn)*XM_2PI;
+        const Point p {root.x+1.9f*std::cos(angle), root.y+1.9f*std::sin(angle)};
+        if (NearLine(p, streets_, 2.1f) || NearLine(p, block.paths, 3.6f) ||
+            NearLine(p, block.boulevards, 9.1f) || nearAccess(p, 2) ||
+            DistanceSq(p, Closest(p, kTrailStart, kTrailEnd)) < 9) continue;
+        const bool hedge = unit(lawn) < 0.55f;
+        for (int j = 0; j < 8; ++j) {
+            const float a = angle + j*2.4f;
+            const float r = 1.15f * std::sqrt(unit(lawn));
+            const float size = 0.65f + 0.55f * unit(lawn);
+            const auto world = XMMatrixScaling(size, size, size) * XMMatrixRotationY(a) *
+                XMMatrixTranslation(p.x+r*std::cos(a), 0, p.y+r*std::sin(a));
+            if (hedge && j < 2) {
+                renderObjects_.push_back({shrub, world, leafy({0.08f, 0.19f+unit(lawn)*0.14f, 0.04f, 1}), 140});
+                ++shrubs;
+            } else addGrass(world, unit(lawn));
         }
     }
     dsim::LogWrite(dsim::LogLevel::Info, std::format(
