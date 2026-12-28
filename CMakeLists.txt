@@ -40,6 +40,7 @@ add_executable(dsim
     src/Engine/Scene/OrbitCamera.cpp
 
     src/Game/Game.cpp
+    src/Game/FrameProfiler.cpp
     src/Game/Car.cpp
     src/Game/CarReflections.cpp
     src/Game/DrivingHud.cpp

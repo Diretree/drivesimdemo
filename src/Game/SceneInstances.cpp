@@ -299,30 +299,33 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawSta
 void Game::ProfileCity(float deltaTime)
 {
     // deltaTime относится к ПРЕДЫДУЩЕМУ кадру, включая Present. После
-    // переключения камеры даём полсекунды на прогрев. Только деревья — без VSync.
+    // переключения камеры даём полсекунды на прогрев.
     constexpr float kWarmup = 0.5f;
     constexpr float kDuration[] = {3, 8, 8};
     constexpr const char* kNames[] = {"overview", "street", "night"};
-    if (phaseTime_ >= kWarmup) {
+    if (measureFrame_) {
         frameTimes_.push_back(deltaTime);
         profileDraws_ += sceneStats_.draws + shadowStats_.draws;
         profileVertices_ += sceneStats_.vertices + shadowStats_.vertices;
         profileShadowVertices_ += shadowStats_.vertices;
     }
     phaseTime_ += deltaTime;
+    measureFrame_ = phaseTime_ >= kWarmup;
     const float duration = (profileTrees_ || profileSchool_) ? 8.f : profileDrive_ ? 10.f : kDuration[profilePhase_];
     if (phaseTime_ >= kWarmup + duration && !frameTimes_.empty()) {
         const auto count = frameTimes_.size();
         const double seconds = std::accumulate(frameTimes_.begin(), frameTimes_.end(), 0.0);
-        const auto percentile = frameTimes_.begin() + (count - 1) * 95 / 100;
-        std::nth_element(frameTimes_.begin(), percentile, frameTimes_.end());
+        std::sort(frameTimes_.begin(), frameTimes_.end());
+        const auto percentile = [&](size_t p) { return frameTimes_[(count - 1) * p / 100] * 1000; };
         dsim::LogWrite(dsim::LogLevel::Info, std::format(
-            "Profile {}: {}x{}, {} frames, {:.1f} FPS, p95 {:.2f} ms, avg {} draws / {} vertices ({} scene + {} CSM)",
+            "Profile {}: {}x{}, {} frames, {:.1f} FPS, p95 {:.2f} ms, p99 {:.2f} ms, avg {} draws / {} vertices ({} scene + {} CSM)",
             profileSchool_ ? "school" : profileTrees_ ? "trees" : profileDrive_ ? "drive" : kNames[profilePhase_],
             device_.Width(), device_.Height(), count,
-            static_cast<double>(count) / seconds, *percentile * 1000, profileDraws_ / count,
+            static_cast<double>(count) / seconds, percentile(95), percentile(99), profileDraws_ / count,
             profileVertices_ / count, (profileVertices_ - profileShadowVertices_) / count,
             profileShadowVertices_ / count));
+        measureFrame_ = false;
+        profiler_.Report();
         if (profileSchool_ || profileTrees_ || profileDrive_ || ++profilePhase_ == std::size(kDuration)) {
             profiling_ = false;
             PostMessageW(MainWindow().Handle(), WM_CLOSE, 0, 0);

@@ -133,6 +133,7 @@ bool Game::OnInit()
             return false;
         }
         frameTimes_.reserve(4096);
+        profiler_.Init(device_);
     }
 
     // Начальные позиции камер. Демо-сцена: орбитальная вращается вокруг
@@ -494,6 +495,9 @@ void Game::RenderShadowMap(const FrameConstants& frameConstants)
         lightFrame.viewProj = frameConstants.lightViewProj[i];
         frameConstants_.Update(&lightFrame, sizeof(lightFrame));
         DrawInstances(lightFrame.viewProj, true, shadowStats_, false, i > 0 && !fullShadowGeometry_);
+        constexpr std::array kCascades {Pass::kNear, Pass::kMiddle, Pass::kFar};
+        static_assert(kCascades.size() == dsim::kCascadeCount);
+        if (measureFrame_) profiler_.Mark(kCascades[i]);
     }
 }
 
@@ -1135,6 +1139,7 @@ void Game::HandleCameraInput(float deltaTime)
 
 void Game::OnUpdate(float deltaTime)
 {
+    if (profiling_ || profileDrive_) profiler_.BeginUpdate();
     // Состояния клавиш обновляем ДО чтения (см. Input.h — фронт-детекция).
     input_.Update();
 
@@ -1190,6 +1195,7 @@ void Game::OnUpdate(float deltaTime)
 
 void Game::OnRender()
 {
+    if (measureFrame_) profiler_.BeginRender();
     sceneStats_ = {};
     shadowStats_ = {};
     // --- Камера -> viewProj ---
@@ -1262,6 +1268,7 @@ void Game::OnRender()
     UpdateStreetLights(frameConstants);
     // Ночью прямой солнечный свет равен нулю: карты нужны только для F5.
     const bool sunShadows = shadowsEnabled_ && frameConstants.sunIntensity > 0;
+    if (measureFrame_) profiler_.Mark(Pass::kStart);
     frameConstants.shadowTexel = sunShadows ? 1.0f / dsim::kShadowSize : 0.0f;
     if (sunShadows || debugShadow_) {
         frameConstants.cascadeEnds = cityLoaded_ ? dsim::kCityCascadeEnds : dsim::kCascadeEnds;
@@ -1275,6 +1282,7 @@ void Game::OnRender()
     }
     if (simulation_ && !debugShadow_ && !debugNormals_ && usePbr_) {
         RenderCarReflections(frameConstants);
+        if (measureFrame_) profiler_.Mark(Pass::kReflections);
     }
     // Возвращаем камеру после проходов теней и отражений.
     frameConstants_.Update(&frameConstants, sizeof(frameConstants));
@@ -1290,20 +1298,26 @@ void Game::OnRender()
         DrawShadowDebug();
     } else {
         DrawSky();
+        if (measureFrame_) profiler_.Mark(Pass::kSky);
         device_.BeginGeometry();
         DrawScene(frameConstants);
+        if (measureFrame_) profiler_.Mark(Pass::kGeometry);
         if (debugGeometry_) {
             DrawGeometryDebug();
         } else {
             if (ssaoEnabled_ && !debugNormals_) {
                 DrawSsao();
+                if (measureFrame_) profiler_.Mark(Pass::kSsao);
             }
             DrawLighting();
+            if (measureFrame_) profiler_.Mark(Pass::kLighting);
             if (bloomEnabled_ && !debugNormals_) {
                 DrawBloom();
+                if (measureFrame_) profiler_.Mark(Pass::kBloom);
             }
             DrawPostProcess();
             if (frameConstants.rain > 0 && !debugNormals_) DrawRain();
+            if (measureFrame_) profiler_.Mark(Pass::kPost);
         }
     }
 
@@ -1321,7 +1335,9 @@ void Game::OnRender()
     if (!captureUi_) DrawDebugUI();
     if (!screenshotRequested_) captureUi_ = false;
 
+    if (measureFrame_) profiler_.BeforePresent();
     device_.EndFrame();
+    if (measureFrame_) profiler_.AfterPresent();
 }
 
 void Game::DrawLighting()

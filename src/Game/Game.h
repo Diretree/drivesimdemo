@@ -4,6 +4,7 @@
 // Текстурированная сцена, две камеры, нормали (F2), каркас (F3) и сравнение света (F4).
 
 #include "Settings.h"
+#include "FrameProfiler.h"
 #include "Weather.h"
 
 #include <Engine/Assets/CityData.h>
@@ -387,6 +388,8 @@ private:
 
     // --profile-city: обзор и два пролёта по одной и той же оси OSM.
     bool profiling_ = false;
+    FrameProfiler profiler_;
+    bool measureFrame_ = false;
     bool profileTrees_ = false;
     bool profileSchool_ = false;
     bool fullShadowGeometry_ = false;
