@@ -317,6 +317,13 @@ void Game::ProfileCity(float deltaTime)
         const double seconds = std::accumulate(frameTimes_.begin(), frameTimes_.end(), 0.0);
         std::sort(frameTimes_.begin(), frameTimes_.end());
         const auto percentile = [&](size_t p) { return frameTimes_[(count - 1) * p / 100] * 1000; };
+        // Записываем фактическую высоту солнца: profile-city меняет её напрямую,
+        // поэтому только показание часов не описывает освещение каждой фазы.
+        dsim::LogWrite(dsim::LogLevel::Info, std::format(
+            "Profile conditions: sun height {:.3f}, rain {:.3f}, wetness {:.3f}, clouds {}, "
+            "shadows {}, full shadow geometry {}, SSAO {}, bloom {}, FXAA {}, PBR {}",
+            sunElevation_, weather_.Rain(), weather_.wetness, cloudsEnabled_,
+            shadowsEnabled_, fullShadowGeometry_, ssaoEnabled_, bloomEnabled_, fxaaEnabled_, usePbr_));
         dsim::LogWrite(dsim::LogLevel::Info, std::format(
             "Profile {}: {}x{}, {} frames, {:.1f} FPS, p95 {:.2f} ms, p99 {:.2f} ms, avg {} draws / {} vertices ({} scene + {} CSM)",
             profileSchool_ ? "school" : profileTrees_ ? "trees" : profileDrive_ ? "drive" : kNames[profilePhase_],
