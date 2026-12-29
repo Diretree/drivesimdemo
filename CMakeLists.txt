@@ -55,6 +55,7 @@ add_executable(dsim
     src/Game/RoadNetwork.cpp
     src/Game/Vegetation.cpp
     src/Game/SceneInstances.cpp
+    src/Game/TreeImpostors.cpp
 )
 
 # Исходники Engine/ и Game/ включаются как <Engine/Core/App.h>, <Game/Game.h>
@@ -159,6 +160,7 @@ message(STATUS "Using fxc: ${FXC_EXE}")
 # имя.frag.hlsl (см. AGENTS.md). Профиль компиляции — по суффиксу.
 # M2: triangle.vert/frag заменены на mesh.vert/mesh.frag (шейдеры сцены).
 set(SHADER_NAMES mesh.vert mesh.frag lighting.frag shadow.vert foliage-shadow.frag shadow-debug.vert shadow-debug.frag
+                 impostor.vert impostor.frag impostor-shadow.frag impostor-bake.frag
                  sky.frag post.frag bloom-extract.frag bloom-blur.frag geometry-debug.frag ssao.frag
                  city-detail.frag rain.vert rain.frag environment.frag temporal.frag
                  transmittance.frag multiple.frag sky-view.frag ibl.frag
@@ -184,6 +186,7 @@ foreach(shader_name ${SHADER_NAMES})
                 ${SHADER_SRC_DIR}/mesh.hlsli ${SHADER_SRC_DIR}/sky.hlsli ${SHADER_SRC_DIR}/surface.hlsli
                 ${SHADER_SRC_DIR}/atmosphere.hlsli ${SHADER_SRC_DIR}/cube.hlsli
                 ${SHADER_SRC_DIR}/volume.hlsli
+                ${SHADER_SRC_DIR}/impostor.hlsli
                 ${SHADER_SRC_DIR}/exposure.hlsli
         COMMENT "fxc: ${shader_name}.hlsl -> ${shader_name}.cso"
         VERBATIM)

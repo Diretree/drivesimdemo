@@ -232,6 +232,8 @@ bool Game::InitInstances()
         // Отрицательное значение зарезервировано для частей машины:
         // остальные значения surface.y у неё не используются.
         if (object.carNode >= 0) object.instance.surface.y = -1.f;
+        if (m.surface == dsim::Surface::kSprig || m.surface == dsim::Surface::kBark ||
+            m.surface == dsim::Surface::kBirch) object.instance.surface.w = 0;
         // Координата разметки совпадает с центром понижений с обеих сторон.
         if (m.surface == dsim::Surface::kRoad) {
             object.instance.surface.z = kCrossing;
@@ -289,7 +291,7 @@ void Game::SelectDetailLevels(const DirectX::XMFLOAT3& eye)
         const float range = first->maxDistance;
         const float distanceSq = culling_ ? DistanceSquared(first->lodBounds, eye) : 0;
         if (range < 0 || distanceSq > range * range) continue;
-        constexpr float kTreeSwitch = 200.f;
+        constexpr float kTreeSwitch = 100.f;
         if (first->treeLevel != RenderObject::TreeLevel::kNone &&
             (first->treeLevel == RenderObject::TreeLevel::kNear) != (distanceSq < kTreeSwitch*kTreeSwitch))
             continue;
@@ -300,6 +302,11 @@ void Game::SelectDetailLevels(const DirectX::XMFLOAT3& eye)
         const float inset = fade * fade * (3 - 2 * fade);
         for (size_t i = 0; i < count; ++i) {
             auto& object = first[i];
+            if (object.treeLevel == RenderObject::TreeLevel::kFar) {
+                constexpr float kStart = 175.f, kEnd = 195.f;
+                object.instance.surface.w = treeImpostors_
+                    ? std::clamp((std::sqrt(distanceSq)-kStart)/(kEnd-kStart), 0.f, 1.f) : 0.f;
+            }
             if (object.material.surface == dsim::Surface::kSignal) {
                 const int code = static_cast<int>(object.material.baseColor.w);
                 object.instance.surface.z = code % 3 == static_cast<int>(SignalLight(signalTime_, code >= 3))
@@ -361,10 +368,15 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawSta
     uint32_t lastGroup = UINT_MAX;
     bool hidden = false;
     visible_.clear();
+    impostors_.clear();
+    const bool useTrees = treeImpostors_ && !capture && (!shadow || coarseShadow);
     for (const auto* object : nearby_) {
         if (capture && object->carNode >= 0) continue;
         if (coarseShadow && object->facadeDepthRatio > 0) continue;
         const auto type = object->material.surface;
+        const float fade = useTrees && object->treeLevel == RenderObject::TreeLevel::kFar
+            ? object->instance.surface.w : 0.f;
+        if (fade >= 1 && type != dsim::Surface::kSprig) continue;
         // Тонкие травинки меньше текселя карты теней, тень даёт основной слой.
         if (shadow && type == dsim::Surface::kBlade &&
             (coarseShadow || object->maxDistance == kFineGrassRange)) continue;
@@ -393,9 +405,10 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawSta
                 continue;
             }
         }
-        visible_.push_back(object);
+        if (fade > 0 && type == dsim::Surface::kSprig) impostors_.push_back(object);
+        if (fade < 1) visible_.push_back(object);
     }
-    if (visible_.empty()) return;
+    if (visible_.empty() && impostors_.empty()) return;
 
     // DISCARD позволяет драйверу выдать свежую память, пока предыдущий
     // каскад ещё использует старые данные. Одна запись буфера на проход.
@@ -411,8 +424,19 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawSta
         const auto& prevWorld = motionHistoryValid_ && object->carNode >= 0 ? data.prevWorld : data.world;
         constexpr size_t kPrevOffset = offsetof(InstanceData, prevWorld);
         std::memcpy(dest, &data, kPrevOffset);
+        if (!useTrees && object->treeLevel == RenderObject::TreeLevel::kFar) {
+            const DirectX::XMFLOAT4 surface {data.surface.x, data.surface.y, data.surface.z, 0};
+            std::memcpy(dest + offsetof(InstanceData, surface), &surface, sizeof(surface));
+        }
         std::memcpy(dest + kPrevOffset, &prevWorld, sizeof(prevWorld));
         dest += sizeof(InstanceData);
+    }
+    for (const auto* tree : impostors_) {
+        auto data = tree->instance;
+        data.baseColor.w = data.surface.w;
+        data.surface = treeFrames_[tree->material.albedoTexture == &birchMaps_.leaves ? 1 : 0];
+        std::memcpy(dest, &data, sizeof(data));
+        dest += sizeof(data);
     }
     context->Unmap(instanceBuffer_.Get(), 0);
 
@@ -429,7 +453,9 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawSta
                visible_[end]->material.albedoTexture == texture) {
             ++end;
         }
-        const bool cutout = visible_[first]->material.surface == dsim::Surface::kSprig;
+        const auto surface = visible_[first]->material.surface;
+        const bool cutout = surface == dsim::Surface::kSprig ||
+            (useTrees && (surface == dsim::Surface::kBark || surface == dsim::Surface::kBirch));
         if (shadow && cutout) context->PSSetShader(foliageShadow_.Get(), nullptr, 0);
         if ((!shadow || cutout) && texture) {
             auto* view = texture->View();
@@ -450,6 +476,30 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawSta
         stats.vertices += mesh->GetVertexCount() * count;
         first = end;
     }
+    if (impostors_.empty()) return;
+    ID3D11ShaderResourceView* views[] = {treeColor_.Get(), treeNormal_.Get()};
+    auto* sampler = treeSampler_.Get();
+    // Сохраняем привязки CSM (t1), грунта (t12–23) и атмосферы (от t24).
+    constexpr UINT kTreeSlot = 100;
+    context->PSSetShaderResources(kTreeSlot, 2, views);
+    context->PSSetSamplers(0, 1, &sampler);
+    context->VSSetShader(impostorVertex_.Get(), nullptr, 0);
+    context->PSSetShader(shadow ? impostorShadow_.Get() : impostorPixel_.Get(), nullptr, 0);
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+    ID3D11Buffer* buffers[] = {nullptr, instanceBuffer_.Get()};
+    constexpr UINT kStrides[] = {0, sizeof(InstanceData)}, kOffsets[] = {0, 0};
+    context->IASetVertexBuffers(0, 2, buffers, kStrides, kOffsets);
+    const UINT count = static_cast<UINT>(impostors_.size());
+    context->DrawInstanced(4, count, 0, static_cast<UINT>(visible_.size()));
+    ++stats.draws;
+    stats.instances += count;
+    stats.vertices += 4 * count;
+    stats.impostors += count;
+    ID3D11ShaderResourceView* empty[2] {};
+    context->PSSetShaderResources(kTreeSlot, 2, empty);
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    context->VSSetShader(shadow ? shadowVertexShader_.Get() : vertexShader_.Get(), nullptr, 0);
+    context->PSSetShader(shadow ? nullptr : pixelShader_.Get(), nullptr, 0);
 }
 
 void Game::ProfileCity(float deltaTime)
@@ -496,6 +546,8 @@ void Game::ProfileCity(float deltaTime)
             "Profile scene: {} draws, occlusion {}, {} groups / {} instances culled",
             profileSceneDraws_ / count, occlusion_, profileOccludedGroups_ / count, profileOccludedInstances_ / count));
         measureFrame_ = false;
+        dsim::LogWrite(dsim::LogLevel::Info, std::format("Tree impostors (last frame): scene {}, CSM {}",
+            sceneStats_.impostors, shadowStats_.impostors));
         profiler_.Report();
         if (profileView_ || profileSchool_ || profileTrees_ || profileDrive_ || ++profilePhase_ == std::size(kDuration)) {
             profiling_ = false;

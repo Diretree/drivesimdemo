@@ -45,7 +45,7 @@ cbuffer PerFrame : register(b0)
     float lightRate, darkRate, exposureDt, resetExposure;
     uint pixelCount;
     float bloomThreshold;
-    float2 exposurePadding;
+    float treeDitherFrame, exposurePadding;
     float4x4 currViewProjNoJitter;
     float4x4 prevViewProjNoJitter;
     float4 prevWind;
@@ -98,6 +98,14 @@ float4 TransformPosition(VertexInput vertex, InstanceInput instance)
 {
     const float4x4 world = float4x4(instance.row0, instance.row1, instance.row2, instance.row3);
     return TransformPosition(vertex, world, instance.surface.x, wind.xy);
+}
+
+// В тенях фаза равна нулю: карта не должна мерцать при неподвижном солнце.
+void TreeTransition(float2 pixel, float fade, bool billboard)
+{
+    float2 p = floor(pixel) + 5.588238f * treeDitherFrame;
+    float noise = frac(52.9829189f * frac(dot(p, float2(0.06711056f, 0.00583715f))));
+    if ((noise < fade) != billboard) discard;
 }
 
 // Одинаковое отсечение прозрачных пикселей у листьев и их теней.

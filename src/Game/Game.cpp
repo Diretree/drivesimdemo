@@ -128,6 +128,7 @@ bool Game::OnInit()
     profileTrees_ = commandLine.find(L"--profile-trees") != std::wstring::npos;
     profileSchool_ = commandLine.find(L"--profile-school") != std::wstring::npos;
     fullShadowGeometry_ = commandLine.find(L"--full-shadow-geometry") != std::wstring::npos;
+    treeImpostors_ = commandLine.find(L"--no-tree-impostors") == std::wstring::npos;
     taaEnabled_ = commandLine.find(L"--no-taa") == std::wstring::npos;
     stableShadows_ = commandLine.find(L"--no-stabilize-shadows") == std::wstring::npos;
     contactShadows_ = commandLine.find(L"--no-contact-shadows") == std::wstring::npos;
@@ -148,7 +149,7 @@ bool Game::OnInit()
     if (!InitDebugUI()) {
         return false;
     }
-    if (!BuildScene()) {
+    if (!BuildScene() || (treeImpostors_ && !BakeTreeImpostors())) {
         return false;
     }
     if (profiling_ || profileDrive_) {
@@ -330,6 +331,10 @@ bool Game::InitGraphics()
     volumeBlend_.Attach(rawBlend);
     if (!shadowVertexShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\shadow.vert.cso") ||
         !foliageShadow_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\foliage-shadow.frag.cso") ||
+        !impostorVertex_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\impostor.vert.cso") ||
+        !impostorPixel_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\impostor.frag.cso") ||
+        !impostorShadow_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\impostor-shadow.frag.cso") ||
+        !impostorBake_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\impostor-bake.frag.cso") ||
         !shadowDebugVertexShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\shadow-debug.vert.cso") ||
         !shadowDebugPixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\shadow-debug.frag.cso") ||
         !InitShadowMap()) {
@@ -581,7 +586,10 @@ void Game::RenderShadowMap(const FrameConstants& frameConstants)
     ID3D11Buffer* frame = frameConstants_.Get();
     context->VSSetConstantBuffers(0, 1, &frame);
     FrameConstants lightFrame {};
+    context->PSSetConstantBuffers(0, 1, &frame);
     lightFrame.wind = frameConstants.wind;
+    lightFrame.toLight = frameConstants.toLight;
+    lightFrame.debugMode = -1.f; // Вид со стороны источника света.
     for (std::size_t i = 0; i < dsim::kCascadeCount; ++i) {
         auto* depth = shadowDepthViews_[i].Get();
         context->OMSetRenderTargets(0, nullptr, depth);
@@ -1383,6 +1391,7 @@ void Game::OnRender()
     controls_.exposureDt = std::clamp(shadowDeltaTime_, 0.f, 0.1f);
     controls_.pixelCount = device_.Width() * device_.Height();
     frameConstants.controls = controls_;
+    frameConstants.controls.padding[0] = temporalActive ? static_cast<float>(temporalFrame_ % 8) : 0.f;
     frameConstants.lampPower = environment_.lampPower;
     frameConstants.shadowStrength = environment_.shadowStrength;
     frameConstants.lunar = environment_.lunar ? 1.f : 0.f;
@@ -1872,6 +1881,10 @@ void Game::DrawDebugUI()
             ImGui::Checkbox("Object shadows", &shadowsEnabled_);
             ImGui::Checkbox("Stabilize shadows", &stableShadows_);
             ImGui::Checkbox("Full geometry in distant shadows", &fullShadowGeometry_);
+            ImGui::BeginDisabled(!treeColor_.Get());
+            ImGui::Checkbox("Tree impostors", &treeImpostors_);
+            ImGui::EndDisabled();
+            ImGui::Text("Active impostors: %u", sceneStats_.impostors);
             if (!cityLoaded_) ImGui::SliderFloat("Sun elevation", &clock_.sunElevation,
                                                  kMinSunElevation, kMaxSunElevation, "%.2f");
             ImGui::Checkbox("Clouds (F8)", &cloudsEnabled_);

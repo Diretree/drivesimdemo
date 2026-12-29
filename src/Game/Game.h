@@ -168,6 +168,7 @@ struct Forecourt
 
 struct DrawStats
 {
+    uint32_t impostors = 0;
     uint32_t draws = 0;
     uint32_t vertices = 0;
     uint32_t instances = 0;
@@ -224,6 +225,7 @@ private:
     const dsim::Mesh* AddMesh(std::unique_ptr<dsim::Mesh> mesh);
     bool InitShadowMap();
     void RenderShadowMap(const FrameConstants& frameConstants);
+    bool BakeTreeImpostors();
     void InitCarReflections();
     void RenderCarReflections(const FrameConstants& frame);
     void DrawScene(const FrameConstants& frame, bool capture = false);
@@ -307,6 +309,13 @@ private:
     dsim::gfx::PixelShader bloomBlurShader_;
     dsim::gfx::VertexShader shadowVertexShader_;
     dsim::gfx::PixelShader foliageShadow_;
+    dsim::gfx::VertexShader impostorVertex_;
+    dsim::gfx::PixelShader impostorPixel_, impostorShadow_, impostorBake_;
+    dsim::ComPtr<ID3D11ShaderResourceView> treeColor_, treeNormal_;
+    dsim::ComPtr<ID3D11SamplerState> treeSampler_;
+    std::array<DirectX::XMFLOAT4, 2> treeFrames_ {};
+    std::vector<const RenderObject*> impostors_;
+    bool treeImpostors_ = true;
     dsim::gfx::Texture sprig_;
     struct TreeTextures { dsim::gfx::Texture wood, leaves; };
     TreeTextures poplarMaps_, birchMaps_;
