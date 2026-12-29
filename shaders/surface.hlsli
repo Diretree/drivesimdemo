@@ -6,6 +6,10 @@ SamplerState albedoSampler : register(s0);
 Texture2D cityDetail : register(t10);
 SamplerState detailSampler : register(s3);
 Texture2D groundMaps[12] : register(t12);
+Texture2DArray wallColor : register(t33);
+Texture2DArray wallNormal : register(t34);
+Texture2DArray wallArm : register(t35);
+SamplerState wallSampler : register(s6);
 
 struct Ground
 {
@@ -408,7 +412,14 @@ SurfaceData ReadSurface(VertexOutput input)
             }
         }
     } else if (kind == 5 || kind == 6 || (kind >= 15 && kind <= 17) || kind == 29 || kind == 30) {
-        if (abs(normal.y) > 0.5f) {
+        if (kind == 29 && input.color.w == -2 && abs(normal.y) > 0.5f) {
+            float3 uv = float3(xz / 2, 4);
+            float2 arm = wallArm.Sample(wallSampler, uv).rg;
+            color = wallColor.Sample(wallSampler, uv).rgb * arm.r;
+            output.material.y = arm.g;
+            float2 slope = wallNormal.Sample(wallSampler, uv).rg * 2 - 1;
+            output.normal.xyz = normalize(normal + float3(slope.x, 0, slope.y));
+        } else if (abs(normal.y) > 0.5f) {
             color = float3(0.235f, 0.25f, 0.26f) * (0.9f + 0.2f * Noise(xz * 0.3f));
         } else {
             // Модули 3,2 × 3 м. Витрины магазинов шире жилых окон.
@@ -416,7 +427,6 @@ SurfaceData ReadSurface(VertexOutput input)
             float2 cell = metres / float2(3.2f, 3.0f);
             float2 local = (frac(cell) - 0.5f) * float2(3.2f, 3.0f);
             float2 d = abs(local);
-            const float4 tex = cityDetail.Sample(detailSampler, metres / 8) - 0.5f;
             float2 edge = d - (shop ? float2(1.38f, 1.08f) : float2(0.90f, 0.78f));
             float frame = max(edge.x, edge.y);
             // Внутренние переплёты и верхняя фрамуга.
@@ -428,37 +438,51 @@ SurfaceData ReadSurface(VertexOutput input)
             float detail = 1 - smoothstep(0.65f, 2.8f, pixel);
             float seed = Hash(floor(cell) + floor(input.color.rg * 100));
             float3 glass = lerp(float3(0.036f, 0.067f, 0.088f), float3(0.20f, 0.32f, 0.41f), seed);
-            float3 wall = color * (1 + 0.22f * tex.r + 0.32f * tex.g);
-            if (kind == 15 || kind == 17 || (kind == 29 && input.color.w > 0)) {
-                // Ложковая кладка с перевязкой в полкирпича, шов 10 мм.
-                const float2 size = float2(0.26f, 0.075f);
-                float2 brick = metres / size;
-                brick.x += 0.5f * floor(brick.y);
-                float2 edgeDist = (0.5f - abs(frac(brick) - 0.5f)) * size;
-                float nearWall = 1 - smoothstep(0.022f, 0.085f, pixel);
-                float mortar = Coverage(min(edgeDist.x, edgeDist.y) - 0.005f, pixel);
-                wall *= 1 + (Hash(floor(brick)) - 0.5f) * float3(0.34f, 0.29f, 0.23f) * nearWall;
-                wall = lerp(wall, float3(0.44f, 0.31f, 0.23f), lerp(0.16f, mortar, nearWall));
-            } else {
-                if (kind == 16) {
-                    // Две жёлтые полосы на секцию, охристые простенки между ними.
-                    float bay = floor(cell.x) % 8;
-                    if (bay == 2 || bay == 3) wall *= float3(1.05f, 0.91f, 0.28f);
-                    if (bay == 1 || bay == 4) wall *= float3(0.64f, 0.40f, 0.23f);
-                }
-                wall *= 1 + (seed - 0.5f) * float3(0.11f, 0.08f, 0.05f);
+            // Оболочки из Game.cpp кодируют высоту и младший байт ID в альфе.
+            float code = round(abs(input.color.w));
+            float roof = floor(code / 256) * 0.1f;
+            float house = Hash(float2(code % 256, 17));
+            float y = input.worldPosition.y;
+            float wear = Noise((xz + y * float2(0.53f, -0.78f)) / 9 + house * 31);
+            // Слои: панель, силикат, охра, штукатурка, бетон. Не вращаем ряды кладки.
+            float bay = floor(cell.x) % 8;
+            bool accent = (kind == 16 && (bay == 2 || bay == 3)) ||
+                          (kind == 29 && input.color.w == 2);
+            bool brick = kind == 15 || (kind == 29 && input.color.w > 0) || accent;
+            bool base = y < 0.42f || (kind == 29 && input.color.w == -2);
+            float layer = base ? 4 : accent ? 2 : brick ? 1 : (shop || kind == 29 || y < 3) ? 3 : 0;
+            float2 uv = float2(metres.x, -y);
+            float2 scale = brick && !base ? float2(2.08f, 2.4f) : float2(2, 2);
+            float3 coords = float3(uv / scale + house, layer);
+            float2 du = ddx(uv) / scale, dv = ddy(uv) / scale;
+            float2 arm = wallArm.SampleGrad(wallSampler, coords, du, dv).rg;
+            float3 wall = wallColor.SampleGrad(wallSampler, coords, du, dv).rgb * arm.r;
+            float2 slope = wallNormal.SampleGrad(wallSampler, coords, du, dv).rg * 2 - 1;
+            if (layer == 0) {
+                wall *= color / 0.62f * (1 + (seed - 0.5f) * 0.09f);
                 wall *= 1 - 0.4f * Coverage(min(1.58f - d.x, 1.48f - d.y), pixel);
             }
-            // Зерно штукатурки и потёки под окнами. Стекло остаётся гладким.
-            float streak = Noise(metres * float2(5, 0.38f)) * smoothstep(0.4f, 0.85f, -local.y);
-            wall *= 1 - 0.22f * streak;
+            if (layer == 3) wall *= lerp(1, color / 0.62f, 0.36f);
+            wall *= 1 + (house - 0.5f) * 0.09f + (wear - 0.5f) * 0.15f;
+
+            // Расстояние вниз от ближайшего подоконника, в том числе через границу этажа.
+            float below = frac((-local.y - (shop ? 1.08f : 0.78f)) / 3) * 3;
+            float sill = (1 - smoothstep(0.03f, 0.34f, abs(edge.x)))
+                       * (1 - smoothstep(0.12f, 1.28f, below));
+            if (kind == 29 || (kind == 17 && y + below >= 3)) sill = 0;
+            float parapet = roof > 0 ? 1 - smoothstep(0.1f, 1.65f, roof - y) : 0;
+            float runoff = Noise(metres * float2(5, 0.38f) + house * 19);
+            float streak = max(sill, parapet) * smoothstep(0.32f, 0.88f, runoff)
+                         * (1 - smoothstep(0.06f, 0.28f, pixel));
+            wall *= 1 - streak * (0.13f + 0.19f * wetRoad);
             float3 tangent = cross(float3(0, 1, 0), normal);
-            output.normal.xyz = normalize(normal + (tangent * tex.b + float3(0, tex.a, 0))
-                                         * (1 - pane) * 0.22f);
+            float2 along = float2(dot(ddx(input.worldPosition), tangent), dot(ddy(input.worldPosition), tangent));
+            tangent *= sign(dot(along, float2(du.x, dv.x)));
+            output.normal.xyz = normalize(normal + (tangent * slope.x - float3(0, slope.y, 0)) * (1 - pane));
             // Стены арок, подстанций и гаражей глухие: пропускаем и рамы, и стекло.
             if (kind == 29) {
                 color = wall;
-                output.material.y = 0.84f;
+                output.material.y = arm.g;
             } else {
                 float2 windowUv = .5f + local / (shop ? float2(2.76f,2.16f) : float2(1.8f,1.56f));
                 glass = WindowColor(windowUv,WindowSlope(input.worldPosition,normal,metres),
@@ -472,13 +496,14 @@ SurfaceData ReadSurface(VertexOutput input)
                 emission *= pane * detail;
                 if (pane*detail > .5f) output.normal.a = .52f;
                 color = lerp(color * (shop ? 0.55f : 0.77f), lerp(wall, glass, pane), detail);
-                output.material.y = lerp(input.material.y + 0.15f * tex.g, .06f+.05f*seed, pane * detail);
+                output.material.y = lerp(arm.g, .06f+.05f*seed, pane * detail);
             }
             // Брызги у основания стены не затрагивают стекло.
-            float splash = (1 - pane) * (1 - smoothstep(0.06f, 0.8f + 0.4f * tex.g,
-                                                         input.worldPosition.y + 0.14f * tex.r));
+            float splashHeight = lerp(0.6f, 1.1f, saturate(wear + runoff * 0.5f - 0.25f));
+            float splash = (1 - pane) * (1 - smoothstep(0.12f, splashHeight, y));
             color *= 1 - splash * (0.32f + 0.10f * wetRoad);
-            output.material.y = saturate(output.material.y + 0.11f * splash);
+            float rough = output.material.y - (1 - pane) * streak * (0.035f + 0.1f * wetRoad);
+            output.material.y = lerp(saturate(rough), 0.90f + 0.05f * wear, splash);
         }
     } else if (kind == 31) {
         // Лента остекления. В альфе цвета — число секций, на одну ленту

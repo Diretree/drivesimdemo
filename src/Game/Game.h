@@ -346,6 +346,8 @@ private:
     dsim::gfx::Texture stripesTexture_;
     dsim::gfx::Texture cityDetail_;
     std::array<dsim::gfx::Texture, 12> groundMaps_; // четыре набора: цвет, нормали, ARM
+    std::array<dsim::ComPtr<ID3D11ShaderResourceView>, 3> wallMaps_;
+    dsim::ComPtr<ID3D11SamplerState> wallSampler_;
     dsim::gfx::Texture plateTexture_;
     dsim::gfx::ConstantBuffer frameConstants_;  // b0: камера, режим и свет
     dsim::gfx::ConstantBuffer streetLightBuffer_;

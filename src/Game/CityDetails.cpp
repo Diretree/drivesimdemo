@@ -27,6 +27,7 @@ constexpr float kBalconyRange = 135.0f;
 constexpr float kWindowRange = 78.0f;
 constexpr XMFLOAT4 kSteel {0.085f, 0.105f, 0.125f, 1};
 constexpr XMFLOAT4 kConcrete {0.66f, 0.64f, 0.56f, 1};
+constexpr XMFLOAT4 kPlinth {0.5f, 0.5f, 0.5f, -2}; // отдельный бетонный элемент kUtility
 constexpr XMFLOAT4 kWood {0.48f, 0.21f, 0.075f, 1};
 
 // Локальная система фасада, скамьи или фонаря. Сначала задаём габариты
@@ -140,7 +141,7 @@ void AddEntrance(const Assembly& wall, float x, bool shop)
     const float width = shop ? 3.6f : 2.1f;
     wall.Part({width, 2.45f, 0.34f}, {x, 1.225f, -0.13f}, kSteel, kFacadeRange);
     wall.Part({width + 1, 0.18f, 1.65f}, {x, 2.55f, -0.77f}, kConcrete, kFacadeRange);
-    wall.Part({width + 0.6f, 0.16f, 1.5f}, {x, 0.08f, -0.73f}, kConcrete, kFacadeRange);
+    wall.Part({width + 0.6f, 0.16f, 1.5f}, {x, 0.08f, -0.73f}, kPlinth, kFacadeRange, Surface::kUtility);
     for (float side : {-1.f, 1.f}) {
         // Остекление, ручки и боковые стойки козырька.
         wall.Part({0.79f, 1.59f, 0.05f}, {x + side * 0.46f, 1.48f, -0.32f},
@@ -151,7 +152,7 @@ void AddEntrance(const Assembly& wall, float x, bool shop)
             wall.Part({0.68f, 2.05f, 0.05f}, {x + side * 1.36f, 1.26f, -0.32f},
                       {0.19f, 0.29f, 0.34f, 1}, kBalconyRange, Surface::kRibbonGlass);
             wall.Part({0.13f, 2.5f, 0.13f}, {x + side * 1.94f, 1.25f, -1.32f},
-                      kSteel, kFacadeRange);
+                      kPlinth, kFacadeRange, Surface::kUtility);
         }
     }
 }
@@ -399,7 +400,7 @@ void SchoolWall(const Assembly& wall, size_t i, float length)
     wall.Part({length, 0.23f, 0.36f}, {0, top, 0}, kSteel, 550);
     if (i == 2 || i == 4) return; // глухие торцы учебного корпуса
     if (i == 8 || i == 10) {
-        wall.Part({length, top-1, 0.24f}, {0, top/2, -0.05f}, kBrickRed, 650, Surface::kUtility);
+        wall.Part({length, top-1, 0.24f}, {0, top/2, -0.05f}, {1, 1, 1, 2}, 650, Surface::kUtility);
         return;
     }
     const int bays = (std::max)(1, int(std::round(length / 6.3f)));
@@ -407,7 +408,7 @@ void SchoolWall(const Assembly& wall, size_t i, float length)
     for (int j = 0; j < bays; ++j) {
         const float x = (j+0.5f)*pitch-length/2;
         if (i == 9 && j >= bays-3) {
-            wall.Part({pitch, 6.95f, 0.21f}, {x, 4.36f, -0.09f}, kBrickRed, 650, Surface::kUtility);
+            wall.Part({pitch, 6.95f, 0.21f}, {x, 4.36f, -0.09f}, {1, 1, 1, 2}, 650, Surface::kUtility);
             continue;
         }
         for (int floor = 0; floor < (rear ? 4 : 2); ++floor) {
@@ -616,7 +617,7 @@ bool Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
             if (building.id == 168318222 && !AddBankFence(wall, simulation_.get())) return false;
             // Площадка перед входом; ниже покрытия бульвара и дорожек.
             wall.Part({(std::min)(length, 18.f), 0.06f, 5}, {0, 0.03f, -2.5f},
-                      kConcrete, kFacadeRange, Surface::kPaving);
+                      kPlinth, kFacadeRange, Surface::kUtility);
             continue;
         }
         // Секция жилого дома — подъезд и две вертикальные группы балконов.

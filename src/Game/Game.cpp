@@ -21,6 +21,7 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM,
 #include <cmath>
 #include <cwchar>
 #include <format>
+#include <fstream>
 #include <string>
 
 namespace game {
@@ -649,6 +650,54 @@ const dsim::Mesh* Game::AddMesh(std::unique_ptr<dsim::Mesh> mesh)
     return meshes_.back().get();
 }
 
+// Только квадратные DDS DX10 из pack_facades.py. BC5 и BC7 занимают 16 байт на блок.
+static bool LoadWallArray(ID3D11Device* device, const std::wstring& directory,
+                          const wchar_t* suffix, DXGI_FORMAT format,
+                          dsim::ComPtr<ID3D11ShaderResourceView>& result)
+{
+    constexpr const wchar_t* kNames[] = {L"panel_aggregate", L"brick_silicate", L"brick_ochre",
+                                         L"plaster_worn", L"plinth_concrete"};
+    constexpr UINT kSize = 2048, kLevels = 12, kLayers = std::size(kNames);
+    std::array<D3D11_SUBRESOURCE_DATA, kLevels * kLayers> data {};
+    std::array<std::vector<char>, kLevels * kLayers> bytes;
+    for (UINT i = 0; i < kLayers; ++i) {
+        const auto path = directory + L"facade_" + kNames[i] + suffix;
+        std::ifstream file(path.c_str(), std::ios::binary);
+        UINT header[37] {};
+        if (!file.read(reinterpret_cast<char*>(header), sizeof(header)) ||
+            header[0] != 0x20534444 || header[21] != 0x30315844 || header[32] != static_cast<UINT>(format) ||
+            header[3] != kSize || header[4] != kSize || header[7] != kLevels ||
+            header[33] != D3D11_RESOURCE_DIMENSION_TEXTURE2D || header[35] != 1) {
+            dsim::LogWrite(dsim::LogLevel::Error, "Invalid facade DDS: " + dsim::ToUtf8(path));
+            return false;
+        }
+        for (UINT mip = 0; mip < kLevels; ++mip) {
+            const UINT index = D3D11CalcSubresource(mip, i, kLevels);
+            const UINT blocks = ((kSize >> mip) + 3) / 4;
+            auto& buffer = bytes[index];
+            buffer.resize(blocks * blocks * 16);
+            if (!file.read(buffer.data(), buffer.size())) return false;
+            data[index] = {buffer.data(), blocks * 16, 0};
+        }
+    }
+    D3D11_TEXTURE2D_DESC desc {};
+    desc.Width = desc.Height = kSize;
+    desc.MipLevels = kLevels;
+    desc.ArraySize = kLayers;
+    desc.Format = format;
+    desc.SampleDesc.Count = 1;
+    desc.Usage = D3D11_USAGE_IMMUTABLE;
+    desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    ID3D11Texture2D* raw = nullptr;
+    DSIM_REQUIRE(device->CreateTexture2D(&desc, data.data(), &raw));
+    dsim::ComPtr<ID3D11Texture2D> texture;
+    texture.Attach(raw);
+    ID3D11ShaderResourceView* view = nullptr;
+    DSIM_REQUIRE(device->CreateShaderResourceView(texture.Get(), nullptr, &view));
+    result.Attach(view);
+    return true;
+}
+
 bool Game::BuildCityScene(dsim::CityBlock& block)
 {
     using dsim::Surface;
@@ -674,6 +723,20 @@ bool Game::BuildCityScene(dsim::CityBlock& block)
         if (!groundMaps_[i].LoadFromFile(device_.D3DDevice(), device_.Context(), path, space))
             return false;
     }
+    const auto walls = ExeDirectory() + L"assets\\city\\materials\\facades\\";
+    auto* gpu = device_.D3DDevice();
+    if (!LoadWallArray(gpu, walls, L"_albedo.dds", DXGI_FORMAT_BC7_UNORM_SRGB, wallMaps_[0]) ||
+        !LoadWallArray(gpu, walls, L"_normal.dds", DXGI_FORMAT_BC5_UNORM, wallMaps_[1]) ||
+        !LoadWallArray(gpu, walls, L"_arm.dds", DXGI_FORMAT_BC7_UNORM, wallMaps_[2])) return false;
+    D3D11_SAMPLER_DESC wallDesc {};
+    wallDesc.Filter = D3D11_FILTER_ANISOTROPIC;
+    wallDesc.AddressU = wallDesc.AddressV = wallDesc.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
+    wallDesc.MaxAnisotropy = 16;
+    wallDesc.MaxLOD = D3D11_FLOAT32_MAX;
+    wallDesc.ComparisonFunc = D3D11_COMPARISON_NEVER;
+    ID3D11SamplerState* wallState = nullptr;
+    DSIM_REQUIRE(gpu->CreateSamplerState(&wallDesc, &wallState));
+    wallSampler_.Attach(wallState);
     // Разделяем покрытия на несколько сантиметров против мерцания D24.
     constexpr float kGroundY = 0.0f;
     constexpr float kParkY = 0.035f;
@@ -905,9 +968,9 @@ bool Game::BuildCityScene(dsim::CityBlock& block)
             surface = Surface::kDepartmentStore;
             color = {0.65f, 0.63f, 0.58f, 1};
         }
-        if (building.id == 1764948 || pavilion) {
+        if (building.id == 1764948 || pavilion || (!utility && !shop && building.material == "brick")) {
             surface = pavilion ? Surface::kBrickShop : Surface::kBrick;
-            color = {0.52f, 0.085f, 0.038f, 1};
+            color = {0.58f, 0.56f, 0.51f, 1};
         }
         if (building.id == 412277092) {
             surface = Surface::kTower;
@@ -926,6 +989,11 @@ bool Game::BuildCityScene(dsim::CityBlock& block)
                                           {surface, color}});
             }
         }
+        // Альфа оболочки: высота в дециметрах и 8 бит ID. Знак сохраняет
+        // признак кирпича у kUtility; отдельные детали оставляют прежние 0/1.
+        const float facadeCode = std::round(height * 10.f) * 256.f
+                               + static_cast<float>(building.id & 255);
+        color.w = color.w > 0 ? facadeCode : -facadeCode;
         renderObjects_.push_back({ prism, world, {surface, color} });
         // Только жилые корпуса с глухой оболочкой. Кулибина, 6А имеет сквозные арки.
         constexpr uint64_t kArchHouse = 1764948;
@@ -1978,6 +2046,10 @@ void Game::DrawScene(const FrameConstants& frame, bool capture)
         ID3D11ShaderResourceView* maps[std::tuple_size_v<decltype(groundMaps_)>];
         for (size_t i = 0; i < groundMaps_.size(); ++i) maps[i] = groundMaps_[i].View();
         context->PSSetShaderResources(12, static_cast<UINT>(std::size(maps)), maps);
+        ID3D11ShaderResourceView* walls[] = {wallMaps_[0].Get(), wallMaps_[1].Get(), wallMaps_[2].Get()};
+        context->PSSetShaderResources(33, 3, walls);
+        auto* wallSampler = wallSampler_.Get();
+        context->PSSetSamplers(6, 1, &wallSampler);
         context->PSSetSamplers(3, 1, &sampler);
     }
     ID3D11SamplerState* sampler = shadowSampler_.Get();
