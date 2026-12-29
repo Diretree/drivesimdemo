@@ -136,7 +136,7 @@ constexpr Landmark kLandmarks[] = {
     {962938482, 3, L"ФАБРИКА КАЧЕСТВА", 10, {0.42f, 0.085f, 0.035f, 1}},
 };
 
-void AddEntrance(const Assembly& wall, float x, bool shop)
+void AddEntrance(const Assembly& wall, float x, bool shop, bool interior = true)
 {
     const float width = shop ? 3.6f : 2.1f;
     wall.Part({width, 2.45f, 0.34f}, {x, 1.225f, -0.13f}, kSteel, kFacadeRange);
@@ -171,12 +171,12 @@ void AddEntrance(const Assembly& wall, float x, bool shop)
         // Остекление, ручки и боковые стойки козырька.
         if (shop)
             wall.Part({0.79f, 1.59f, 0.05f}, {x + side * 0.46f, 1.48f, -0.32f},
-                      {0.13f, 0.25f, 0.31f, 1}, kBalconyRange, Surface::kRibbonGlass);
+                      {0.13f, 0.25f, 0.31f, interior ? 1.f : -1.f}, kBalconyRange, Surface::kRibbonGlass);
         wall.Part({0.045f, 0.55f, 0.08f}, {x + side * 0.15f, 1.23f, -0.38f},
                   kConcrete, kBalconyRange);
         if (shop) {
             wall.Part({0.68f, 2.05f, 0.05f}, {x + side * 1.36f, 1.26f, -0.32f},
-                      {0.19f, 0.29f, 0.34f, 1}, kBalconyRange, Surface::kRibbonGlass);
+                      {0.19f, 0.29f, 0.34f, interior ? 1.f : -1.f}, kBalconyRange, Surface::kRibbonGlass);
             wall.Part({0.13f, 2.5f, 0.13f}, {x + side * 1.94f, 1.25f, -1.32f},
                       kPlinth, kFacadeRange, Surface::kUtility);
         }
@@ -340,7 +340,7 @@ Assembly Offset(const Assembly& wall, float x, float y, float z)
 void Kulibina6AWall(const Assembly& wall, size_t edge, float length, float height)
 {
     constexpr XMFLOAT4 kFrame {0.78f, 0.80f, 0.78f, 1};
-    constexpr XMFLOAT4 kGlass {0.20f, 0.30f, 0.36f, 1};
+    constexpr XMFLOAT4 kGlass {0.20f, 0.30f, 0.36f, -1};
     constexpr XMFLOAT4 kBrickShadow {0.30f, 0.055f, 0.03f, 1};
     constexpr XMFLOAT4 kShopWall {0.67f, 0.67f, 0.63f, 1};
     if (edge == 3 || edge == 7) {
@@ -350,33 +350,17 @@ void Kulibina6AWall(const Assembly& wall, size_t edge, float length, float heigh
     }
     wall.Part({length, 0.18f, 0.28f}, {0, height, 0}, kBrickShadow, kFacadeRange);
     if (length < 8) return;
-    // Углублённые вертикальные участки разделяют группы широких лоджий.
+    // Рамы совпадают с окнами, которые уже рисует шейдер кирпичной стены.
+    const int sections = (std::max)(1, static_cast<int>(length / 21));
+    AddWindowDetails(wall, length, height, sections, true, true);
     const int groups = (std::max)(1, int(std::round(length / 15.f)));
     const float span = length / groups;
     for (int group = 0; group < groups; ++group) {
         const float center = -length/2 + (group + 0.5f)*span;
-        const float divider = center - span*0.39f;
-        wall.Part({(std::min)(1.1f, span*0.12f), height-3, 0.12f},
-                  {divider, (height+3)/2, -0.08f}, kBrickShadow, kFacadeRange);
-        for (int floor = 1; floor < int(height/3); ++floor) {
-            for (float side : {-1.f, 1.f}) {
-                const float x = center + side*span*0.19f;
-                const float width = (std::min)(3.1f, span*0.34f);
-                const float y = floor*3.f + 1.72f;
-                wall.Part({width, 1.53f, 0.08f}, {x, y, -0.12f},
-                          kGlass, kFacadeRange, Surface::kRibbonGlass);
-                for (int bar = -2; bar <= 2; ++bar)
-                    wall.Part({0.055f, 1.60f, 0.08f}, {x+bar*width/4, y, -0.18f},
-                              kFrame, kWindowRange);
-                for (float v : {-0.80f, 0.80f})
-                    wall.Part({width+0.08f, 0.07f, 0.16f}, {x, y+v, -0.17f},
-                              kFrame, kWindowRange);
-            }
-        }
         // Витрины и входы обозначают торговые помещения без вымышленных названий.
         wall.Part({span*0.87f, 2.85f, 0.10f}, {center, 1.425f, -0.12f},
                   kShopWall, kFacadeRange);
-        AddEntrance(wall, center, true);
+        AddEntrance(wall, center, true, false);
         for (float side : {-1.f, 1.f}) {
             const float x = center + side*span*0.34f;
             const float width = (std::min)(2.4f, span*0.20f);
