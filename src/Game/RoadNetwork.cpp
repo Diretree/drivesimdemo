@@ -12,6 +12,29 @@ namespace game {
 using namespace DirectX;
 using dsim::Surface;
 
+namespace {
+// Расстояние от точки до отрезка в плане.
+float DistanceToSegment(XMFLOAT2 p, XMFLOAT2 a, XMFLOAT2 b)
+{
+    const float dx = b.x-a.x, dz = b.y-a.y, lengthSq = dx*dx + dz*dz;
+    if (lengthSq == 0) return std::hypot(p.x-a.x, p.y-a.y);
+    const float t = std::clamp(((p.x-a.x)*dx + (p.y-a.y)*dz) / lengthSq, 0.f, 1.f);
+    return std::hypot(p.x-a.x-t*dx, p.y-a.y-t*dz);
+}
+
+bool NearOtherLine(XMFLOAT2 p, const std::vector<dsim::CityPolyline>& lines,
+                   const dsim::CityPolyline* exclude, float extra)
+{
+    for (const auto& line : lines) {
+        if (&line == exclude) continue;
+        const float reach = line.width / 2 + extra;
+        for (size_t i = 1; i < line.points.size(); ++i)
+            if (DistanceToSegment(p, line.points[i-1], line.points[i]) < reach) return true;
+    }
+    return false;
+}
+} // namespace
+
 std::vector<dsim::RoadAccess> BoulevardAccesses(const std::vector<XMFLOAT2>& route,
                                               const std::vector<dsim::CityPolyline>& roads)
 {
@@ -81,6 +104,48 @@ bool Game::BuildRoadNetwork(const dsim::CityBlock& block, const dsim::Mesh* box)
             positions.reserve(street->GetVertexCount());
             for (const auto& v : street->GetVertices()) positions.push_back(v.position);
             if (!simulation_->AddRoad(positions, street->GetIndices())) return false;
+        }
+    }
+
+    // У дворовых проездов край ленты ограничен низким бордюром.
+    // Разрывы определяются по пересечениям с другими дорогами и дорожками.
+    constexpr float kCurbWidth = 0.18f, kCurbHeight = 0.12f, kSample = 1.5f;
+    constexpr XMFLOAT4 kCurbColor {0.52f, 0.51f, 0.47f, 1};
+    for (const auto& road : streets_) {
+        if (road.lanes || road.passageWidth > 0) continue;
+        for (size_t i = 1; i < road.points.size(); ++i) {
+            const auto a = road.points[i-1], b = road.points[i];
+            const float dx = b.x-a.x, dz = b.y-a.y, length = std::hypot(dx, dz);
+            if (length < 0.1f) continue;
+            const float tx = dx/length, tz = dz/length, yaw = std::atan2(tx, tz);
+            const int count = (std::max)(1, int(std::ceil(length/kSample)));
+            const float step = length/count;
+            for (float side : {-1.f, 1.f}) {
+                const float offset = side * (road.width/2 + kCurbWidth/2);
+                const auto point = [&](float t) {
+                    return XMFLOAT2 {a.x+tx*t+tz*offset, a.y+tz*t-tx*offset};
+                };
+                const auto open = [&](XMFLOAT2 p) {
+                    return NearOtherLine(p, streets_, &road, 0.9f) ||
+                           NearOtherLine(p, block.paths, nullptr, 1.8f) ||
+                           NearOtherLine(p, block.boulevards, nullptr, 5.2f);
+                };
+                float begin = -1;
+                for (int j = 0; j <= count; ++j) {
+                    const bool clear = j < count && !open(point((j+0.5f)*step));
+                    if (clear && begin < 0) begin = j*step;
+                    if (clear || begin < 0) continue;
+                    const float end = j*step, span = end-begin;
+                    const auto center = point((begin+end)/2);
+                    const XMFLOAT3 position {center.x, kDrivewayY+kCurbHeight/2, center.y};
+                    const XMFLOAT3 size {kCurbWidth, kCurbHeight, span};
+                    const auto world = XMMatrixScaling(size.x, size.y, size.z) *
+                        XMMatrixRotationY(yaw) * XMMatrixTranslationFromVector(XMLoadFloat3(&position));
+                    renderObjects_.push_back({box, world, {Surface::kSolid, kCurbColor}, 350});
+                    if (simulation_ && !simulation_->AddObstacle(position, size, yaw)) return false;
+                    begin = -1;
+                }
+            }
         }
     }
 
