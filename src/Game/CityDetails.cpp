@@ -801,11 +801,17 @@ void Game::AddStage(const dsim::CityGreenArea& area, const dsim::Mesh* box, floa
     for (float x : {-0.45f, 0.45f}) {
         for (float z : {-0.44f, 0.44f}) {
             stage.Part({0.36f, 4, 0.36f}, {x * width, 2, z * depth}, kWood, 3600);
+            if (!BlockPassage(stage, simulation_.get(), {x * width, 2, z * depth}, {0.36f, 4, 0.36f}))
+                dsim::LogWrite(dsim::LogLevel::Error, "City: cannot create stage post collider");
         }
     }
     stage.Part({width + 1, 0.4f, depth + 1}, {0, 4, 0}, {0.09f, 0.34f, 0.36f, 1}, 3600);
     stage.Part({width, 0.18f, depth}, {0, 4.28f, 0}, kConcrete, 3600);
     stage.Part({0.25f, 3.8f, depth}, {width * 0.48f, 1.9f, 0}, kWood, 3600);
+    if (!BlockPassage(stage, simulation_.get(), {width * 0.48f, 1.9f, 0}, {0.25f, 3.8f, depth}))
+        dsim::LogWrite(dsim::LogLevel::Error, "City: cannot create stage wall collider");
+    if (!BlockPassage(stage, simulation_.get(), {0, 4, 0}, {width + 1, 0.4f, depth + 1}))
+        dsim::LogWrite(dsim::LogLevel::Error, "City: cannot create stage roof collider");
 }
 
 namespace {
@@ -1040,6 +1046,8 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
             seat.Part({0.08f, 0.5f, 0.42f}, {x, 0.25f, 0}, kSteel, 250);
             seat.Part({0.07f, 0.5f, 0.07f}, {x, 0.74f, 0.22f}, kSteel, 250);
         }
+        if (!BlockPassage(seat, simulation_.get(), {0, 0.5f, 0}, {1.8f, 1.f, 0.52f}))
+            return false;
     }
 
     // Урны не имеют коллайдера: мелкий декор не должен бить по подвеске.
