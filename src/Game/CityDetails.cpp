@@ -142,6 +142,13 @@ void AddEntrance(const Assembly& wall, float x, bool shop)
     wall.Part({width, 2.45f, 0.34f}, {x, 1.225f, -0.13f}, kSteel, kFacadeRange);
     wall.Part({width + 1, 0.18f, 1.65f}, {x, 2.55f, -0.77f}, kConcrete, kFacadeRange);
     wall.Part({width + 0.6f, 0.16f, 1.5f}, {x, 0.08f, -0.73f}, kPlinth, kFacadeRange, Surface::kUtility);
+    if (!shop) {
+        // Две низкие ступени и домофон; на дороге физического препятствия нет.
+        wall.Part({width + 0.6f, 0.08f, 0.45f}, {x, 0.04f, -1.7f},
+                  kPlinth, kBalconyRange, Surface::kUtility);
+        wall.Part({0.14f, 0.23f, 0.055f}, {x + width * 0.39f, 1.35f, -0.34f},
+                  kConcrete, kWindowRange);
+    }
     for (float side : {-1.f, 1.f}) {
         // Остекление, ручки и боковые стойки козырька.
         wall.Part({0.79f, 1.59f, 0.05f}, {x + side * 0.46f, 1.48f, -0.32f},
@@ -624,6 +631,15 @@ bool Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
         const int sections = residential ? (std::max)(1, static_cast<int>(length / (highRise ? 25 : 21))) : 1;
         if (!shop && length >= 5)
             AddWindowDetails(wall, length, height, sections, building.id == 1764948, landmarkHouse);
+        if (residential && !building.entrances.empty()) {
+            for (const auto& entrance : building.entrances) {
+                if (entrance.edge != i) continue;
+                const float x = ((entrance.point.x - (a.x+b.x)/2) * (b.x-a.x) +
+                                 (entrance.point.y - (a.y+b.y)/2) * (b.y-a.y)) / length;
+                AddEntrance(wall, x, false);
+                AddApproach(XMMatrixTranslation(x, 0, 0)*wall.placement, box);
+            }
+        }
         if (length < 8 || (!residential && i != mainWall)) {
             if (i == mainWall && length >= 3 && length < 8) AddServiceDoors(wall, length, false);
             continue;
@@ -631,7 +647,8 @@ bool Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
         const float span = length / static_cast<float>(sections);
         for (int section = 0; section < sections; ++section) {
             const float x = (section + 0.5f) * span - length / 2;
-            if (!residential || length > 16 || i == mainWall) {
+            if ((!residential || building.entrances.empty()) &&
+                (!residential || length > 16 || i == mainWall)) {
                 AddEntrance(wall, x, shop);
                 if (residential) AddApproach(XMMatrixTranslation(x, 0, 0)*wall.placement, box);
             }
@@ -923,6 +940,20 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
         for (float x : {-0.68f, 0.68f}) {
             seat.Part({0.08f, 0.5f, 0.42f}, {x, 0.25f, 0}, kSteel, 250);
             seat.Part({0.07f, 0.5f, 0.07f}, {x, 0.74f, 0.22f}, kSteel, 250);
+        }
+    }
+
+    // Урны не имеют коллайдера: мелкий декор не должен бить по подвеске.
+    for (const auto& item : block.streetFurniture) {
+        const Assembly object {renderObjects_, box, XMMatrixTranslation(item.x, 0, item.z)};
+        if (item.kind == "waste_basket") {
+            object.Part({0.42f, 0.65f, 0.42f}, {0, 0.42f, 0}, kSteel, 110);
+            object.Part({0.48f, 0.07f, 0.48f}, {0, 0.76f, 0}, kConcrete, 110);
+        } else if (item.kind == "street_lamp") {
+            object.Part({0.13f, 3.8f, 0.13f}, {0, 1.9f, 0}, kSteel, 250);
+            object.Part({0.38f, 0.22f, 0.38f}, {0, 3.8f, 0}, kEnamel, 250);
+            if (simulation_ && !simulation_->AddObstacle({item.x, 1.9f, item.z},
+                                                          {0.13f, 3.8f, 0.13f}, 0)) return false;
         }
     }
 

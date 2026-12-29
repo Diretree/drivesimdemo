@@ -17,6 +17,7 @@
 #include <DirectXMath.h>
 
 #include <cstdint>
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -34,6 +35,9 @@ struct CityBuilding
     float height = 0.0f;
     std::string kind; // тип здания из OSM: apartments, retail, ...
     std::string material, series;
+    // Входы OSM, привязанные к ближайшему ребру контура.
+    struct Entrance { DirectX::XMFLOAT2 point; std::size_t edge; std::string flats; };
+    std::vector<Entrance> entrances;
 };
 
 // Зелёная зона: парк или эстрада — плоский полигон в XZ-плоскости.
@@ -69,6 +73,13 @@ struct CityBench
     float z = 0.0f;
 };
 
+struct CityStreetFurniture
+{
+    float x = 0.0f;
+    float z = 0.0f;
+    std::string kind;
+};
+
 // Все данные одного квартала + meta из файла.
 struct CityBlock
 {
@@ -80,6 +91,7 @@ struct CityBlock
     std::vector<SignalApproach> signals;
     std::vector<DirectX::XMFLOAT2> boundary;
     std::vector<CityBench> benches;
+    std::vector<CityStreetFurniture> streetFurniture;
 
     // Высота для зданий без высоты в OSM (meta.defaultBuildingHeight).
     float defaultBuildingHeight = 15.0f;

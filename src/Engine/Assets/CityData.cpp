@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 
 #include <cmath>
+#include <algorithm>
 #include <format>
 #include <fstream>
 #include <sstream>
@@ -136,6 +137,43 @@ bool LoadCityBlock(const std::wstring& path, CityBlock& out)
             out.buildings.push_back(std::move(building));
         }
 
+        // Узел входа обычно лежит на контуре. Допускаем зазор до 2 м,
+        // но не переносим далёкие или неразмеченные входы на случайный дом.
+        if (root.contains("entrances") && root["entrances"].is_array()) {
+            for (const auto& item : root["entrances"]) {
+                if (!item.contains("x") || !item["x"].is_number() ||
+                    !item.contains("z") || !item["z"].is_number()) continue;
+                const DirectX::XMFLOAT2 p {item["x"].get<float>(), item["z"].get<float>()};
+                float best = 4.0f;
+                CityBuilding* nearest = nullptr;
+                std::size_t edge = 0;
+                DirectX::XMFLOAT2 projected {};
+                for (auto& building : out.buildings) {
+                    if (building.kind != "apartments") continue;
+                    for (std::size_t i = 0; i < building.footprint.size(); ++i) {
+                        const auto a = building.footprint[i];
+                        const auto b = building.footprint[(i + 1) % building.footprint.size()];
+                        const float dx = b.x - a.x, dz = b.y - a.y;
+                        const float lengthSq = dx * dx + dz * dz;
+                        if (lengthSq == 0) continue;
+                        const float t = std::clamp(((p.x - a.x) * dx + (p.y - a.y) * dz) / lengthSq, 0.0f, 1.0f);
+                        const DirectX::XMFLOAT2 q {a.x + t * dx, a.y + t * dz};
+                        const float distSq = (p.x-q.x)*(p.x-q.x) + (p.y-q.y)*(p.y-q.y);
+                        if (distSq < best) {
+                            best = distSq;
+                            nearest = &building;
+                            edge = i;
+                            projected = q;
+                        }
+                    }
+                }
+                if (nearest) {
+                    const auto tags = item.value("tags", nlohmann::json::object());
+                    nearest->entrances.push_back({projected, edge, OptionalString(tags, "addr:flats")});
+                }
+            }
+        }
+
         // --- линии (бульвары, дорожки): универсальный обработчик ---
         auto readPolylines = [](const nlohmann::json& source, const char* key,
                                 std::vector<CityPolyline>& destination) {
@@ -202,6 +240,19 @@ bool LoadCityBlock(const std::wstring& path, CityBlock& out)
                 bench.x = OptionalNumber(item, "x", 0.0f);
                 bench.z = OptionalNumber(item, "z", 0.0f);
                 out.benches.push_back(bench);
+            }
+        }
+        if (root.contains("streetFurniture") && root["streetFurniture"].is_array()) {
+            for (const auto& item : root["streetFurniture"]) {
+                if (!item.contains("x") || !item["x"].is_number() ||
+                    !item.contains("z") || !item["z"].is_number()) continue;
+                const auto tags = item.value("tags", nlohmann::json::object());
+                const auto amenity = OptionalString(tags, "amenity");
+                const auto highway = OptionalString(tags, "highway");
+                const auto kind = amenity == "waste_basket" ? amenity :
+                                  highway == "street_lamp" ? highway : std::string{};
+                if (!kind.empty())
+                    out.streetFurniture.push_back({item["x"].get<float>(), item["z"].get<float>(), kind});
             }
         }
     } catch (const nlohmann::json::exception& error) {
