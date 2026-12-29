@@ -124,7 +124,7 @@ bool Texture::BakeDetailMap(ID3D11Device* device, ID3D11DeviceContext* context,
     context->Draw(3, 0);
     context->OMSetRenderTargets(0, nullptr, nullptr);
     context->PSSetShader(nullptr, nullptr, 0);
-    return CreateMipChain(device, context, texture.Get(), 8);
+    return CreateMipChain(device, context, texture.Get(), 16);
 }
 
 bool Texture::CreateMipChain(ID3D11Device* device, ID3D11DeviceContext* context,

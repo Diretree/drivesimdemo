@@ -724,15 +724,17 @@ bool Game::BuildCityScene(dsim::CityBlock& block)
 
     // --- 3. Дорожки: узкие ленты (тротуары, пешеходные зоны, ступени) ---
     constexpr float kPathWidth = 3.0f;
+    constexpr float kFringe = 0.24f; // Полоса грунта с каждой стороны плитки.
+    constexpr float kRibbonWidth = kPathWidth + 2 * kFringe;
     for (const dsim::CityPolyline& path : block.paths) {
-        auto mesh = dsim::MeshFactory::CreateRibbon(path.points, kPathWidth, kPathY);
+        auto mesh = dsim::MeshFactory::CreateRibbon(path.points, kRibbonWidth, kPathY);
         const dsim::Mesh* ribbon = AddMesh(std::move(mesh));
         if (ribbon == nullptr) {
             dsim::LogWrite(dsim::LogLevel::Warn, "City: path mesh failed, skipped");
             continue;
         }
         renderObjects_.push_back({ ribbon, DirectX::XMMatrixIdentity(),
-            { Surface::kPaving, { 0.48f, 0.45f, 0.395f, 1.0f } } });
+            { Surface::kPaving, { kRibbonWidth, kFringe, 0, 1 } } });
     }
 
     // Поперечник: 2 полосы по 3,5 м, обочины и тротуары (см. mesh.frag).
