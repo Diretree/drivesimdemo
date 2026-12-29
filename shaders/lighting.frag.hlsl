@@ -185,7 +185,7 @@ float3 WindowSpill(float2 uv, float2 size, float3 position, float3 normal, float
 }
 
 float ContactVisibility(float4 origin, float3 worldPosition, float3 normal, float2 size,
-                        float3 segment, float thickness, float fade);
+                        float3 segment, float thickness, float fade, bool lamp = false);
 
 float3 LocalLight(float3 position, float3 normal, float3 ray, float gloss, float3 view, float2 size,
                   out float3 highlights)
@@ -208,7 +208,7 @@ float3 LocalLight(float3 position, float3 normal, float3 ray, float gloss, float
         if (i < 2 && strength > .001f && pathLength < 24 && dot(direction,normal) > 0) {
             float fade = .72f*(1-smoothstep(12,24,pathLength))*smoothstep(.001f,.05f,strength);
             strength *= ContactVisibility(mul(float4(position,1),viewProj),position,normal,size,
-                                          direction*.96f,.24f,fade);
+                                          direction*.96f,.10f,fade,true);
         }
         // Ближайшая к светильнику точка видимого отрезка луча в дымке.
         if (mist > 0) {
@@ -296,15 +296,19 @@ float SunVisibility(float3 worldPosition, float viewDepth, float3 normal)
 // Короткий луч в метрах. Сравниваем линейную глубину и отбрасываем
 // попадания в собственную касательную плоскость при округлении до пикселя.
 float ContactVisibility(float4 origin, float3 worldPosition, float3 normal, float2 size,
-                        float3 segment, float thickness, float fade)
+                        float3 segment, float thickness, float fade, bool lamp)
 {
     const float4 ray = mul(float4(segment, 0), viewProj);
+    // У фонаря первый шаг около 2 см, далее шаг растёт плавно до 6 см.
+    const int steps = lamp ? 22 : 8;
     [loop]
-    for (int i = 1; i <= 8; ++i) {
-        const float t = i / 8.0f;
+    for (int i = 1; i <= steps; ++i) {
+        const float u = float(i) / steps;
+        const float t = lamp ? u*(.5f+.5f*u) : u;
         const float4 p = origin + ray * t;
         if (p.w <= 0 || p.z <= 0 || any(abs(p.xy) >= p.w)) break;
-        const int2 coord = int2((p.xy / p.w * float2(0.5, -0.5) + 0.5) * size);
+        const float2 uv = p.xy / p.w * float2(0.5, -0.5) + 0.5;
+        const int2 coord = int2(uv * size);
         const float z = depthBuffer.Load(int3(coord, 0));
         if (z >= 1) continue;
         const float2 ndc = ((coord + 0.5) / size - 0.5) * float2(2, -2);
@@ -312,7 +316,9 @@ float ContactVisibility(float4 origin, float3 worldPosition, float3 normal, floa
         const float delta = p.w - 1 / hit.w;
         if (delta > 0.002 && delta < thickness &&
             dot(hit.xyz / hit.w - worldPosition, normal) > 0.003) {
-            return 1 - fade * (1 - smoothstep(0.65, 1, t));
+            const float2 edge = min(uv, 1-uv);
+            const float border = lamp ? smoothstep(0, .02f, min(edge.x,edge.y)) : 1;
+            return 1 - fade * border * (1 - smoothstep(0.65, 1, t));
         }
     }
     return 1;
