@@ -12,7 +12,7 @@ ShadowMatrices BuildShadowMatrices(const DirectX::XMMATRIX& view,
 {
     using namespace DirectX;
     // Оси света фиксированы в мире. При солнце в зените берём запасную ось up.
-    const XMVECTOR up = std::abs(toSun.y) > 0.99f
+    const XMVECTOR up = toSun.x == 0 && toSun.z == 0
         ? XMVectorSet(0, 0, 1, 0) : XMVectorSet(0, 1, 0, 0);
     const XMMATRIX lightView = XMMatrixLookToLH(XMVectorZero(), XMVectorNegate(XMLoadFloat3(&toSun)), up);
     const XMMATRIX cameraToLight = XMMatrixInverse(nullptr, view) * lightView;
@@ -30,7 +30,7 @@ ShadowMatrices BuildShadowMatrices(const DirectX::XMMATRIX& view,
         const float t = static_cast<float>(i + 1) / kCascadeCount;
         float end = i + 1 == kCascadeCount ? range :
             std::lerp(std::lerp(nearZ, range, t), nearZ * std::pow(range / nearZ, t), kLambda);
-        constexpr float kFirstCascadeLimit = 18.0f; // метры вокруг машины
+        constexpr float kFirstCascadeLimit = 24.0f; // метры вокруг машины
         if (i == 0 && nearZ < kFirstCascadeLimit)
             end = (std::min)(end, kFirstCascadeLimit);
         layout.ends[i] = end;
@@ -47,19 +47,17 @@ ShadowMatrices BuildShadowMatrices(const DirectX::XMMATRIX& view,
                            * kShadowSize / (kShadowSize - 2 * kBorder);
         const float step = 2.0f * radius / kShadowSize;
         layout.worldTexels[i] = step;
-        const float x = std::floor(XMVectorGetX(center) / step);
-        const float y = std::floor(XMVectorGetY(center) / step);
+        const float x = std::floor(XMVectorGetX(center) / step) * step;
+        const float y = std::floor(XMVectorGetY(center) / step) * step;
         const float z = XMVectorGetZ(center);
         // В сторону солнца оставляем место для объектов за границей видимого
         // объёма, которые ещё могут бросать тень на площадку (casterMargin —
         // обоснование в комментарии к объявлению).
-        // Переводим целые тексели сразу в NDC: это эквивалентно смещению
-        // на -x*step, -y*step до проекции, без вычитания близких границ.
-        XMMATRIX ortho = XMMatrixOrthographicLH(2 * radius, 2 * radius,
-                                                z - radius - casterMargin, z + radius);
-        ortho.r[3] = XMVectorSetX(ortho.r[3], -2 * x / kShadowSize);
-        ortho.r[3] = XMVectorSetY(ortho.r[3], -2 * y / kShadowSize);
-        matrices[i] = lightView * ortho;
+        // Границы x±radius, y±radius задаём переносом центра: так ширина
+        // не теряет точность при вычитании больших мировых координат.
+        const XMMATRIX snappedView = lightView * XMMatrixTranslation(-x, -y, 0);
+        matrices[i] = snappedView * XMMatrixOrthographicLH(2 * radius, 2 * radius,
+                                                          z - radius - casterMargin, z + radius);
     }
     return matrices;
 }

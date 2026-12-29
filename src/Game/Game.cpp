@@ -476,7 +476,7 @@ bool Game::InitShadowMap()
     D3D11_SAMPLER_DESC samplerDesc {};
     samplerDesc.Filter = D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
     samplerDesc.AddressU = samplerDesc.AddressV = samplerDesc.AddressW = D3D11_TEXTURE_ADDRESS_BORDER;
-    samplerDesc.BorderColor[0] = 1.0f;
+    for (float& channel : samplerDesc.BorderColor) channel = 1.0f;
     samplerDesc.ComparisonFunc = D3D11_COMPARISON_LESS_EQUAL;
     ID3D11SamplerState* sampler = nullptr;
     DSIM_REQUIRE(device_.D3DDevice()->CreateSamplerState(&samplerDesc, &sampler));
