@@ -396,7 +396,7 @@ SurfaceData ReadSurface(VertexOutput input)
     } else if (kind == 23) {
         float4 twig = albedoTexture.Sample(albedoSampler, input.uv);
         CutSprig(twig.a, input.surface.z);
-        color *= twig.rgb * (0.68f + 0.64f * smoothstep(3, 15, input.worldPosition.y));
+        color *= twig.rgb * LeafBrightness(input.worldPosition.y);
         // Нулевой показатель блика отмечает тонкую листву в G-buffer.
         output.material.w = 0;
     } else if (kind == 8) {

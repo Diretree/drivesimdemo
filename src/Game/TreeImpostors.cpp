@@ -69,7 +69,7 @@ bool Game::BakeTreeImpostors()
         const auto& maps = species ? birchMaps_ : poplarMaps_;
         const RenderObject* parts[2] {};
         for (const auto& o : renderObjects_) {
-            if (o.treeLevel != RenderObject::TreeLevel::kNear) continue;
+            if (o.treeLevel != RenderObject::TreeLevel::kFar) continue;
             if (o.material.albedoTexture == &maps.wood) parts[0] = &o;
             if (o.material.albedoTexture == &maps.leaves) parts[1] = &o;
         }
@@ -95,7 +95,8 @@ bool Game::BakeTreeImpostors()
         const float width = radius * 2.04f;
         const float height = (top-bottom)*std::cos(kPitch) + width*std::sin(kPitch) + 0.2f;
         const float center = (top+bottom)*0.5f;
-        treeFrames_[species] = {width, height, center, static_cast<float>(species*kViews)};
+        // На вертикальном кваде возвращаем высоту, сжатую наклоном камеры запекания.
+        treeFrames_[species] = {width, height/std::cos(kPitch), center, static_cast<float>(species*kViews)};
         const auto target = XMVectorSet(0, center, 0, 1);
         for (UINT view = 0; view < kViews; ++view) {
             dsim::ComPtr<ID3D11RenderTargetView> targets[2];

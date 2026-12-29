@@ -101,11 +101,16 @@ float4 TransformPosition(VertexInput vertex, InstanceInput instance)
 }
 
 // В тенях фаза равна нулю: карта не должна мерцать при неподвижном солнце.
-void TreeTransition(float2 pixel, float fade, bool billboard)
+void TreeTransition(float2 pixel, float fade, bool incoming)
 {
     float2 p = floor(pixel) + 5.588238f * treeDitherFrame;
     float noise = frac(52.9829189f * frac(dot(p, float2(0.06711056f, 0.00583715f))));
-    if ((noise < fade) != billboard) discard;
+    if ((noise < fade) != incoming) discard;
+}
+
+float LeafBrightness(float worldY)
+{
+    return 0.68f + 0.64f * smoothstep(3, 15, worldY);
 }
 
 // Одинаковое отсечение прозрачных пикселей у листьев и их теней.

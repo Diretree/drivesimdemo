@@ -5,8 +5,11 @@ void main(TreeVertex input, out float4 albedo : SV_Target0, out float4 normal : 
 {
     float4 color = SampleTree(input);
     // Прозрачный фон чёрный в обеих текстурах: снимаем премультипликацию.
-    albedo = float4(input.tintFade.rgb * color.rgb / color.a, 0);
-    float3 n = treeNormal.Sample(treeSampler, input.uv).xyz * 2 - color.a;
+    float4 packed = treeNormal.Sample(treeSampler, input.uv) / color.a;
+    float leaves = smoothstep(0.4f, 0.6f, packed.w);
+    float3 tint = input.tintFade.rgb * LeafBrightness(input.worldY);
+    albedo = float4(lerp(1, tint, leaves) * color.rgb / color.a, 0);
+    float3 n = packed.xyz * 2 - 1;
     normal = float4(normalize(mul(n, float3x3(input.n0, input.n1, input.n2))), 1);
     material = float4(input.material.xyz, 0);
     reactive = 1;

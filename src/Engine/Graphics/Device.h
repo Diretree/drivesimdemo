@@ -61,6 +61,8 @@ public:
 
     // Закончить кадр: показать его на экране (swap chain Present).
     void EndFrame();
+    [[nodiscard]] bool VSyncEnabled() const { return vsync_; }
+    void SetVSync(bool enabled) { vsync_ = enabled; }
 
     // Пересоздать буферы после изменения размера окна.
     void Resize(uint32_t width, uint32_t height);

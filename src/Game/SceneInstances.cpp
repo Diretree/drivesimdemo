@@ -291,10 +291,21 @@ void Game::SelectDetailLevels(const DirectX::XMFLOAT3& eye)
         const float range = first->maxDistance;
         const float distanceSq = culling_ ? DistanceSquared(first->lodBounds, eye) : 0;
         if (range < 0 || distanceSq > range * range) continue;
-        constexpr float kTreeSwitch = 100.f;
-        if (first->treeLevel != RenderObject::TreeLevel::kNone &&
-            (first->treeLevel == RenderObject::TreeLevel::kNear) != (distanceSq < kTreeSwitch*kTreeSwitch))
-            continue;
+        float treeFade = 0;
+        if (first->treeLevel != RenderObject::TreeLevel::kNone) {
+            constexpr float kNearStart = 85.f, kNearEnd = 115.f;
+            constexpr float kFarStart = 210.f, kFarEnd = 240.f;
+            const float distance = std::sqrt(distanceSq);
+            const bool nearTree = first->treeLevel == RenderObject::TreeLevel::kNear;
+            if (nearTree ? distance >= kNearEnd : distance <= kNearStart) continue;
+            // Знак отличает входящий LOD2 от уходящей геометрии.
+            if (distance < kNearEnd) {
+                const float t = std::clamp((distance-kNearStart)/(kNearEnd-kNearStart), 0.f, 1.f);
+                treeFade = nearTree ? t : -t;
+            } else if (treeImpostors_) {
+                treeFade = std::clamp((distance-kFarStart)/(kFarEnd-kFarStart), 0.f, 1.f);
+            }
+        }
         // Последняя четверть дистанции: плавно уменьшаем высоту травы,
         // покрытие листвы или глубину выступов на фасаде.
         const float fade = range > 0 && distanceSq > 0.5625f * range * range
@@ -302,11 +313,8 @@ void Game::SelectDetailLevels(const DirectX::XMFLOAT3& eye)
         const float inset = fade * fade * (3 - 2 * fade);
         for (size_t i = 0; i < count; ++i) {
             auto& object = first[i];
-            if (object.treeLevel == RenderObject::TreeLevel::kFar) {
-                constexpr float kStart = 175.f, kEnd = 195.f;
-                object.instance.surface.w = treeImpostors_
-                    ? std::clamp((std::sqrt(distanceSq)-kStart)/(kEnd-kStart), 0.f, 1.f) : 0.f;
-            }
+            if (object.treeLevel != RenderObject::TreeLevel::kNone)
+                object.instance.surface.w = treeFade;
             if (object.material.surface == dsim::Surface::kSignal) {
                 const int code = static_cast<int>(object.material.baseColor.w);
                 object.instance.surface.z = code % 3 == static_cast<int>(SignalLight(signalTime_, code >= 3))
@@ -374,6 +382,9 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawSta
         if (capture && object->carNode >= 0) continue;
         if (coarseShadow && object->facadeDepthRatio > 0) continue;
         const auto type = object->material.surface;
+        // В дальних CSM у LOD1 уже есть shadowLod, в захвате нет дизеринга.
+        if ((coarseShadow || capture) && object->treeLevel == RenderObject::TreeLevel::kFar &&
+            object->instance.surface.w < 0) continue;
         const float fade = useTrees && object->treeLevel == RenderObject::TreeLevel::kFar
             ? object->instance.surface.w : 0.f;
         if (fade >= 1 && type != dsim::Surface::kSprig) continue;
@@ -424,7 +435,8 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawSta
         const auto& prevWorld = motionHistoryValid_ && object->carNode >= 0 ? data.prevWorld : data.world;
         constexpr size_t kPrevOffset = offsetof(InstanceData, prevWorld);
         std::memcpy(dest, &data, kPrevOffset);
-        if (!useTrees && object->treeLevel == RenderObject::TreeLevel::kFar) {
+        if ((!useTrees && object->treeLevel == RenderObject::TreeLevel::kFar && data.surface.w > 0) ||
+            ((coarseShadow || capture) && object->treeLevel == RenderObject::TreeLevel::kNear)) {
             const DirectX::XMFLOAT4 surface {data.surface.x, data.surface.y, data.surface.z, 0};
             std::memcpy(dest + offsetof(InstanceData, surface), &surface, sizeof(surface));
         }
@@ -455,7 +467,7 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawSta
         }
         const auto surface = visible_[first]->material.surface;
         const bool cutout = surface == dsim::Surface::kSprig ||
-            (useTrees && (surface == dsim::Surface::kBark || surface == dsim::Surface::kBirch));
+            surface == dsim::Surface::kBark || surface == dsim::Surface::kBirch;
         if (shadow && cutout) context->PSSetShader(foliageShadow_.Get(), nullptr, 0);
         if ((!shadow || cutout) && texture) {
             auto* view = texture->View();
@@ -534,7 +546,7 @@ void Game::ProfileCity(float deltaTime)
             clock_.sunElevation, weather_.Rain(), weather_.wetness, cloudsEnabled_,
             shadowsEnabled_, stableShadows_, fullShadowGeometry_, ssaoEnabled_, bloomEnabled_,
             fxaaEnabled_ && !(taaEnabled_ && !debugShadow_ && !debugNormals_ && !debugGeometry_), usePbr_,
-            !profile1440_ || profileVsync_, taaEnabled_));
+            device_.VSyncEnabled(), taaEnabled_));
         dsim::LogWrite(dsim::LogLevel::Info, std::format(
             "Profile {}: {}x{}, {} frames, {:.1f} FPS, p95 {:.2f} ms, p99 {:.2f} ms, avg {} draws / {} vertices ({} scene + {} CSM)",
             profileView_ ? "view" : profileSchool_ ? "school" : profileTrees_ ? "trees" : profileDrive_ ? "drive" : kNames[profilePhase_],

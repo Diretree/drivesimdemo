@@ -1811,6 +1811,9 @@ void Game::DrawDebugUI()
                 ImGui::SliderFloat("Bloom strength", &controls_.bloomStrength, 0, 1, "%.2f", kClamp);
             }
             ImGui::Text("FPS: %.1f", currentFps_);
+            ImGui::SameLine();
+            bool vsync = device_.VSyncEnabled();
+            if (ImGui::Checkbox("VSync", &vsync)) device_.SetVSync(vsync);
             ImGui::Text("Scene: %u draws / %u vertices", sceneStats_.draws, sceneStats_.vertices);
             ImGui::Text("CSM:   %u draws / %u vertices", shadowStats_.draws, shadowStats_.vertices);
             ImGui::Text("Visible: %u / %zu", sceneStats_.instances, renderObjects_.size());

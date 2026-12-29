@@ -11,6 +11,7 @@ struct TreeVertex
     nointerpolation float3 n2 : TEXCOORD5;
     nointerpolation float4 tintFade : COLOR0;
     nointerpolation float4 material : MATERIAL0;
+    float worldY : TEXCOORD6;
 };
 
 Texture2DArray treeColor : register(t100);

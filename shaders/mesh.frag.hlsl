@@ -10,7 +10,7 @@ SurfaceData main(VertexOutput input, out float2 velocity : SV_Target4)
         const float2 prevNdc = input.prevClipXYW.xy / input.prevClipXYW.z;
         velocity = clamp((currNdc - prevNdc) * float2(0.5f, -0.5f), -65504.f, 65504.f);
     }
-    if (input.surface.x >= 22 && input.surface.x <= 24 && input.surface.w > 0)
-        TreeTransition(input.position.xy, input.surface.w, false);
+    if (input.surface.x >= 22 && input.surface.x <= 24 && input.surface.w != 0)
+        TreeTransition(input.position.xy, abs(input.surface.w), input.surface.w < 0);
     return ReadSurface(input);
 }
