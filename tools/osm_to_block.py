@@ -41,6 +41,7 @@ import argparse
 import json
 import math
 import os
+import shutil
 import sys
 import urllib.parse
 import urllib.request
@@ -91,6 +92,14 @@ def build_query():
         '  node["highway"="traffic_signals"](53.5280,49.2590,53.5405,49.2805);\n'
         '  node["amenity"="bench"]({b});\n'
         '  node["natural"="tree"]({b});\n'
+        '  node["entrance"]({b});\n'
+        '  node["addr:flats"]({b});\n'
+        '  nwr["shop"]({b});\n'
+        '  nwr["amenity"]({b});\n'
+        '  node["highway"="street_lamp"]({b});\n'
+        '  way["barrier"="fence"]({b});\n'
+        '  way["leisure"~"^(playground|pitch)$"]({b});\n'
+        '  relation["leisure"~"^(playground|pitch)$"]({b});\n'
         ");\n"
         "out geom;\n"
     ).format(b=bbox)
@@ -355,6 +364,45 @@ def extract_points(elements, match_tag, match_value):
     return result
 
 
+def extract_micro_objects(elements):
+    """Сохраняем исходные OSM-теги и геометрию, не выдумывая привязку к дому."""
+    groups = {key: [] for key in ("entrances", "businesses", "streetFurniture",
+                                   "fences", "recreation", "parking")}
+    for el in elements:
+        tags = el.get("tags", {})
+        kind = el.get("type")
+        selected = []
+        if kind == "node" and ("entrance" in tags or "addr:flats" in tags):
+            selected.append("entrances")
+        if "shop" in tags or ("amenity" in tags and tags.get("name")):
+            selected.append("businesses")
+        if kind == "node" and (tags.get("amenity") in ("bench", "waste_basket") or
+                               tags.get("highway") == "street_lamp"):
+            selected.append("streetFurniture")
+        if kind == "way" and tags.get("barrier") == "fence":
+            selected.append("fences")
+        if tags.get("leisure") in ("playground", "pitch"):
+            selected.append("recreation")
+        if tags.get("amenity") == "parking":
+            selected.append("parking")
+        if not selected:
+            continue
+        if kind == "node":
+            if "lat" not in el or "lon" not in el or not in_block(el["lat"], el["lon"]):
+                continue
+            x, z = project(el["lat"], el["lon"])
+            geometry = {"x": round(x, 2), "z": round(z, 2)}
+        else:
+            ring = footprint_from_way(el) if kind == "way" else footprint_from_relation(el)
+            if not ring or not centroid_in_block(ring):
+                continue
+            geometry = {"points": project_ring(ring)}
+        entry = {"id": el["id"], "osmType": kind, **geometry, "tags": tags}
+        for group in selected:
+            groups[group].append(entry)
+    return groups
+
+
 # --- Сборка результата -------------------------------------------------------
 
 
@@ -507,7 +555,18 @@ def main():
                     unique[el["type"], el["id"]] = el
         data = {"elements": list(unique.values())}
     else:
-        data = fetch_overpass(build_query())
+        try:
+            data = fetch_overpass(build_query())
+        except (OSError, ValueError) as exc:
+            fallback = os.path.join("assets", "city", "block.json")
+            if not os.path.isfile(fallback):
+                raise
+            if os.path.abspath(args.out) != os.path.abspath(fallback):
+                os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+                shutil.copyfile(fallback, args.out)
+            print("WARNING: Overpass unavailable ({}); existing city data retained".format(exc),
+                  file=sys.stderr)
+            return
     elements = data.get("elements", [])
     print("  received {} elements".format(len(elements)))
 
@@ -530,6 +589,7 @@ def main():
     benches = extract_points(elements, "amenity", "bench")
     trees = extract_points(elements, "natural", "tree")
     roads, signals = extract_roads(elements)
+    micro_objects = extract_micro_objects(elements)
     if not roads or not signals:
         parser.error("нужны данные автомобильных дорог и светофоров")
 
@@ -558,6 +618,7 @@ def main():
         "boundary": boundary(),
         "roads": roads,
         "signals": signals,
+        **micro_objects,
     }
 
     out_path = args.out
@@ -586,6 +647,8 @@ def main():
         len(paths), len({p["id"] for p in paths})))
     print("  benches   : {}".format(len(benches)))
     print("  trees     : {} (OSM has none here - place manually later)".format(len(trees)))
+    for key, items in micro_objects.items():
+        print("  {:10s}: {}".format(key, len(items)))
     bounds = scene["meta"]["bounds"]
     if bounds:
         print(

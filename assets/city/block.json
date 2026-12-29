@@ -13035,5 +13035,3257 @@
    "setback": 3,
    "transverse": true
   }
+ ],
+ "entrances": [],
+ "businesses": [
+  {
+   "id": 1476574403,
+   "osmType": "node",
+   "x": -330.95,
+   "z": -469.14,
+   "tags": {
+    "description": "Воскресный рынок",
+    "name": "Воскресный рынок",
+    "shop": "greengrocer"
+   }
+  },
+  {
+   "id": 1485970282,
+   "osmType": "node",
+   "x": -441.53,
+   "z": -447.43,
+   "tags": {
+    "amenity": "car_wash",
+    "name": "Автомойка"
+   }
+  },
+  {
+   "id": 1726336581,
+   "osmType": "node",
+   "x": -350.67,
+   "z": 231.75,
+   "tags": {
+    "name": "Пеликан",
+    "shop": "convenience"
+   }
+  },
+  {
+   "id": 1805312882,
+   "osmType": "node",
+   "x": -81.78,
+   "z": 357.76,
+   "tags": {
+    "amenity": "hospital",
+    "healthcare": "hospital",
+    "name": "Поликлиника"
+   }
+  },
+  {
+   "id": 2505687227,
+   "osmType": "node",
+   "x": 464.52,
+   "z": -57.13,
+   "tags": {
+    "amenity": "cafe",
+    "description": "Трактир",
+    "name": "В лоскуты!"
+   }
+  },
+  {
+   "id": 2505687233,
+   "osmType": "node",
+   "x": 511.33,
+   "z": 247.56,
+   "tags": {
+    "addr:city": "Тольятти",
+    "addr:housenumber": "6",
+    "addr:street": "Революционная улица",
+    "amenity": "pharmacy",
+    "healthcare": "pharmacy",
+    "name": "Дежурная Аптека 245",
+    "opening_hours": "Mo-Fr 08:00-20:00",
+    "phone": "+7 848 267-45-03"
+   }
+  },
+  {
+   "id": 4515743991,
+   "osmType": "node",
+   "x": 11.56,
+   "z": 59.49,
+   "tags": {
+    "addr:postcode": "445032",
+    "email": "tlt.absolut@gmail.com",
+    "name": "Абсолют",
+    "name:en": "Absolut",
+    "name:ru": "Абсолют",
+    "opening_hours": "Mo-Fr 10:00-12:30, 13:30-18:00",
+    "phone": "+79277829565",
+    "shop": "copyshop",
+    "website": "https://www.absolutprint.net"
+   }
+  },
+  {
+   "id": 6374506037,
+   "osmType": "node",
+   "x": 151.55,
+   "z": -49.03,
+   "tags": {
+    "brand": "Магнит Косметик",
+    "brand:en": "Magnit Cosmetics",
+    "brand:wikidata": "Q940518",
+    "brand:wikipedia": "ru:Магнит (сеть магазинов)",
+    "name": "Магнит Косметик",
+    "name:en": "Magnit Cosmetics",
+    "shop": "cosmetics"
+   }
+  },
+  {
+   "id": 6577694046,
+   "osmType": "node",
+   "x": -146.75,
+   "z": 484.97,
+   "tags": {
+    "check_date:opening_hours": "2021-07-22",
+    "name": "Горилка",
+    "opening_hours": "09:00-23:00",
+    "shop": "alcohol"
+   }
+  },
+  {
+   "id": 6577694048,
+   "osmType": "node",
+   "x": -362.03,
+   "z": 217.26,
+   "tags": {
+    "brand": "Пятёрочка",
+    "brand:en": "Pyaterochka",
+    "brand:wikidata": "Q1768969",
+    "brand:wikipedia": "ru:Пятёрочка",
+    "contact:phone": "+7 800 5555505",
+    "contact:website": "https://5ka.ru",
+    "name": "Пятёрочка",
+    "name:en": "Pyaterochka",
+    "name:ru": "Пятёрочка",
+    "opening_hours": "08:00-22:00",
+    "operator": "ООО \"Агроторг\"",
+    "ref": "24124",
+    "shop": "supermarket"
+   }
+  },
+  {
+   "id": 7575565616,
+   "osmType": "node",
+   "x": 456.16,
+   "z": -98.27,
+   "tags": {
+    "brand": "Пятёрочка",
+    "brand:en": "Pyaterochka",
+    "brand:wikidata": "Q1768969",
+    "brand:wikipedia": "ru:Пятёрочка",
+    "contact:phone": "+7 800 5555505",
+    "contact:website": "https://5ka.ru",
+    "name": "Пятёрочка",
+    "name:en": "Pyaterochka",
+    "name:ru": "Пятёрочка",
+    "opening_hours": "08:00-23:00",
+    "operator": "ООО \"Агроторг\"",
+    "ref": "11350",
+    "shop": "supermarket"
+   }
+  },
+  {
+   "id": 7710279880,
+   "osmType": "node",
+   "x": 417.57,
+   "z": -390.36,
+   "tags": {
+    "amenity": "pharmacy",
+    "brand": "Вита Экспресс",
+    "brand:wikidata": "Q109810737",
+    "contact:facebook": "https://www.facebook.com/aptekivita",
+    "contact:instagram": "https://www.instagram.com/vita_express/",
+    "contact:phone": "+7 800 7550003",
+    "contact:vk": "https://vk.com/aptekivita",
+    "contact:website": "https://vitaexpress.ru/",
+    "healthcare": "pharmacy",
+    "name": "Вита Экспресс",
+    "name:en": "Vita Express",
+    "name:ru": "Вита Экспресс",
+    "opening_hours": "Mo-Su 10:00-20:00",
+    "payment:cards": "yes",
+    "payment:cash": "yes",
+    "payment:credit_cards": "yes",
+    "payment:debit_cards": "yes",
+    "payment:maestro": "yes",
+    "payment:visa": "yes",
+    "website": "https://vitaexpress.ru"
+   }
+  },
+  {
+   "id": 7710312205,
+   "osmType": "node",
+   "x": 448.91,
+   "z": -93.88,
+   "tags": {
+    "amenity": "pharmacy",
+    "brand": "Вита Экспресс",
+    "brand:wikidata": "Q109810737",
+    "contact:facebook": "https://www.facebook.com/aptekivita",
+    "contact:instagram": "https://www.instagram.com/vita_express/",
+    "contact:phone": "+7 800 7550003",
+    "contact:vk": "https://vk.com/aptekivita",
+    "contact:website": "https://vitaexpress.ru/",
+    "healthcare": "pharmacy",
+    "name": "Вита Экспресс",
+    "name:en": "Vita Express",
+    "name:ru": "Вита Экспресс",
+    "opening_hours": "Mo-Fr 08:00-21:00; Sa-Su 09:00-20:00",
+    "payment:cards": "yes",
+    "payment:cash": "yes",
+    "payment:credit_cards": "yes",
+    "payment:debit_cards": "yes",
+    "payment:maestro": "yes",
+    "payment:visa": "yes"
+   }
+  },
+  {
+   "id": 7733493821,
+   "osmType": "node",
+   "x": 508.36,
+   "z": 227.17,
+   "tags": {
+    "addr:city": "Тольятти",
+    "addr:housenumber": "6",
+    "addr:street": "Революционная улица",
+    "amenity": "clinic",
+    "healthcare": "clinic",
+    "name": "Дежурная Аптека 245",
+    "opening_hours": "24/7",
+    "phone": "+7 848 262-28-22",
+    "website": "https://apteka245.ru/filials/мед-центр"
+   }
+  },
+  {
+   "id": 7733580094,
+   "osmType": "node",
+   "x": 505.7,
+   "z": 210.75,
+   "tags": {
+    "addr:city": "Тольятти",
+    "addr:housenumber": "6",
+    "addr:street": "Революционная улица",
+    "amenity": "veterinary",
+    "contact:email": "vet@apteka245.ru",
+    "contact:phone": "+7 848 263-30-03",
+    "contact:website": "https://apteka245.ru/filials/ветеринарная-аптека",
+    "name": "Дежурная Аптека 245",
+    "opening_hours": "Mo-Fr 9:00-20:00;Sa-Su 9:00-18:00"
+   }
+  },
+  {
+   "id": 7840027231,
+   "osmType": "node",
+   "x": 396.81,
+   "z": -411.89,
+   "tags": {
+    "alt_name": "ДНС",
+    "brand": "DNS",
+    "brand:en": "DNS",
+    "brand:ru": "ДНС",
+    "brand:wikidata": "Q4036922",
+    "contact:phone": "+7 800 7707999",
+    "contact:website": "https://www.dns-shop.ru/",
+    "name": "DNS",
+    "name:en": "DNS",
+    "name:ru": "ДНС",
+    "opening_hours": "Mo-Su 10:00-21:00",
+    "operator": "ДНС Ритейл",
+    "shop": "electronics"
+   }
+  },
+  {
+   "id": 8938929262,
+   "osmType": "node",
+   "x": -194.49,
+   "z": -29.2,
+   "tags": {
+    "amenity": "post_office",
+    "contact:email": "e.molitvina@cdek.ru",
+    "contact:phone": "+7 848 2611766;+7 927 8911766",
+    "contact:website": "https://www.cdek.ru/",
+    "name": "СДЭК",
+    "opening_hours": "Mo-Fr 10:00-20:00;Sa-Su 10:00-18:00"
+   }
+  },
+  {
+   "id": 9076608583,
+   "osmType": "node",
+   "x": -38.15,
+   "z": 38.67,
+   "tags": {
+    "contact:phone": "+7 495 2321000",
+    "contact:website": "https://www.ozon.ru/",
+    "name": "Ozon",
+    "opening_hours": "Mo-Su 09:00-21:00",
+    "shop": "outpost"
+   }
+  },
+  {
+   "id": 9648067467,
+   "osmType": "node",
+   "x": 441.88,
+   "z": -276.69,
+   "tags": {
+    "amenity": "bank",
+    "branch": "ДО \"Тольяттинский №4\" Филиала \"Центральный\" ПАО \"Совкомбанк\"",
+    "brand": "Совкомбанк",
+    "brand:en": "Sovcombank",
+    "brand:ru": "Совкомбанк",
+    "brand:wikidata": "Q4426566",
+    "contact:phone": "+7 800 1000006",
+    "contact:website": "https://sovcombank.ru/",
+    "name": "Совкомбанк",
+    "name:en": "Sovcombank",
+    "name:ru": "Совкомбанк",
+    "opening_hours": "Mo-Fr 09:00-20:00; Sa 09:00-18:00; Su 09:00-16:00",
+    "operator": "ПАО \"Совкомбанк\"",
+    "ref": "2051",
+    "wheelchair": "no"
+   }
+  },
+  {
+   "id": 9648075978,
+   "osmType": "node",
+   "x": 429.99,
+   "z": -329.73,
+   "tags": {
+    "contact:email": "info@mm.ru",
+    "contact:phone": "+7 800 7009616;+7 964 9730323",
+    "contact:telegram": "https://t.me/magnitmrkt",
+    "contact:vk": "https://vk.com/magnitmrkt",
+    "contact:website": "https://mm.ru/",
+    "name": "Магнит Маркет",
+    "opening_hours": "Mo-Su 10:00-19:00",
+    "shop": "outpost"
+   }
+  },
+  {
+   "id": 11169663075,
+   "osmType": "node",
+   "x": -287.12,
+   "z": 250.73,
+   "tags": {
+    "brand": "Ozon",
+    "brand:wikidata": "Q2365235",
+    "brand:wikipedia": "ru:Ozon.ru",
+    "contact:facebook": "https://www.facebook.com/ozon.ru",
+    "contact:instagram": "https://www.instagram.com/ozonru",
+    "contact:phone": "+7 495 2321000",
+    "contact:twitter": "https://twitter.com/Ozon_ru",
+    "contact:vk": "https://vk.com/ozon",
+    "contact:website": "https://www.ozon.ru/",
+    "name": "Ozon",
+    "opening_hours": "Mo-Su 09:00-20:00",
+    "shop": "outpost"
+   }
+  },
+  {
+   "id": 11169663325,
+   "osmType": "node",
+   "x": 487.13,
+   "z": 94.02,
+   "tags": {
+    "brand": "Ozon",
+    "brand:wikidata": "Q2365235",
+    "brand:wikipedia": "ru:Ozon.ru",
+    "contact:facebook": "https://www.facebook.com/ozon.ru",
+    "contact:instagram": "https://www.instagram.com/ozonru",
+    "contact:phone": "+7 495 2321000",
+    "contact:twitter": "https://twitter.com/Ozon_ru",
+    "contact:vk": "https://vk.com/ozon",
+    "contact:website": "https://www.ozon.ru/",
+    "name": "Ozon",
+    "opening_hours": "Mo-Su 09:00-21:00",
+    "shop": "outpost"
+   }
+  },
+  {
+   "id": 11169663358,
+   "osmType": "node",
+   "x": 410.83,
+   "z": -447.5,
+   "tags": {
+    "contact:phone": "+7 495 2321000",
+    "contact:website": "https://www.ozon.ru",
+    "name": "Ozon",
+    "opening_hours": "Mo-Su 10:00-20:00",
+    "shop": "outpost"
+   }
+  },
+  {
+   "id": 11169663411,
+   "osmType": "node",
+   "x": -131.14,
+   "z": 478.27,
+   "tags": {
+    "contact:phone": "+7 495 2321000",
+    "contact:website": "https://www.ozon.ru",
+    "name": "Ozon",
+    "opening_hours": "Mo-Su 09:00-21:00",
+    "shop": "outpost"
+   }
+  },
+  {
+   "id": 11271748787,
+   "osmType": "node",
+   "x": -23.77,
+   "z": 37.44,
+   "tags": {
+    "amenity": "bar",
+    "contact:phone": "+7 848 2719982",
+    "contact:website": "http://www.abbatskoe.ru",
+    "name": "Аббатское",
+    "opening_hours": "Mo-Fr 12:00-01:00 || Sa-Su 10:00-01:00"
+   }
+  },
+  {
+   "id": 12298946360,
+   "osmType": "node",
+   "x": -326.56,
+   "z": 256.3,
+   "tags": {
+    "amenity": "pharmacy",
+    "contact:email": "info@farmlend.ru",
+    "contact:phone": "+7 347 2600393;+7 800 5500393",
+    "contact:website": "https://farmlend.ru",
+    "healthcare": "pharmacy",
+    "name": "Фармленд",
+    "opening_hours": "Mo-Su 08:00-21:00"
+   }
+  },
+  {
+   "id": 12411799852,
+   "osmType": "node",
+   "x": 411.54,
+   "z": -442.37,
+   "tags": {
+    "contact:phone": "+7 800 2348000",
+    "contact:website": "https://boxberry.ru",
+    "name": "Boxberry",
+    "opening_hours": "Mo-Su 10:00-20:00",
+    "shop": "outpost"
+   }
+  },
+  {
+   "id": 13697884984,
+   "osmType": "node",
+   "x": 193.26,
+   "z": -82.16,
+   "tags": {
+    "contact:phone": "+7 495 2321000",
+    "contact:website": "https://www.ozon.ru",
+    "name": "Ozon",
+    "opening_hours": "Mo-Su 09:00-20:00",
+    "shop": "outpost"
+   }
+  },
+  {
+   "id": 125747319,
+   "osmType": "way",
+   "points": [
+    [
+     425.79,
+     -375.16
+    ],
+    [
+     415.5,
+     -452.02
+    ],
+    [
+     400.59,
+     -449.89
+    ],
+    [
+     400.24,
+     -456.95
+    ],
+    [
+     371.13,
+     -453.42
+    ],
+    [
+     371.84,
+     -447.07
+    ],
+    [
+     384.97,
+     -448.49
+    ],
+    [
+     392.78,
+     -396.31
+    ],
+    [
+     409.46,
+     -398.42
+    ],
+    [
+     413.37,
+     -372.68
+    ]
+   ],
+   "tags": {
+    "addr:city": "Тольятти",
+    "addr:country": "RU",
+    "addr:housenumber": "20",
+    "addr:street": "Революционная улица",
+    "building": "retail",
+    "building:levels": "2",
+    "name": "Восход",
+    "roof:shape": "flat",
+    "shop": "department_store"
+   }
+  },
+  {
+   "id": 134233107,
+   "osmType": "way",
+   "points": [
+    [
+     -445.56,
+     -437.46
+    ],
+    [
+     -433.83,
+     -438.91
+    ],
+    [
+     -434.77,
+     -446.49
+    ],
+    [
+     -421.98,
+     -448.06
+    ],
+    [
+     -423.05,
+     -456.65
+    ],
+    [
+     -447.58,
+     -453.63
+    ]
+   ],
+   "tags": {
+    "addr:housenumber": "53",
+    "addr:street": "улица Свердлова",
+    "building": "yes",
+    "contact:phone": "+7 800 5551813",
+    "contact:website": "https://www.navigator-63.ru",
+    "name": "Навигатор",
+    "opening_hours": "Mo-Su 08:00-20:00",
+    "shop": "car_parts"
+   }
+  },
+  {
+   "id": 168318222,
+   "osmType": "way",
+   "points": [
+    [
+     -106.01,
+     42.47
+    ],
+    [
+     -108.33,
+     38.41
+    ],
+    [
+     -111.8,
+     36.22
+    ],
+    [
+     -114.94,
+     35.7
+    ],
+    [
+     -117.61,
+     36.12
+    ],
+    [
+     -120.43,
+     37.58
+    ],
+    [
+     -121.9,
+     38.98
+    ],
+    [
+     -123.47,
+     41.72
+    ],
+    [
+     -124.01,
+     44.84
+    ],
+    [
+     -127.96,
+     45.36
+    ],
+    [
+     -125.49,
+     63.9
+    ],
+    [
+     -99.35,
+     60.46
+    ],
+    [
+     -101.82,
+     41.92
+    ]
+   ],
+   "tags": {
+    "addr:city": "Тольятти",
+    "addr:country": "RU",
+    "addr:housenumber": "6Б",
+    "addr:street": "бульвар Кулибина",
+    "amenity": "bank",
+    "atm": "yes",
+    "bic": "SABRRUMM",
+    "branch": "Поволжский банк",
+    "brand": "Сбербанк",
+    "brand:en": "Sberbank",
+    "brand:ru": "Сбербанк",
+    "brand:wikidata": "Q205012",
+    "brand:wikipedia": "ru:Сбербанк России",
+    "building": "yes",
+    "building:levels": "1",
+    "contact:facebook": "https://www.facebook.com/sberbank",
+    "contact:instagram": "https://www.instagram.com/sberbank",
+    "contact:ok": "https://ok.ru/sberbank",
+    "contact:phone": "+7 800 5555550",
+    "contact:twitter": "https://twitter.com/sberbank",
+    "contact:vk": "https://vk.com/sberbank",
+    "contact:website": "https://www.sberbank.ru",
+    "contact:youtube": "https://www.youtube.com/sberbank",
+    "name": "Сбербанк",
+    "name:en": "Sberbank",
+    "name:ru": "Сбербанк",
+    "operator": "ПАО Сбербанк",
+    "ref": "6991/0685",
+    "roof:shape": "flat",
+    "website": "http://sbrf.ru/",
+    "wheelchair": "yes"
+   }
+  },
+  {
+   "id": 168638222,
+   "osmType": "way",
+   "points": [
+    [
+     -179.4,
+     -361.3
+    ],
+    [
+     -166.95,
+     -363.29
+    ],
+    [
+     -169.93,
+     -381.65
+    ],
+    [
+     -182.38,
+     -379.66
+    ]
+   ],
+   "tags": {
+    "building": "retail",
+    "shop": "bakery"
+   }
+  },
+  {
+   "id": 243501425,
+   "osmType": "way",
+   "points": [
+    [
+     248.49,
+     -18.66
+    ],
+    [
+     370.36,
+     -35.81
+    ],
+    [
+     357.16,
+     -128.31
+    ],
+    [
+     235.3,
+     -111.16
+    ]
+   ],
+   "tags": {
+    "amenity": "school",
+    "barrier": "fence",
+    "name": "Средняя общеобразовательная школа №31",
+    "website": "http://mou31.togliatty.rosshkola.ru/"
+   }
+  },
+  {
+   "id": 243658508,
+   "osmType": "way",
+   "points": [
+    [
+     298.6,
+     332.42
+    ],
+    [
+     309.96,
+     405.05
+    ],
+    [
+     433.61,
+     385.99
+    ],
+    [
+     431.87,
+     374.82
+    ],
+    [
+     438.44,
+     373.81
+    ],
+    [
+     428.83,
+     312.33
+    ]
+   ],
+   "tags": {
+    "amenity": "kindergarten",
+    "barrier": "fence",
+    "name": "МБУ детский сад №73 «Дельфин»",
+    "website": "https://chgard73.tgl.net.ru/"
+   }
+  },
+  {
+   "id": 412281240,
+   "osmType": "way",
+   "points": [
+    [
+     158.24,
+     87.78
+    ],
+    [
+     163.52,
+     89.22
+    ],
+    [
+     170.78,
+     89.3
+    ],
+    [
+     170.61,
+     86.13
+    ],
+    [
+     186.95,
+     84.28
+    ],
+    [
+     184.61,
+     65.58
+    ],
+    [
+     181.11,
+     65.98
+    ],
+    [
+     180.66,
+     62.47
+    ],
+    [
+     174.95,
+     62.63
+    ],
+    [
+     169.74,
+     65.13
+    ],
+    [
+     164.88,
+     68.93
+    ],
+    [
+     161.67,
+     74.41
+    ],
+    [
+     156.78,
+     75.41
+    ]
+   ],
+   "tags": {
+    "addr:city": "Тольятти",
+    "addr:housenumber": "2Б",
+    "addr:street": "бульвар Кулибина",
+    "building": "yes",
+    "name": "Магнит",
+    "shop": "supermarket"
+   }
+  },
+  {
+   "id": 412391440,
+   "osmType": "way",
+   "points": [
+    [
+     53.33,
+     472.69
+    ],
+    [
+     81.43,
+     468.79
+    ],
+    [
+     79.41,
+     454.4
+    ],
+    [
+     51.31,
+     458.3
+    ]
+   ],
+   "tags": {
+    "addr:city": "Тольятти",
+    "addr:country": "RU",
+    "addr:housenumber": "71А",
+    "addr:postcode": "445032",
+    "addr:street": "улица Дзержинского",
+    "building": "retail",
+    "building:levels": "1",
+    "name": "Пеликан",
+    "opening_hours": "Sa-Su 09:00-23:00",
+    "payment:cash": "yes",
+    "payment:maestro": "yes",
+    "payment:mastercard": "yes",
+    "payment:notes": "yes",
+    "payment:visa": "yes",
+    "payment:visa_debit": "yes",
+    "payment:visa_electron": "yes",
+    "shop": "convenience",
+    "smoking": "no",
+    "wheelchair": "yes"
+   }
+  },
+  {
+   "id": 412535270,
+   "osmType": "way",
+   "points": [
+    [
+     -187.07,
+     -98.36
+    ],
+    [
+     -177.18,
+     -99.77
+    ],
+    [
+     -178.79,
+     -111.05
+    ],
+    [
+     -188.69,
+     -109.63
+    ]
+   ],
+   "tags": {
+    "addr:city": "Тольятти",
+    "addr:country": "RU",
+    "addr:housenumber": "12А",
+    "addr:street": "бульвар Кулибина",
+    "building": "retail",
+    "shop": "convenience"
+   }
+  },
+  {
+   "id": 412535271,
+   "osmType": "way",
+   "points": [
+    [
+     175.37,
+     0.3
+    ],
+    [
+     189.62,
+     -1.59
+    ],
+    [
+     190.61,
+     5.78
+    ],
+    [
+     176.36,
+     7.67
+    ]
+   ],
+   "tags": {
+    "addr:city": "Тольятти",
+    "addr:country": "RU",
+    "addr:housenumber": "15А",
+    "addr:street": "бульвар Кулибина",
+    "building": "retail",
+    "shop": "convenience"
+   }
+  },
+  {
+   "id": 412535272,
+   "osmType": "way",
+   "points": [
+    [
+     224.78,
+     -75.8
+    ],
+    [
+     224.22,
+     -80.43
+    ],
+    [
+     222.83,
+     -80.27
+    ],
+    [
+     222.39,
+     -83.93
+    ],
+    [
+     223.76,
+     -84.09
+    ],
+    [
+     223.24,
+     -88.38
+    ],
+    [
+     227.04,
+     -88.84
+    ],
+    [
+     228.56,
+     -76.24
+    ]
+   ],
+   "tags": {
+    "addr:city": "Тольятти",
+    "addr:country": "RU",
+    "addr:housenumber": "15Б",
+    "addr:street": "бульвар Кулибина",
+    "building": "retail",
+    "shop": "kiosk"
+   }
+  },
+  {
+   "id": 412535273,
+   "osmType": "way",
+   "points": [
+    [
+     -195.71,
+     -180.78
+    ],
+    [
+     -190.08,
+     -181.46
+    ],
+    [
+     -191.88,
+     -196.01
+    ],
+    [
+     -197.51,
+     -195.33
+    ]
+   ],
+   "tags": {
+    "addr:city": "Тольятти",
+    "addr:country": "RU",
+    "addr:housenumber": "19А",
+    "addr:street": "бульвар Кулибина",
+    "building": "retail",
+    "contact:phone": "+7 800 7001077",
+    "contact:website": "https://myfasol.ru",
+    "name": "Фасоль",
+    "opening_hours": "24/7",
+    "shop": "convenience"
+   }
+  },
+  {
+   "id": 412535274,
+   "osmType": "way",
+   "points": [
+    [
+     -130.81,
+     -10.79
+    ],
+    [
+     -119.83,
+     -12.12
+    ],
+    [
+     -120.71,
+     -19.25
+    ],
+    [
+     -131.68,
+     -17.92
+    ]
+   ],
+   "tags": {
+    "addr:city": "Тольятти",
+    "addr:country": "RU",
+    "addr:housenumber": "19А с1",
+    "addr:street": "бульвар Кулибина",
+    "building": "retail",
+    "shop": "convenience"
+   }
+  },
+  {
+   "id": 417111557,
+   "osmType": "way",
+   "points": [
+    [
+     -343.59,
+     226.96
+    ],
+    [
+     -346.74,
+     208.33
+    ],
+    [
+     -378.09,
+     213.55
+    ],
+    [
+     -373.92,
+     238.3
+    ],
+    [
+     -366.86,
+     237.18
+    ],
+    [
+     -362.11,
+     266.94
+    ],
+    [
+     -318.68,
+     260.09
+    ],
+    [
+     -324.8,
+     223.85
+    ]
+   ],
+   "tags": {
+    "addr:housenumber": "7",
+    "addr:street": "Московский проспект",
+    "building": "commercial",
+    "name": "Новый День",
+    "shop": "department_store"
+   }
+  },
+  {
+   "id": 417139417,
+   "osmType": "way",
+   "points": [
+    [
+     -376.75,
+     271.67
+    ],
+    [
+     -380.55,
+     272.18
+    ],
+    [
+     -382.7,
+     256.3
+    ],
+    [
+     -378.9,
+     255.79
+    ]
+   ],
+   "tags": {
+    "addr:city": "Тольятти",
+    "addr:country": "RU",
+    "building": "retail",
+    "drink:beer": "draught",
+    "shop": "beverages"
+   }
+  },
+  {
+   "id": 445566122,
+   "osmType": "way",
+   "points": [
+    [
+     -259.87,
+     -227.41
+    ],
+    [
+     -244.08,
+     -229.35
+    ],
+    [
+     -248.19,
+     -262.27
+    ],
+    [
+     -211.26,
+     -267.39
+    ],
+    [
+     -213.11,
+     -280.47
+    ],
+    [
+     -251.99,
+     -275.15
+    ],
+    [
+     -260.69,
+     -337.38
+    ],
+    [
+     -252.8,
+     -338.48
+    ],
+    [
+     -256.59,
+     -365.38
+    ],
+    [
+     -277.06,
+     -362.53
+    ],
+    [
+     -275.07,
+     -348.37
+    ],
+    [
+     -276.58,
+     -348.16
+    ],
+    [
+     -266.66,
+     -277.08
+    ],
+    [
+     -266.18,
+     -273.12
+    ],
+    [
+     -266.81,
+     -273.02
+    ],
+    [
+     -265.04,
+     -260.03
+    ],
+    [
+     -263.84,
+     -260.18
+    ],
+    [
+     -260.34,
+     -231.2
+    ]
+   ],
+   "tags": {
+    "addr:city": "Тольятти",
+    "addr:housenumber": "82",
+    "addr:street": "улица Свердлова",
+    "amenity": "clinic",
+    "building": "yes",
+    "building:levels": "8",
+    "healthcare": "clinic",
+    "name": "Амбулаторно-поликлинический комплекс №2 - Городская клиническая поликлиника №3",
+    "opening_hours": "Mo-Fr 08:00-20:00; Sa 08:00-16:00"
+   }
+  },
+  {
+   "id": 700432719,
+   "osmType": "way",
+   "points": [
+    [
+     -377.86,
+     287.91
+    ],
+    [
+     -373.88,
+     287.44
+    ],
+    [
+     -375.13,
+     276.99
+    ],
+    [
+     -379.12,
+     277.45
+    ]
+   ],
+   "tags": {
+    "addr:city": "Тольятти",
+    "addr:country": "RU",
+    "building": "retail",
+    "shop": "bakery"
+   }
+  },
+  {
+   "id": 700679053,
+   "osmType": "way",
+   "points": [
+    [
+     29.95,
+     -31.51
+    ],
+    [
+     83.89,
+     -39.11
+    ],
+    [
+     126.99,
+     -45.09
+    ],
+    [
+     119.79,
+     -95.83
+    ],
+    [
+     112.81,
+     -145.01
+    ],
+    [
+     70.97,
+     -139.15
+    ],
+    [
+     68.71,
+     -155.04
+    ],
+    [
+     13.52,
+     -147.31
+    ]
+   ],
+   "tags": {
+    "amenity": "school",
+    "barrier": "fence",
+    "name": "Гимназия № 35",
+    "website": "http://school35.tgl.ru"
+   }
+  },
+  {
+   "id": 700681197,
+   "osmType": "way",
+   "points": [
+    [
+     -37.28,
+     239.78
+    ],
+    [
+     -46.59,
+     179.02
+    ],
+    [
+     -47.06,
+     175.96
+    ],
+    [
+     -84.36,
+     181.6
+    ],
+    [
+     -89.54,
+     147.79
+    ],
+    [
+     -46.35,
+     141.26
+    ],
+    [
+     42.3,
+     127.87
+    ],
+    [
+     49.82,
+     176.93
+    ],
+    [
+     57.26,
+     225.49
+    ],
+    [
+     9.65,
+     232.69
+    ]
+   ],
+   "tags": {
+    "amenity": "school",
+    "barrier": "fence",
+    "name": "Школа № 45",
+    "website": "https://school45.tgl.net.ru/"
+   }
+  },
+  {
+   "id": 720598118,
+   "osmType": "way",
+   "points": [
+    [
+     -77.03,
+     -285.34
+    ],
+    [
+     -64.85,
+     -203.36
+    ],
+    [
+     45.55,
+     -219.52
+    ],
+    [
+     33.37,
+     -301.52
+    ]
+   ],
+   "tags": {
+    "amenity": "kindergarten",
+    "barrier": "fence",
+    "name": "Детский сад № 66 «Матрешка»",
+    "website": "http://pdlada.ru/"
+   }
+  },
+  {
+   "id": 720599130,
+   "osmType": "way",
+   "points": [
+    [
+     112.46,
+     -313.84
+    ],
+    [
+     123.52,
+     -236.08
+    ],
+    [
+     233.18,
+     -251.45
+    ],
+    [
+     222.11,
+     -329.23
+    ]
+   ],
+   "tags": {
+    "amenity": "kindergarten",
+    "barrier": "fence",
+    "name": "Детский сад № 64 «Журавлёнок»",
+    "website": "http://мбу64тольятти.росшкола.рф/"
+   }
+  },
+  {
+   "id": 729982325,
+   "osmType": "way",
+   "points": [
+    [
+     -274.18,
+     201.11
+    ],
+    [
+     -158.84,
+     184.86
+    ],
+    [
+     -173.64,
+     81.25
+    ],
+    [
+     -288.98,
+     97.53
+    ]
+   ],
+   "tags": {
+    "amenity": "school",
+    "barrier": "fence",
+    "name": "Гимназия №38",
+    "website": "http://гимназия38.рф/"
+   }
+  },
+  {
+   "id": 730015410,
+   "osmType": "way",
+   "points": [
+    [
+     -229.01,
+     417.96
+    ],
+    [
+     -280.29,
+     425.09
+    ],
+    [
+     -281.53,
+     416.27
+    ],
+    [
+     -298.48,
+     418.62
+    ],
+    [
+     -302.96,
+     386.77
+    ],
+    [
+     -314.05,
+     388.31
+    ],
+    [
+     -320.77,
+     340.52
+    ],
+    [
+     -218.36,
+     326.3
+    ],
+    [
+     -214.26,
+     355.46
+    ],
+    [
+     -221.65,
+     367.54
+    ],
+    [
+     -215.48,
+     411.22
+    ],
+    [
+     -229.68,
+     413.2
+    ]
+   ],
+   "tags": {
+    "amenity": "kindergarten",
+    "barrier": "fence",
+    "name": "Детский сад №82 \"Богатырь\""
+   }
+  },
+  {
+   "id": 730029318,
+   "osmType": "way",
+   "points": [
+    [
+     88.78,
+     364.58
+    ],
+    [
+     76.13,
+     278.31
+    ],
+    [
+     175.46,
+     263.96
+    ],
+    [
+     182.53,
+     312.26
+    ],
+    [
+     174.59,
+     313.4
+    ],
+    [
+     182.83,
+     369.6
+    ],
+    [
+     136.65,
+     376.29
+    ],
+    [
+     133.98,
+     358.06
+    ]
+   ],
+   "tags": {
+    "amenity": "school",
+    "barrier": "fence",
+    "name": "ЧОУ школа \"Радиант\"",
+    "website": "https://radiant63.ru/"
+   }
+  },
+  {
+   "id": 962938482,
+   "osmType": "way",
+   "points": [
+    [
+     283.46,
+     441.94
+    ],
+    [
+     296.25,
+     440.31
+    ],
+    [
+     294.92,
+     430.01
+    ],
+    [
+     282.12,
+     431.66
+    ]
+   ],
+   "tags": {
+    "addr:city": "Тольятти",
+    "addr:country": "RU",
+    "addr:housenumber": "63А",
+    "addr:postcode": "445032",
+    "addr:street": "улица Дзержинского",
+    "building": "retail",
+    "name": "Фабрика качества",
+    "payment:coins": "yes",
+    "payment:contactless": "yes",
+    "payment:maestro": "yes",
+    "payment:mastercard": "yes",
+    "payment:notes": "yes",
+    "payment:visa": "yes",
+    "payment:visa_debit": "yes",
+    "payment:visa_electron": "yes",
+    "shop": "butcher"
+   }
+  },
+  {
+   "id": 963215759,
+   "osmType": "way",
+   "points": [
+    [
+     -350.34,
+     287.08
+    ],
+    [
+     -343.83,
+     286.05
+    ],
+    [
+     -344.65,
+     280.38
+    ],
+    [
+     -351.16,
+     281.41
+    ]
+   ],
+   "tags": {
+    "addr:city": "Тольятти",
+    "addr:country": "RU",
+    "addr:housenumber": "3/3",
+    "addr:postcode": "445032",
+    "addr:street": "улица Дзержинского",
+    "drink:beer": "yes",
+    "name": "Dobra Znacka",
+    "shop": "alcohol"
+   }
+  },
+  {
+   "id": 963215760,
+   "osmType": "way",
+   "points": [
+    [
+     -366.01,
+     289.59
+    ],
+    [
+     -358.73,
+     288.44
+    ],
+    [
+     -359.52,
+     282.98
+    ],
+    [
+     -366.8,
+     284.12
+    ]
+   ],
+   "tags": {
+    "addr:city": "Тольятти",
+    "addr:country": "RU",
+    "addr:housenumber": "3/1",
+    "addr:postcode": "445032",
+    "addr:street": "улица Дзержинского",
+    "name": "Testo",
+    "shop": "bakery"
+   }
+  },
+  {
+   "id": 1301693622,
+   "osmType": "way",
+   "points": [
+    [
+     218.98,
+     -177.67
+    ],
+    [
+     225.73,
+     -130.57
+    ],
+    [
+     316.61,
+     -143.4
+    ],
+    [
+     309.86,
+     -190.52
+    ]
+   ],
+   "tags": {
+    "amenity": "school",
+    "name": "СШОР №8 \"Союз\""
+   }
+  },
+  {
+   "id": 1423527678,
+   "osmType": "way",
+   "points": [
+    [
+     208.32,
+     -49.15
+    ],
+    [
+     215.28,
+     -50.3
+    ],
+    [
+     213.65,
+     -60.0
+    ],
+    [
+     206.68,
+     -58.85
+    ]
+   ],
+   "tags": {
+    "shop": "kiosk"
+   }
+  }
+ ],
+ "streetFurniture": [
+  {
+   "id": 6577685305,
+   "osmType": "node",
+   "x": 59.05,
+   "z": 57.65,
+   "tags": {
+    "amenity": "bench"
+   }
+  },
+  {
+   "id": 6577685306,
+   "osmType": "node",
+   "x": 46.02,
+   "z": 59.38,
+   "tags": {
+    "amenity": "bench"
+   }
+  },
+  {
+   "id": 6577685307,
+   "osmType": "node",
+   "x": 75.92,
+   "z": 71.02,
+   "tags": {
+    "amenity": "bench"
+   }
+  },
+  {
+   "id": 6577685308,
+   "osmType": "node",
+   "x": 77.73,
+   "z": 86.06,
+   "tags": {
+    "amenity": "bench"
+   }
+  },
+  {
+   "id": 6577685309,
+   "osmType": "node",
+   "x": 79.95,
+   "z": 20.52,
+   "tags": {
+    "amenity": "bench"
+   }
+  },
+  {
+   "id": 6577685310,
+   "osmType": "node",
+   "x": 75.34,
+   "z": 34.71,
+   "tags": {
+    "amenity": "bench"
+   }
+  },
+  {
+   "id": 6579808837,
+   "osmType": "node",
+   "x": -57.11,
+   "z": 432.3,
+   "tags": {
+    "amenity": "bench",
+    "backrest": "yes"
+   }
+  },
+  {
+   "id": 6579808838,
+   "osmType": "node",
+   "x": -57.87,
+   "z": 427.89,
+   "tags": {
+    "amenity": "bench",
+    "backrest": "yes"
+   }
+  },
+  {
+   "id": 6579808839,
+   "osmType": "node",
+   "x": -61.46,
+   "z": 426.57,
+   "tags": {
+    "amenity": "bench",
+    "backrest": "yes"
+   }
+  },
+  {
+   "id": 6579808840,
+   "osmType": "node",
+   "x": -68.78,
+   "z": 427.62,
+   "tags": {
+    "amenity": "bench"
+   }
+  },
+  {
+   "id": 8832660309,
+   "osmType": "node",
+   "x": -36.61,
+   "z": 442.27,
+   "tags": {
+    "amenity": "bench",
+    "backrest": "yes"
+   }
+  },
+  {
+   "id": 8832660310,
+   "osmType": "node",
+   "x": -30.02,
+   "z": 441.15,
+   "tags": {
+    "amenity": "bench",
+    "backrest": "yes"
+   }
+  }
+ ],
+ "fences": [
+  {
+   "id": 243501425,
+   "osmType": "way",
+   "points": [
+    [
+     248.49,
+     -18.66
+    ],
+    [
+     370.36,
+     -35.81
+    ],
+    [
+     357.16,
+     -128.31
+    ],
+    [
+     235.3,
+     -111.16
+    ]
+   ],
+   "tags": {
+    "amenity": "school",
+    "barrier": "fence",
+    "name": "Средняя общеобразовательная школа №31",
+    "website": "http://mou31.togliatty.rosshkola.ru/"
+   }
+  },
+  {
+   "id": 243658508,
+   "osmType": "way",
+   "points": [
+    [
+     298.6,
+     332.42
+    ],
+    [
+     309.96,
+     405.05
+    ],
+    [
+     433.61,
+     385.99
+    ],
+    [
+     431.87,
+     374.82
+    ],
+    [
+     438.44,
+     373.81
+    ],
+    [
+     428.83,
+     312.33
+    ]
+   ],
+   "tags": {
+    "amenity": "kindergarten",
+    "barrier": "fence",
+    "name": "МБУ детский сад №73 «Дельфин»",
+    "website": "https://chgard73.tgl.net.ru/"
+   }
+  },
+  {
+   "id": 298032212,
+   "osmType": "way",
+   "points": [
+    [
+     225.73,
+     -130.57
+    ],
+    [
+     316.61,
+     -143.4
+    ],
+    [
+     314.91,
+     -155.28
+    ],
+    [
+     309.86,
+     -190.52
+    ],
+    [
+     218.98,
+     -177.67
+    ],
+    [
+     224.89,
+     -136.47
+    ]
+   ],
+   "tags": {
+    "barrier": "fence"
+   }
+  },
+  {
+   "id": 298032214,
+   "osmType": "way",
+   "points": [
+    [
+     214.05,
+     -130.4
+    ],
+    [
+     207.7,
+     -172.88
+    ],
+    [
+     116.9,
+     -159.47
+    ],
+    [
+     123.25,
+     -116.99
+    ],
+    [
+     131.47,
+     -118.2
+    ]
+   ],
+   "tags": {
+    "barrier": "fence"
+   }
+  },
+  {
+   "id": 412279737,
+   "osmType": "way",
+   "points": [
+    [
+     -262.43,
+     268.14
+    ],
+    [
+     -127.63,
+     249.43
+    ],
+    [
+     -133.88,
+     205.04
+    ],
+    [
+     -216.03,
+     216.43
+    ],
+    [
+     -268.86,
+     223.76
+    ]
+   ],
+   "tags": {
+    "barrier": "fence"
+   }
+  },
+  {
+   "id": 412280112,
+   "osmType": "way",
+   "points": [
+    [
+     -117.37,
+     247.32
+    ],
+    [
+     -42.0,
+     236.33
+    ],
+    [
+     -48.42,
+     192.92
+    ],
+    [
+     -51.94,
+     193.44
+    ],
+    [
+     -123.79,
+     203.92
+    ]
+   ],
+   "tags": {
+    "barrier": "fence"
+   }
+  },
+  {
+   "id": 417130881,
+   "osmType": "way",
+   "points": [
+    [
+     279.45,
+     197.79
+    ],
+    [
+     407.85,
+     178.76
+    ],
+    [
+     398.41,
+     115.93
+    ],
+    [
+     392.02,
+     108.16
+    ],
+    [
+     268.74,
+     126.41
+    ]
+   ],
+   "tags": {
+    "barrier": "fence"
+   }
+  },
+  {
+   "id": 699801375,
+   "osmType": "way",
+   "points": [
+    [
+     -113.5,
+     370.53
+    ],
+    [
+     -111.34,
+     384.81
+    ],
+    [
+     -82.17,
+     380.45
+    ],
+    [
+     -78.49,
+     404.73
+    ],
+    [
+     -11.0,
+     394.67
+    ],
+    [
+     -19.25,
+     340.08
+    ],
+    [
+     5.77,
+     311.79
+    ],
+    [
+     2.01,
+     287.08
+    ],
+    [
+     -123.36,
+     305.93
+    ],
+    [
+     -115.09,
+     360.24
+    ]
+   ],
+   "tags": {
+    "barrier": "fence",
+    "fence_type": "metal"
+   }
+  },
+  {
+   "id": 700675549,
+   "osmType": "way",
+   "points": [
+    [
+     336.06,
+     -148.72
+    ],
+    [
+     374.6,
+     -154.79
+    ],
+    [
+     366.96,
+     -202.63
+    ],
+    [
+     359.79,
+     -201.5
+    ],
+    [
+     328.42,
+     -196.56
+    ]
+   ],
+   "tags": {
+    "barrier": "fence",
+    "leisure": "dog_park"
+   }
+  },
+  {
+   "id": 700679053,
+   "osmType": "way",
+   "points": [
+    [
+     29.95,
+     -31.51
+    ],
+    [
+     83.89,
+     -39.11
+    ],
+    [
+     126.99,
+     -45.09
+    ],
+    [
+     119.79,
+     -95.83
+    ],
+    [
+     112.81,
+     -145.01
+    ],
+    [
+     70.97,
+     -139.15
+    ],
+    [
+     68.71,
+     -155.04
+    ],
+    [
+     13.52,
+     -147.31
+    ]
+   ],
+   "tags": {
+    "amenity": "school",
+    "barrier": "fence",
+    "name": "Гимназия № 35",
+    "website": "http://school35.tgl.ru"
+   }
+  },
+  {
+   "id": 700681197,
+   "osmType": "way",
+   "points": [
+    [
+     -37.28,
+     239.78
+    ],
+    [
+     -46.59,
+     179.02
+    ],
+    [
+     -47.06,
+     175.96
+    ],
+    [
+     -84.36,
+     181.6
+    ],
+    [
+     -89.54,
+     147.79
+    ],
+    [
+     -46.35,
+     141.26
+    ],
+    [
+     42.3,
+     127.87
+    ],
+    [
+     49.82,
+     176.93
+    ],
+    [
+     57.26,
+     225.49
+    ],
+    [
+     9.65,
+     232.69
+    ]
+   ],
+   "tags": {
+    "amenity": "school",
+    "barrier": "fence",
+    "name": "Школа № 45",
+    "website": "https://school45.tgl.net.ru/"
+   }
+  },
+  {
+   "id": 720598118,
+   "osmType": "way",
+   "points": [
+    [
+     -77.03,
+     -285.34
+    ],
+    [
+     -64.85,
+     -203.36
+    ],
+    [
+     45.55,
+     -219.52
+    ],
+    [
+     33.37,
+     -301.52
+    ]
+   ],
+   "tags": {
+    "amenity": "kindergarten",
+    "barrier": "fence",
+    "name": "Детский сад № 66 «Матрешка»",
+    "website": "http://pdlada.ru/"
+   }
+  },
+  {
+   "id": 720599130,
+   "osmType": "way",
+   "points": [
+    [
+     112.46,
+     -313.84
+    ],
+    [
+     123.52,
+     -236.08
+    ],
+    [
+     233.18,
+     -251.45
+    ],
+    [
+     222.11,
+     -329.23
+    ]
+   ],
+   "tags": {
+    "amenity": "kindergarten",
+    "barrier": "fence",
+    "name": "Детский сад № 64 «Журавлёнок»",
+    "website": "http://мбу64тольятти.росшкола.рф/"
+   }
+  },
+  {
+   "id": 729982325,
+   "osmType": "way",
+   "points": [
+    [
+     -274.18,
+     201.11
+    ],
+    [
+     -158.84,
+     184.86
+    ],
+    [
+     -173.64,
+     81.25
+    ],
+    [
+     -288.98,
+     97.53
+    ]
+   ],
+   "tags": {
+    "amenity": "school",
+    "barrier": "fence",
+    "name": "Гимназия №38",
+    "website": "http://гимназия38.рф/"
+   }
+  },
+  {
+   "id": 730015410,
+   "osmType": "way",
+   "points": [
+    [
+     -229.01,
+     417.96
+    ],
+    [
+     -280.29,
+     425.09
+    ],
+    [
+     -281.53,
+     416.27
+    ],
+    [
+     -298.48,
+     418.62
+    ],
+    [
+     -302.96,
+     386.77
+    ],
+    [
+     -314.05,
+     388.31
+    ],
+    [
+     -320.77,
+     340.52
+    ],
+    [
+     -218.36,
+     326.3
+    ],
+    [
+     -214.26,
+     355.46
+    ],
+    [
+     -221.65,
+     367.54
+    ],
+    [
+     -215.48,
+     411.22
+    ],
+    [
+     -229.68,
+     413.2
+    ]
+   ],
+   "tags": {
+    "amenity": "kindergarten",
+    "barrier": "fence",
+    "name": "Детский сад №82 \"Богатырь\""
+   }
+  },
+  {
+   "id": 730029318,
+   "osmType": "way",
+   "points": [
+    [
+     88.78,
+     364.58
+    ],
+    [
+     76.13,
+     278.31
+    ],
+    [
+     175.46,
+     263.96
+    ],
+    [
+     182.53,
+     312.26
+    ],
+    [
+     174.59,
+     313.4
+    ],
+    [
+     182.83,
+     369.6
+    ],
+    [
+     136.65,
+     376.29
+    ],
+    [
+     133.98,
+     358.06
+    ]
+   ],
+   "tags": {
+    "amenity": "school",
+    "barrier": "fence",
+    "name": "ЧОУ школа \"Радиант\"",
+    "website": "https://radiant63.ru/"
+   }
+  }
+ ],
+ "recreation": [
+  {
+   "id": 412278474,
+   "osmType": "way",
+   "points": [
+    [
+     -78.62,
+     -54.76
+    ],
+    [
+     -21.09,
+     -63.14
+    ],
+    [
+     -29.18,
+     -118.0
+    ],
+    [
+     -86.73,
+     -109.62
+    ]
+   ],
+   "tags": {
+    "leisure": "playground"
+   }
+  },
+  {
+   "id": 412535269,
+   "osmType": "way",
+   "points": [
+    [
+     -110.31,
+     238.18
+    ],
+    [
+     -51.02,
+     229.98
+    ],
+    [
+     -55.28,
+     199.6
+    ],
+    [
+     -114.57,
+     207.79
+    ]
+   ],
+   "tags": {
+    "leisure": "pitch",
+    "sport": "basketball"
+   }
+  },
+  {
+   "id": 417141395,
+   "osmType": "way",
+   "points": [
+    [
+     -44.56,
+     439.24
+    ],
+    [
+     -33.41,
+     437.56
+    ],
+    [
+     -36.63,
+     416.33
+    ],
+    [
+     -42.66,
+     417.24
+    ],
+    [
+     -47.78,
+     418.0
+    ]
+   ],
+   "tags": {
+    "leisure": "pitch",
+    "lit": "no",
+    "sport": "basketball",
+    "surface": "sand"
+   }
+  },
+  {
+   "id": 699793895,
+   "osmType": "way",
+   "points": [
+    [
+     49.81,
+     89.69
+    ],
+    [
+     62.77,
+     75.94
+    ],
+    [
+     60.83,
+     64.23
+    ],
+    [
+     60.31,
+     61.08
+    ],
+    [
+     42.81,
+     63.93
+    ],
+    [
+     44.88,
+     76.43
+    ],
+    [
+     47.55,
+     75.99
+    ]
+   ],
+   "tags": {
+    "leisure": "playground"
+   }
+  },
+  {
+   "id": 699795287,
+   "osmType": "way",
+   "points": [
+    [
+     -239.25,
+     261.64
+    ],
+    [
+     -222.05,
+     259.12
+    ],
+    [
+     -226.82,
+     227.13
+    ],
+    [
+     -244.02,
+     229.65
+    ]
+   ],
+   "tags": {
+    "leisure": "pitch",
+    "sport": "basketball",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "id": 699795288,
+   "osmType": "way",
+   "points": [
+    [
+     -259.32,
+     264.67
+    ],
+    [
+     -242.13,
+     262.06
+    ],
+    [
+     -247.03,
+     230.09
+    ],
+    [
+     -264.23,
+     232.7
+    ]
+   ],
+   "tags": {
+    "leisure": "pitch",
+    "sport": "soccer",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "id": 700674585,
+   "osmType": "way",
+   "points": [
+    [
+     146.46,
+     -129.42
+    ],
+    [
+     191.35,
+     -135.75
+    ],
+    [
+     193.84,
+     -136.9
+    ],
+    [
+     195.53,
+     -139.46
+    ],
+    [
+     195.97,
+     -142.81
+    ],
+    [
+     193.66,
+     -158.67
+    ],
+    [
+     192.24,
+     -160.7
+    ],
+    [
+     189.58,
+     -162.55
+    ],
+    [
+     186.92,
+     -163.07
+    ],
+    [
+     143.62,
+     -156.74
+    ],
+    [
+     140.96,
+     -155.06
+    ],
+    [
+     139.09,
+     -152.33
+    ],
+    [
+     137.76,
+     -149.51
+    ],
+    [
+     140.34,
+     -134.26
+    ],
+    [
+     141.58,
+     -132.06
+    ],
+    [
+     143.8,
+     -130.38
+    ]
+   ],
+   "tags": {
+    "leisure": "pitch",
+    "sport": "basketball"
+   }
+  },
+  {
+   "id": 700681434,
+   "osmType": "way",
+   "points": [
+    [
+     118.34,
+     73.8
+    ],
+    [
+     126.5,
+     72.54
+    ],
+    [
+     123.76,
+     54.97
+    ],
+    [
+     115.61,
+     56.23
+    ]
+   ],
+   "tags": {
+    "leisure": "playground"
+   }
+  },
+  {
+   "id": 954324217,
+   "osmType": "way",
+   "points": [
+    [
+     75.21,
+     409.34
+    ],
+    [
+     50.79,
+     413.28
+    ],
+    [
+     48.05,
+     396.57
+    ],
+    [
+     72.49,
+     392.63
+    ]
+   ],
+   "tags": {
+    "access": "yes",
+    "leisure": "pitch",
+    "lit": "no",
+    "sport": "basketball"
+   }
+  },
+  {
+   "id": 962891606,
+   "osmType": "way",
+   "points": [
+    [
+     -23.81,
+     84.78
+    ],
+    [
+     -9.83,
+     82.73
+    ],
+    [
+     -12.81,
+     62.57
+    ],
+    [
+     -26.78,
+     64.61
+    ]
+   ],
+   "tags": {
+    "leisure": "playground"
+   }
+  },
+  {
+   "id": 963033193,
+   "osmType": "way",
+   "points": [
+    [
+     -149.46,
+     411.11
+    ],
+    [
+     -156.65,
+     413.37
+    ],
+    [
+     -157.45,
+     407.11
+    ],
+    [
+     -149.64,
+     405.52
+    ]
+   ],
+   "tags": {
+    "leisure": "playground"
+   }
+  },
+  {
+   "id": 1386133445,
+   "osmType": "way",
+   "points": [
+    [
+     469.28,
+     342.98
+    ],
+    [
+     466.57,
+     324.55
+    ],
+    [
+     454.18,
+     326.34
+    ],
+    [
+     456.88,
+     344.77
+    ]
+   ],
+   "tags": {
+    "leisure": "playground"
+   }
+  },
+  {
+   "id": 9724214,
+   "osmType": "relation",
+   "points": [
+    [
+     -21.81,
+     441.5
+    ],
+    [
+     -1.53,
+     438.47
+    ],
+    [
+     -5.22,
+     414.11
+    ]
+   ],
+   "tags": {
+    "leisure": "playground",
+    "type": "multipolygon"
+   }
+  }
+ ],
+ "parking": [
+  {
+   "id": 148216735,
+   "osmType": "way",
+   "points": [
+    [
+     461.83,
+     -218.98
+    ],
+    [
+     479.13,
+     -221.54
+    ],
+    [
+     458.46,
+     -359.81
+    ],
+    [
+     441.16,
+     -357.25
+    ]
+   ],
+   "tags": {
+    "amenity": "parking",
+    "parking": "surface",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "id": 407724597,
+   "osmType": "way",
+   "points": [
+    [
+     507.05,
+     -35.26
+    ],
+    [
+     494.46,
+     -33.36
+    ],
+    [
+     514.8,
+     99.66
+    ],
+    [
+     527.39,
+     97.76
+    ]
+   ],
+   "tags": {
+    "amenity": "parking",
+    "parking": "surface",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "id": 412391435,
+   "osmType": "way",
+   "points": [
+    [
+     161.38,
+     33.94
+    ],
+    [
+     189.75,
+     30.33
+    ],
+    [
+     192.51,
+     51.72
+    ],
+    [
+     164.14,
+     55.32
+    ]
+   ],
+   "tags": {
+    "amenity": "parking"
+   }
+  },
+  {
+   "id": 417138897,
+   "osmType": "way",
+   "points": [
+    [
+     -150.69,
+     471.27
+    ],
+    [
+     -150.96,
+     469.34
+    ],
+    [
+     -153.07,
+     454.71
+    ],
+    [
+     -127.82,
+     451.13
+    ],
+    [
+     -125.44,
+     467.68
+    ]
+   ],
+   "tags": {
+    "access": "yes",
+    "amenity": "parking",
+    "fee": "no",
+    "parking": "surface"
+   }
+  },
+  {
+   "id": 417138899,
+   "osmType": "way",
+   "points": [
+    [
+     -65.69,
+     462.04
+    ],
+    [
+     -67.11,
+     452.66
+    ],
+    [
+     -74.11,
+     453.71
+    ],
+    [
+     -72.69,
+     463.09
+    ]
+   ],
+   "tags": {
+    "access": "yes",
+    "amenity": "parking",
+    "fee": "no",
+    "parking": "lane"
+   }
+  },
+  {
+   "id": 429063338,
+   "osmType": "way",
+   "points": [
+    [
+     -16.11,
+     -391.73
+    ],
+    [
+     18.7,
+     -396.82
+    ],
+    [
+     16.2,
+     -413.68
+    ],
+    [
+     -18.61,
+     -408.58
+    ]
+   ],
+   "tags": {
+    "amenity": "parking"
+   }
+  },
+  {
+   "id": 429070162,
+   "osmType": "way",
+   "points": [
+    [
+     532.04,
+     473.53
+    ],
+    [
+     458.1,
+     484.03
+    ],
+    [
+     457.75,
+     481.55
+    ],
+    [
+     347.42,
+     497.18
+    ],
+    [
+     343.71,
+     471.32
+    ],
+    [
+     527.97,
+     445.19
+    ]
+   ],
+   "tags": {
+    "amenity": "parking"
+   }
+  },
+  {
+   "id": 429075802,
+   "osmType": "way",
+   "points": [
+    [
+     -312.97,
+     -332.64
+    ],
+    [
+     -296.12,
+     -334.96
+    ],
+    [
+     -293.45,
+     -315.89
+    ],
+    [
+     -310.06,
+     -313.59
+    ]
+   ],
+   "tags": {
+    "amenity": "parking"
+   }
+  },
+  {
+   "id": 429075804,
+   "osmType": "way",
+   "points": [
+    [
+     -359.52,
+     -223.13
+    ],
+    [
+     -357.24,
+     -205.08
+    ],
+    [
+     -324.08,
+     -209.23
+    ],
+    [
+     -326.37,
+     -227.27
+    ]
+   ],
+   "tags": {
+    "amenity": "parking"
+   }
+  },
+  {
+   "id": 429075806,
+   "osmType": "way",
+   "points": [
+    [
+     -319.2,
+     -91.88
+    ],
+    [
+     -317.61,
+     -80.24
+    ],
+    [
+     -322.02,
+     -70.89
+    ],
+    [
+     -329.33,
+     -69.89
+    ],
+    [
+     -327.95,
+     -59.9
+    ],
+    [
+     -330.99,
+     -59.51
+    ],
+    [
+     -329.49,
+     -48.09
+    ],
+    [
+     -336.97,
+     -47.07
+    ],
+    [
+     -341.62,
+     -81.98
+    ],
+    [
+     -342.69,
+     -88.69
+    ]
+   ],
+   "tags": {
+    "amenity": "parking"
+   }
+  },
+  {
+   "id": 429075809,
+   "osmType": "way",
+   "points": [
+    [
+     -327.83,
+     314.77
+    ],
+    [
+     -309.73,
+     312.43
+    ],
+    [
+     -308.32,
+     323.2
+    ],
+    [
+     -307.61,
+     328.54
+    ],
+    [
+     -325.66,
+     331.2
+    ]
+   ],
+   "tags": {
+    "amenity": "parking"
+   }
+  },
+  {
+   "id": 429075919,
+   "osmType": "way",
+   "points": [
+    [
+     -412.71,
+     177.96
+    ],
+    [
+     -401.1,
+     176.28
+    ],
+    [
+     -396.85,
+     205.24
+    ],
+    [
+     -381.08,
+     312.75
+    ],
+    [
+     -392.75,
+     314.43
+    ]
+   ],
+   "tags": {
+    "amenity": "parking"
+   }
+  },
+  {
+   "id": 699800195,
+   "osmType": "way",
+   "points": [
+    [
+     -48.05,
+     -155.1
+    ],
+    [
+     -16.67,
+     -159.64
+    ],
+    [
+     -22.13,
+     -196.95
+    ],
+    [
+     -53.51,
+     -192.42
+    ]
+   ],
+   "tags": {
+    "amenity": "parking",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "id": 700666025,
+   "osmType": "way",
+   "points": [
+    [
+     -154.44,
+     513.14
+    ],
+    [
+     -130.25,
+     509.82
+    ],
+    [
+     -112.65,
+     507.15
+    ],
+    [
+     -114.39,
+     495.08
+    ],
+    [
+     -116.07,
+     483.48
+    ],
+    [
+     -123.03,
+     484.48
+    ],
+    [
+     -148.31,
+     488.06
+    ],
+    [
+     -157.71,
+     489.42
+    ],
+    [
+     -156.13,
+     500.84
+    ]
+   ],
+   "tags": {
+    "access": "yes",
+    "amenity": "parking",
+    "fee": "no",
+    "parking": "surface"
+   }
+  },
+  {
+   "id": 700691183,
+   "osmType": "way",
+   "points": [
+    [
+     -127.39,
+     406.56
+    ],
+    [
+     -130.76,
+     383.9
+    ],
+    [
+     -119.34,
+     382.28
+    ],
+    [
+     -117.74,
+     393.18
+    ],
+    [
+     -121.69,
+     398.19
+    ]
+   ],
+   "tags": {
+    "access": "yes",
+    "amenity": "parking",
+    "fee": "no",
+    "parking": "street_side"
+   }
+  },
+  {
+   "id": 832538799,
+   "osmType": "way",
+   "points": [
+    [
+     432.57,
+     -410.92
+    ],
+    [
+     453.24,
+     -414.01
+    ],
+    [
+     443.53,
+     -478.09
+    ],
+    [
+     422.87,
+     -474.99
+    ]
+   ],
+   "tags": {
+    "access": "yes",
+    "amenity": "parking",
+    "fee": "no",
+    "parking": "surface",
+    "surface": "asphalt"
+   }
+  },
+  {
+   "id": 1383293724,
+   "osmType": "way",
+   "points": [
+    [
+     174.49,
+     -434.31
+    ],
+    [
+     210.68,
+     -439.6
+    ],
+    [
+     213.1,
+     -423.24
+    ],
+    [
+     176.9,
+     -417.96
+    ],
+    [
+     175.7,
+     -426.13
+    ]
+   ],
+   "tags": {
+    "amenity": "parking"
+   }
+  }
  ]
 }
