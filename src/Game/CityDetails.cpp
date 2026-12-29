@@ -335,6 +335,65 @@ Assembly Offset(const Assembly& wall, float x, float y, float z)
     return {wall.objects, wall.box, XMMatrixTranslation(x, y, z)*wall.placement, wall.bounds};
 }
 
+// Кулибина, 6А: ритм остекления и торговый первый этаж по фотографиям.
+// Расстановка торговых входов приблизительная: их точные координаты неизвестны.
+void Kulibina6AWall(const Assembly& wall, size_t edge, float length, float height)
+{
+    constexpr XMFLOAT4 kFrame {0.78f, 0.80f, 0.78f, 1};
+    constexpr XMFLOAT4 kGlass {0.20f, 0.30f, 0.36f, 1};
+    constexpr XMFLOAT4 kBrickShadow {0.30f, 0.055f, 0.03f, 1};
+    constexpr XMFLOAT4 kShopWall {0.67f, 0.67f, 0.63f, 1};
+    if (edge == 3 || edge == 7) {
+        wall.Part({length, 3, 0.16f}, {0, 1.5f, 0},
+                  {0.52f, 0.085f, 0.038f, 1}, 3600, Surface::kUtility);
+        return;
+    }
+    wall.Part({length, 0.18f, 0.28f}, {0, height, 0}, kBrickShadow, kFacadeRange);
+    if (length < 8) return;
+    // Углублённые вертикальные участки разделяют группы широких лоджий.
+    const int groups = (std::max)(1, int(std::round(length / 15.f)));
+    const float span = length / groups;
+    for (int group = 0; group < groups; ++group) {
+        const float center = -length/2 + (group + 0.5f)*span;
+        const float divider = center - span*0.39f;
+        wall.Part({(std::min)(1.1f, span*0.12f), height-3, 0.12f},
+                  {divider, (height+3)/2, -0.08f}, kBrickShadow, kFacadeRange);
+        for (int floor = 1; floor < int(height/3); ++floor) {
+            for (float side : {-1.f, 1.f}) {
+                const float x = center + side*span*0.19f;
+                const float width = (std::min)(3.1f, span*0.34f);
+                const float y = floor*3.f + 1.72f;
+                wall.Part({width, 1.53f, 0.08f}, {x, y, -0.12f},
+                          kGlass, kFacadeRange, Surface::kRibbonGlass);
+                for (int bar = -2; bar <= 2; ++bar)
+                    wall.Part({0.055f, 1.60f, 0.08f}, {x+bar*width/4, y, -0.18f},
+                              kFrame, kWindowRange);
+                for (float v : {-0.80f, 0.80f})
+                    wall.Part({width+0.08f, 0.07f, 0.16f}, {x, y+v, -0.17f},
+                              kFrame, kWindowRange);
+            }
+        }
+        // Витрины и входы обозначают торговые помещения без вымышленных названий.
+        wall.Part({span*0.87f, 2.85f, 0.10f}, {center, 1.425f, -0.12f},
+                  kShopWall, kFacadeRange);
+        AddEntrance(wall, center, true);
+        for (float side : {-1.f, 1.f}) {
+            const float x = center + side*span*0.34f;
+            const float width = (std::min)(2.4f, span*0.20f);
+            wall.Part({width, 1.7f, 0.08f}, {x, 1.55f, -0.21f},
+                      kGlass, kFacadeRange, Surface::kRibbonGlass);
+            wall.Part({width+0.1f, 0.08f, 0.14f}, {x, 0.67f, -0.23f},
+                      kFrame, kWindowRange);
+        }
+        wall.Part({(std::min)(4.8f, span*0.5f), 0.48f, 0.12f},
+                  {center, 2.80f, -0.23f},
+                  group % 2 ? XMFLOAT4{0.20f, 0.27f, 0.28f, 1}
+                            : XMFLOAT4{0.55f, 0.045f, 0.035f, 1}, kFacadeRange);
+        wall.Part({(std::min)(5.0f, span*0.6f), 0.06f, 1.25f},
+                  {center, 0.03f, -0.70f}, kPlinth, kFacadeRange, Surface::kUtility);
+    }
+}
+
 constexpr XMFLOAT4 kEnamel {0.78f, 0.81f, 0.84f, 1};
 constexpr XMFLOAT4 kBlue {0.012f, 0.055f, 0.23f, 1};
 constexpr XMFLOAT4 kBrickRed {0.44f, 0.095f, 0.058f, 1};
@@ -630,6 +689,10 @@ bool Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
             XMMatrixTranslation((a.x + b.x) / 2, 0, (a.y + b.y) / 2), bounds, !school && !mall };
         if (building.id == 412277092) {
             Kulibina2AWall(wall, i, length, height);
+            continue;
+        }
+        if (building.id == 1764948 && ring.size() == 8) {
+            Kulibina6AWall(wall, i, length, height);
             continue;
         }
         if ((school && i == 9) || (mall && (i == 4 || i == 2)) ||

@@ -976,6 +976,8 @@ bool Game::BuildCityScene(dsim::CityBlock& block)
             surface = pavilion ? Surface::kBrickShop : Surface::kBrick;
             color = {0.58f, 0.56f, 0.51f, 1};
         }
+        if (building.id == 1764948)
+            color = {0.42f, 0.16f, 0.08f, 1}; // отдельная красная кирпичная палитра 6А
         if (building.id == 412277092) {
             surface = Surface::kTower;
             color = {0.76f, 0.75f, 0.69f, 1};

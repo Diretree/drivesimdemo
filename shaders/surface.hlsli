@@ -457,6 +457,9 @@ SurfaceData ReadSurface(VertexOutput input)
             float2 du = ddx(uv) / scale, dv = ddy(uv) / scale;
             float2 arm = wallArm.SampleGrad(wallSampler, coords, du, dv).rg;
             float3 wall = wallColor.SampleGrad(wallSampler, coords, du, dv).rgb * arm.r;
+            // Красный кирпич Кулибина, 6А; ARM и нормали исходного PBR-слоя сохраняются.
+            if (kind == 15 && input.color.r == 0.42f && input.color.g == 0.16f && !base)
+                wall *= float3(1.05f, 0.31f, 0.17f);
             float2 slope = wallNormal.SampleGrad(wallSampler, coords, du, dv).rg * 2 - 1;
             if (layer == 0) {
                 wall *= color / 0.62f * (1 + (seed - 0.5f) * 0.09f);
