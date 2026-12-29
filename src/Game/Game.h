@@ -179,17 +179,26 @@ struct DrawStats
     uint32_t occludedInstances = 0;
 };
 
-// b1 в lighting.frag.hlsl: фонари, ближний свет и тень под кузовом.
+struct FacadeProbe
+{
+    DirectX::XMFLOAT4 wall; // центр XZ, полудлина, высота источника
+    DirectX::XMFLOAT4 front; // наружная нормаль XZ, вынос стекла, высота стены
+};
+using FacadeProbes = std::array<FacadeProbe, 4>;
+
+// b1 в street-lights.hlsli
 struct StreetLights
 {
     std::array<DirectX::XMFLOAT4, 8> lamps;
+    std::array<DirectX::XMFLOAT4, 8> lampAxes;
+    FacadeProbes facades;
     DirectX::XMFLOAT4 headlightCenter; // между фарами, w — яркость
     DirectX::XMFLOAT4 forward;
     DirectX::XMFLOAT4 right;
     DirectX::XMFLOAT4 underbody; // центр днища, w — штатный клиренс
     DirectX::XMFLOAT4 footprint; // полуширина, полудлина, половины колеи и базы
 };
-static_assert(sizeof(StreetLights) == 13 * 16);
+static_assert(sizeof(StreetLights) == 29 * 16);
 
 class Game : public dsim::App
 {
@@ -218,6 +227,7 @@ private:
                           const std::vector<const dsim::Mesh*>& roads);
     bool AddCrossing(const dsim::Mesh* box, float roadY);
     void UpdateStreetLights(const FrameConstants& frame);
+    void AddStreetLamp(const dsim::Mesh* box, const DirectX::XMMATRIX& placement);
     // Демо-сцена M2–M7: земля 200×200, кубы, сферы, куб из файла .dsmesh.
     bool BuildDemoScene();
     // Загружает меш на GPU, запоминает в meshes_, возвращает указатель.
@@ -282,6 +292,11 @@ private:
     dsim::gfx::PixelShader lightingPixelShader_;
     dsim::gfx::PixelShader environmentShader_;
     dsim::ComPtr<ID3D11ShaderResourceView> environmentView_;
+    FacadeProbes facades_ {};
+    dsim::ComPtr<ID3D11ShaderResourceView> facadeView_;
+    std::array<dsim::ComPtr<ID3D11RenderTargetView>, 6 * std::tuple_size_v<FacadeProbes>> facadeFaces_;
+    DirectX::XMFLOAT3 facadeSun_ {};
+    float facadePower_ = -1, facadeWetness_ = -1, facadeStorm_ = -1;
     std::array<dsim::ComPtr<ID3D11RenderTargetView>, 6> environmentFaces_;
     dsim::ComPtr<ID3D11DepthStencilView> environmentDepth_;
     UINT nextFace_ = 0;
@@ -334,7 +349,8 @@ private:
     dsim::gfx::Texture plateTexture_;
     dsim::gfx::ConstantBuffer frameConstants_;  // b0: камера, режим и свет
     dsim::gfx::ConstantBuffer streetLightBuffer_;
-    std::vector<DirectX::XMFLOAT3> lamps_;
+    struct StreetLamp { DirectX::XMFLOAT3 position; DirectX::XMFLOAT4 axis; };
+    std::vector<StreetLamp> lamps_;
     dsim::ComPtr<ID3D11Buffer> instanceBuffer_;
     // Непрерывные участки renderObjects_ с общей границей переключения LOD.
     struct DetailGroup

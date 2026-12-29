@@ -2,6 +2,7 @@
 #include "mesh.hlsli"
 #include "sky.hlsli"
 #include "volume.hlsli"
+#include "street-lights.hlsli"
 
 Texture2DArray<float> shadowMap : register(t1);
 SamplerComparisonState shadowSampler : register(s1);
@@ -10,6 +11,7 @@ Texture2D<float> depthBuffer : register(t5);
 Texture2D<float4> albedoBuffer : register(t8);
 Texture2D<float4> materialBuffer : register(t9);
 TextureCube<float4> carEnvironment : register(t11);
+TextureCubeArray<float4> facadeEnvironment : register(t32);
 Texture2D<float> shadowHistoryDepth : register(t6);
 Texture2D<float> shadowHistoryVisibility : register(t7);
 Texture2D<float> shadowReactiveMask : register(t12);
@@ -23,16 +25,6 @@ cbuffer ShadowHistoryConstants : register(b2)
     float shadowHistoryFeedback;
     float shadowHistoryPadding;
     float4 shadowCarSphere;
-};
-
-cbuffer StreetLights : register(b1)
-{
-    float4 lamps[8]; // xyz — положение, w — яркость с учётом времени суток и дальности
-    float4 headlightCenter;
-    float4 carForward;
-    float4 carRight;
-    float4 underbody;
-    float4 footprint;
 };
 
 // Экранное затенение не видит днище за бампером. В системе кузова
@@ -82,11 +74,92 @@ bool IsWindow(float marker)
     return marker > .50f && marker < .54f;
 }
 
-// Оцениваем отсвет видимых окон по G-buffer. Учитываем обе стороны
-// переноса света: стена за окном и обратная сторона откоса его не получают.
+float2 FacadeCoordinates(FacadeProbe probe, float3 position)
+{
+    float2 d = position.xz-probe.wall.xy;
+    float2 n = probe.front.xy;
+    return float2(dot(d,float2(-n.y,n.x)),dot(d,n));
+}
+
+float3 FacadeReflection(float3 position, float3 normal, float3 ray, float rough, float3 fallback)
+{
+    [loop]
+    for (int i=0; i<4; ++i) {
+        FacadeProbe probe = facades[i];
+        float2 local = FacadeCoordinates(probe,position);
+        float2 n = probe.front.xy;
+        if (probe.wall.z <= 0 || abs(local.x) > probe.wall.z || abs(local.y) > (i==0 ? 2.3f : 1.2f) ||
+            dot(normal.xz,n) < .94f || position.y > probe.front.w+1) continue;
+
+        // AABB охватывает фасад, дорогу и противоположный тротуар.
+        float2 center = probe.wall.xy + n*15;
+        float2 extent = abs(n.yx)*(probe.wall.z+6) + abs(n)*17;
+        float3 lo = float3(center.x-extent.x,0,center.y-extent.y);
+        float3 hi = float3(center.x+extent.x,22,center.y+extent.y);
+        float3 positive = step(0,ray);
+        float3 distance = (lerp(lo,hi,positive)-position) * (positive*2-1) / max(abs(ray),1e-5f);
+        float t = min(distance.x,min(distance.y,distance.z));
+        float3 eye = float3(probe.wall.x,probe.wall.w,probe.wall.y)+float3(n.x,0,n.y)*3;
+        float3 corrected = position + ray*max(t,0) - eye;
+        return facadeEnvironment.SampleLevel(environmentSampler,float4(corrected,i),rough*8).rgb;
+    }
+    return fallback;
+}
+
+// Группируем соседние секции первого этажа в отрезки по 3 м.
+// Яркость берём с видимого стекла после расчёта штор и переплётов.
+float LineSpill(FacadeProbe probe, float2 local, float2 size, float3 position, float3 normal)
+{
+    float2 n = probe.front.xy;
+    float2 tangent = float2(-n.y,n.x);
+    float strength = 0;
+    float group = floor(local.x/3)*3 + 1.5f;
+    [loop]
+    for (int j=-2; j<=2; ++j) {
+        float start = max(group+3*j-1.5f,-probe.wall.z);
+        float end = min(group+3*j+1.5f,probe.wall.z);
+        if (end <= start) continue;
+        float2 pointXZ = probe.wall.xy+tangent*clamp(local.x,start,end)+n*(probe.front.z+.12f);
+        float3 delta = float3(pointXZ.x,probe.wall.w,pointXZ.y)-position;
+        float d2 = max(dot(delta,delta),.01f);
+        float facing = dot(normal,delta);
+        if (facing <= 0 || d2 >= 20.25f) continue;
+        float emission = 0;
+        [unroll]
+        for (int k=0; k<4; ++k) {
+            float2 xz = probe.wall.xy + tangent*lerp(start,end,(k+.5f)*.25f) + n*probe.front.z;
+            float3 source = float3(xz.x,probe.wall.w + (k%2==0 ? -.21f : .21f),xz.y);
+            float4 p = mul(float4(source,1),viewProj);
+            if (p.w <= 0 || any(abs(p.xy) >= p.w)) continue;
+            int3 pixel = int3((p.xy/p.w*float2(.5f,-.5f)+.5f)*size,0);
+            float4 glass = normalBuffer.Load(pixel);
+            if (!IsWindow(glass.a) || dot(glass.xz,n) < .94f) continue;
+            float4 hit = mul(float4(p.xy/p.w,depthBuffer.Load(pixel),1),invViewProj);
+            if (abs(1/hit.w-p.w) < .25f) emission += albedoBuffer.Load(pixel).a;
+        }
+        strength += emission*.25f*facing*rsqrt(d2)*(1-smoothstep(.25f,20.25f,d2))/(1+.28f*d2);
+    }
+    return strength;
+}
+
 float3 WindowSpill(float2 uv, float2 size, float3 position, float3 normal, float viewDepth)
 {
     float strength = 0;
+    float fade = 1-smoothstep(60,78,viewDepth);
+    [loop]
+    for (int j=0; j<4; ++j) {
+        FacadeProbe probe = facades[j];
+        float2 local = FacadeCoordinates(probe,position);
+        // Остекление входа гимназии выступает из плоскости классов.
+        if (j==0 && abs(local.x+6)<6) {
+            probe.front.z = 1.93f;
+            probe.wall.w = 2.26f;
+            if (local.y < 1.81f) continue;
+        }
+        if (probe.wall.z <= 0 || abs(local.x) > probe.wall.z || local.y < 0 ||
+            local.y > 4.5f+probe.front.z || abs(position.y-probe.wall.w) > 4.5f) continue;
+        strength += LineSpill(probe,local,size,position,normal)*5;
+    }
     float2 scale = .5f * length(float3(viewProj._12,viewProj._22,viewProj._32))
                  * float2(size.y/size.x,1) / max(viewDepth,1);
     static const float2 offsets[7] = {
@@ -103,14 +176,18 @@ float3 WindowSpill(float2 uv, float2 size, float3 position, float3 normal, float
         float4 world = mul(clip, invViewProj);
         float3 delta = world.xyz/world.w-position;
         float d2 = max(dot(delta,delta),.01f);
-        float facing = saturate(dot(normal,delta)*rsqrt(d2));
-        float front = smoothstep(-.04f,.16f,-dot(source.xyz,delta));
+        float facing = dot(normal,delta)*rsqrt(d2);
+        if (facing <= 0 || dot(source.xyz,delta) >= 0) continue;
+        float front = smoothstep(0,.16f,-dot(source.xyz,delta));
         strength += albedoBuffer.Load(coord).a * facing * front * (1-smoothstep(.25f,12.25f,d2));
     }
-    return float3(1,.57f,.27f)*(.095f*strength*(1-smoothstep(35,52,viewDepth)));
+    return float3(1,.57f,.27f)*(.095f*strength*fade);
 }
 
-float3 LocalLight(float3 position, float3 normal, float3 ray, float gloss, float3 view,
+float ContactVisibility(float4 origin, float3 worldPosition, float3 normal, float2 size,
+                        float3 segment, float thickness, float fade);
+
+float3 LocalLight(float3 position, float3 normal, float3 ray, float gloss, float3 view, float2 size,
                   out float3 highlights)
 {
     highlights = 0;
@@ -125,9 +202,14 @@ float3 LocalLight(float3 position, float3 normal, float3 ray, float gloss, float
         float3 delta = lamps[i].xyz - position;
         float d2 = max(dot(delta, delta), 1);
         float3 direction = delta * rsqrt(d2);
-        float falloff = 1-smoothstep(81,289,d2);
-        float cone = smoothstep(.34f,.78f,direction.y);
-        const float strength = lamps[i].w * cone * falloff * 44 / d2;
+        float strength = LampStrength(i,direction,d2);
+        // При обмене местами двух ближайших фонарей затеняем оба.
+        [branch]
+        if (i < 2 && strength > .001f && pathLength < 24 && dot(direction,normal) > 0) {
+            float fade = .72f*(1-smoothstep(12,24,pathLength))*smoothstep(.001f,.05f,strength);
+            strength *= ContactVisibility(mul(float4(position,1),viewProj),position,normal,size,
+                                          direction*.96f,.24f,fade);
+        }
         // Ближайшая к светильнику точка видимого отрезка луча в дымке.
         if (mist > 0) {
             float3 miss = delta - view*clamp(dot(delta,view),0,pathLength);
@@ -141,9 +223,8 @@ float3 LocalLight(float3 position, float3 normal, float3 ray, float gloss, float
             reflection += strength * exp((saturate(dot(ray, direction)) - 1) / width);
         }
     }
-    const float3 warm = float3(1,.53f,.24f); // около 3300 К, линейный RGB
-    highlights = warm * (reflection*10*gloss + .085f*mist*haze);
-    return illumination * warm;
+    highlights = kLampColor * (reflection*10*gloss + .085f*mist*haze);
+    return illumination * kLampColor;
 }
 
 // Фиксированный диск Фогеля: радиус sqrt((i + 0.5) / 9), шаг 137,508°.
@@ -214,10 +295,10 @@ float SunVisibility(float3 worldPosition, float viewDepth, float3 normal)
 
 // Короткий луч в метрах. Сравниваем линейную глубину и отбрасываем
 // попадания в собственную касательную плоскость при округлении до пикселя.
-float ContactVisibility(float4 origin, float3 worldPosition, float3 normal, float2 size)
+float ContactVisibility(float4 origin, float3 worldPosition, float3 normal, float2 size,
+                        float3 segment, float thickness, float fade)
 {
-    const float4 ray = mul(float4(toLight * contactLength, 0), viewProj);
-    const float fade = 1 - smoothstep(8, 16, origin.w);
+    const float4 ray = mul(float4(segment, 0), viewProj);
     [loop]
     for (int i = 1; i <= 8; ++i) {
         const float t = i / 8.0f;
@@ -229,7 +310,7 @@ float ContactVisibility(float4 origin, float3 worldPosition, float3 normal, floa
         const float2 ndc = ((coord + 0.5) / size - 0.5) * float2(2, -2);
         const float4 hit = mul(float4(ndc, z, 1), invViewProj);
         const float delta = p.w - 1 / hit.w;
-        if (delta > 0.002 && delta < contactThickness &&
+        if (delta > 0.002 && delta < thickness &&
             dot(hit.xyz / hit.w - worldPosition, normal) > 0.003) {
             return 1 - fade * (1 - smoothstep(0.65, 1, t));
         }
@@ -347,7 +428,8 @@ FragmentOutput main(float4 position : SV_Position)
     float visibility = nDotL > 0.0f || leaf ? SunVisibility(worldPosition, viewDepth, normal) : 1.0f;
     [branch]
     if (shadowTexel > 0 && contactLength > 0 && viewDepth < 16 && visibility > 0 && nDotL > 0)
-        visibility = min(visibility, ContactVisibility(clipPosition * viewDepth, worldPosition, normal, float2(width, height)));
+        visibility = min(visibility, ContactVisibility(clipPosition * viewDepth, worldPosition, normal,
+            float2(width,height),toLight*contactLength,contactThickness,1-smoothstep(8,16,viewDepth)));
     // История применяется только к видимости солнца, не к цвету и текстурам.
     bool reactive = shadowHistoryActive > 0.5f && shadowReactiveMask.Load(int3(pixel, 0)) > 0.5f;
     if (shadowHistoryActive > 0.5f && shadowCarSphere.w > 0) {
@@ -419,6 +501,7 @@ FragmentOutput main(float4 position : SV_Position)
             if (probeCapture < .5f) {
                 float3 scene = carEnvironment.SampleLevel(environmentSampler,ray,rough*7).rgb;
                 environment = lerp(scene,environment,smoothstep(.05f,.55f,ray.y));
+                environment = FacadeReflection(worldPosition,normal,ray,rough,environment);
             }
             lighting -= ambient;
             ambient = ambientLight*albedo.rgb*transmissionGlass;
@@ -460,10 +543,10 @@ FragmentOutput main(float4 position : SV_Position)
                                    material.z, max(material.w, 1), ambient);
     }
     float3 highlights;
-    float3 local = LocalLight(worldPosition, normal, ray, gloss, viewDirection, highlights)
+    float3 local = LocalLight(worldPosition, normal, ray, gloss, viewDirection, float2(width,height), highlights)
                  + Headlights(worldPosition, normal);
     [branch]
-    if (daylight < .65f && viewDepth < 52 && worldPosition.y < 9 && !leaf && savedNormal.a >= 1)
+    if (daylight < .65f && viewDepth < 78 && worldPosition.y < 9 && !leaf && savedNormal.a >= 1)
         local += WindowSpill(uv,float2(width,height),worldPosition,normal,viewDepth);
     float3 color = lighting + albedo.rgb * (albedo.a*transmissionGlass + local) + highlights;
     if (ssaoEnabled > 0) {

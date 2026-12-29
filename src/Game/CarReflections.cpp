@@ -22,27 +22,37 @@ void Game::InitCarReflections()
     desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
     desc.MiscFlags = D3D11_RESOURCE_MISC_TEXTURECUBE | D3D11_RESOURCE_MISC_GENERATE_MIPS;
     ID3D11Texture2D* raw = nullptr;
-    DSIM_REQUIRE(device->CreateTexture2D(&desc, nullptr, &raw));
-    dsim::ComPtr<ID3D11Texture2D> cube;
-    cube.Attach(raw);
-    // У всех шести целей и общего представления для чтения один ресурс.
-    D3D11_SHADER_RESOURCE_VIEW_DESC srv {};
-    srv.Format = desc.Format;
-    srv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBE;
-    srv.TextureCube.MipLevels = UINT_MAX;
-    ID3D11ShaderResourceView* view = nullptr;
-    DSIM_REQUIRE(device->CreateShaderResourceView(cube.Get(), &srv, &view));
-    environmentView_.Attach(view);
-    for (UINT face = 0; face < kFaces; ++face) {
-        D3D11_RENDER_TARGET_VIEW_DESC target {};
-        target.Format = desc.Format;
-        target.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2DARRAY;
-        target.Texture2DArray.ArraySize = 1;
-        target.Texture2DArray.FirstArraySlice = face;
-        ID3D11RenderTargetView* rtv = nullptr;
-        DSIM_REQUIRE(device->CreateRenderTargetView(cube.Get(), &target, &rtv));
-        environmentFaces_[face].Attach(rtv);
-    }
+    const auto create = [&](auto& resource, auto& faces) {
+        desc.ArraySize = static_cast<UINT>(faces.size());
+        DSIM_REQUIRE(device->CreateTexture2D(&desc, nullptr, &raw));
+        dsim::ComPtr<ID3D11Texture2D> cube;
+        cube.Attach(raw);
+        D3D11_SHADER_RESOURCE_VIEW_DESC srv {};
+        srv.Format = desc.Format;
+        if (desc.ArraySize == kFaces) {
+            srv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBE;
+            srv.TextureCube.MipLevels = UINT_MAX;
+        } else {
+            srv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBEARRAY;
+            srv.TextureCubeArray.MipLevels = UINT_MAX;
+            srv.TextureCubeArray.NumCubes = desc.ArraySize / kFaces;
+        }
+        ID3D11ShaderResourceView* view = nullptr;
+        DSIM_REQUIRE(device->CreateShaderResourceView(cube.Get(), &srv, &view));
+        resource.Attach(view);
+        for (UINT face = 0; face < desc.ArraySize; ++face) {
+            D3D11_RENDER_TARGET_VIEW_DESC target {};
+            target.Format = desc.Format;
+            target.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2DARRAY;
+            target.Texture2DArray.ArraySize = 1;
+            target.Texture2DArray.FirstArraySlice = face;
+            ID3D11RenderTargetView* rtv = nullptr;
+            DSIM_REQUIRE(device->CreateRenderTargetView(cube.Get(), &target, &rtv));
+            faces[face].Attach(rtv);
+        }
+    };
+    create(environmentView_, environmentFaces_);
+    create(facadeView_, facadeFaces_);
 
     // Грани отрисовываются по очереди, им достаточно общей карты глубины.
     desc.MipLevels = desc.ArraySize = 1;
@@ -70,11 +80,15 @@ void Game::RenderCarReflections(const FrameConstants& frame)
     const float wetDelta = std::abs(frame.wetRoad - probeWetness_);
     const bool reset = !environmentReady_ || distance > 4 || sunDelta > 0.1f ||
                        stormDelta > 0.25f || wetDelta > 0.25f || frame.cloudsEnabled != probeClouds_;
+    const bool bake = std::abs(frame.lampPower - facadePower_) > .12f ||
+        std::abs(frame.wetRoad - facadeWetness_) > .25f || std::abs(frame.wind.w - facadeStorm_) > .25f ||
+        XMVectorGetX(XMVector3Length(XMLoadFloat3(&frame.toSun) - XMLoadFloat3(&facadeSun_))) > .12f ||
+        frame.cloudsEnabled != probeClouds_;
     if (reset) nextFace_ = 0;
     if (nextFace_ == 0) {
         // На стоянке не обновляем карту из-за вибрации подвески или поворота камеры.
         // Плавные переходы обновляют по грани, даже если автомобиль стоит.
-        if (!reset && distance < 0.05f && sunDelta < 0.002f && stormDelta < 0.025f &&
+        if (!bake && !reset && distance < 0.05f && sunDelta < 0.002f && stormDelta < 0.025f &&
             wetDelta < 0.025f && frame.wind.z - probeTravel_ < 3.f) return;
         XMStoreFloat3(&probePosition_, eye);
         probeSun_ = frame.toSun;
@@ -95,19 +109,39 @@ void Game::RenderCarReflections(const FrameConstants& frame)
     const auto projection = XMMatrixPerspectiveFovLH(XM_PIDIV2, 1, 0.2f, 600.f);
     FrameConstants capture = frame;
     capture.probeCapture = 1;
-    capture.cameraPosition = probePosition_;
-    for (UINT i = 0; i < (reset ? kFaces : 1u); ++i) {
-        const UINT face = nextFace_;
-        nextFace_ = (nextFace_ + 1) % kFaces;
-        capture.viewProj = XMMatrixLookToLH(XMLoadFloat3(&probePosition_), XMLoadFloat3(&kDirections[face]),
+    const auto drawFace = [&](UINT face, ID3D11RenderTargetView* target) {
+        capture.viewProj = XMMatrixLookToLH(XMLoadFloat3(&capture.cameraPosition), XMLoadFloat3(&kDirections[face]),
                                             XMLoadFloat3(&kUps[face])) * projection;
         capture.invViewProj = XMMatrixInverse(nullptr, capture.viewProj);
         frameConstants_.Update(&capture, sizeof(capture));
-        auto* target = environmentFaces_[face].Get();
         context->OMSetRenderTargets(1, &target, environmentDepth_.Get());
         context->ClearDepthStencilView(environmentDepth_.Get(), D3D11_CLEAR_DEPTH, 1.f, 0);
         DrawSky();
         DrawScene(capture, true);
+    };
+    if (bake) {
+        context->PSSetShaderResources(32, 1, &empty);
+        for (size_t j = 0; j < facades_.size(); ++j) {
+            const auto& [wall, front] = facades_[j];
+            if (wall.z <= 0) continue;
+            // Та же точка отсчёта, что и в FacadeReflection.
+            capture.cameraPosition = {wall.x + front.x*3, wall.w, wall.y + front.y*3};
+            UpdateStreetLights(capture);
+            for (UINT face = 0; face < kFaces; ++face)
+                drawFace(face, facadeFaces_[j*kFaces + face].Get());
+        }
+        context->OMSetRenderTargets(0, nullptr, nullptr);
+        context->GenerateMips(facadeView_.Get());
+        UpdateStreetLights(frame);
+        facadeSun_ = frame.toSun;
+        facadePower_ = frame.lampPower;
+        facadeWetness_ = frame.wetRoad;
+        facadeStorm_ = frame.wind.w;
+    }
+    capture.cameraPosition = probePosition_;
+    for (UINT i = 0; i < (reset ? kFaces : 1u); ++i) {
+        drawFace(nextFace_, environmentFaces_[nextFace_].Get());
+        nextFace_ = (nextFace_ + 1) % kFaces;
     }
     context->OMSetRenderTargets(0, nullptr, nullptr);
     context->GenerateMips(environmentView_.Get());

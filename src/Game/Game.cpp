@@ -113,6 +113,7 @@ bool Game::OnInit()
     // + RGBA8-строки); приложение продолжает работу. Используется
     // внешними скриптами-анализаторами пикселей (см. docs/PLAN.md, M2).
     screenshotRequested_ = commandLine.find(L"--screenshot") != std::wstring::npos;
+    if (commandLine.find(L"--fixed-exposure") != std::wstring::npos) autoExposure_ = false;
     screenshotExit_ = screenshotRequested_ && commandLine.find(L"--screenshot-exit") != std::wstring::npos;
     shadowSeries_ = screenshotRequested_ && commandLine.find(L"--shadow-series") != std::wstring::npos;
     shadowSeriesMove_ = shadowSeries_ && commandLine.find(L"--shadow-series-move") != std::wstring::npos;
@@ -1566,6 +1567,8 @@ void Game::DrawLighting(const FrameConstants& frame, bool lightShadows)
     context->PSSetShaderResources(8, 2, materials);
     auto* environment = environmentView_.Get();
     context->PSSetShaderResources(11, 1, &environment);
+    auto* facades = facadeView_.Get();
+    context->PSSetShaderResources(32, 1, &facades);
     auto* linear = checkerTexture_.Sampler();
     context->PSSetSamplers(4, 1, &linear);
     ID3D11Buffer* frameBuffer = frameConstants_.Get();
@@ -1964,6 +1967,10 @@ void Game::DrawScene(const FrameConstants& frame, bool capture)
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     context->VSSetShader(vertexShader_.Get(), /*pClassInstances=*/nullptr, 0);
     context->PSSetShader(capture ? environmentShader_.Get() : pixelShader_.Get(), nullptr, 0);
+    if (capture) {
+        auto* lights = streetLightBuffer_.Get();
+        context->PSSetConstantBuffers(1, 1, &lights);
+    }
     if (cityLoaded_) {
         auto* detail = cityDetail_.View();
         auto* sampler = cityDetail_.Sampler();

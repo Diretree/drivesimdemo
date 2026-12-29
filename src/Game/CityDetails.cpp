@@ -533,6 +533,14 @@ bool Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
         const bool mall = building.id == kMall15 && ring.size() == 8;
         const Assembly wall { renderObjects_, box, XMMatrixRotationY(yaw) *
             XMMatrixTranslation((a.x + b.x) / 2, 0, (a.y + b.y) / 2), bounds, !school && !mall };
+        if ((school && i == 9) || (mall && (i == 4 || i == 2)) ||
+            (building.id == 125747319 && i == mainWall)) {
+            const size_t index = school ? 0 : !mall ? 1 : i == 4 ? 2 : 3;
+            facades_[index] = {
+                {(a.x+b.x)/2, (a.y+b.y)/2, length/2, school ? 1.86f : mall ? 2.28f : 1.5f},
+                {(b.y-a.y)/length, (a.x-b.x)/length, school ? .17f : mall ? .24f : 0.f, height}
+            };
+        }
         // Торцы крыльев выходят в арки. Глухая кирпичная кладка до
         // перекрытия, толщина со стороны проезда как у стены PhysX.
         if (building.id == 1764948 && ring.size() == 8 && (i == 3 || i == 7)) {
@@ -1059,15 +1067,7 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
                     const float yaw = std::atan2(side * dz, -side * dx);
                     // Заглубляем стойку до грунта, в том числе на поперечном уклоне.
                     const auto placement = XMMatrixRotationY(yaw) * XMMatrixTranslation(p.x, 0, p.y);
-                    const Assembly lamp {renderObjects_, box, placement};
-                    lamp.Part({0.19f, 7.5f, 0.19f}, {0, 3.75f, 0}, kSteel, 650);
-                    lamp.Part({0.15f, 0.15f, 2}, {0, 7.45f, 0.95f}, kSteel, 650);
-                    lamp.Part({0.52f, 0.18f, 1.06f}, {0, 7.33f, 2}, kSteel, 650);
-                    lamp.Part({0.46f, 0.13f, 0.96f}, {0, 7.18f, 2},
-                              {1, 0.77f, 0.46f, 1}, 650, Surface::kLamp);
-                    XMFLOAT3 light;
-                    XMStoreFloat3(&light, XMVector3TransformCoord(XMVectorSet(0, 7.18f, 2, 1), placement));
-                    lamps_.push_back(light);
+                    AddStreetLamp(box, placement);
                 }
             }
             offset -= length;
@@ -1313,6 +1313,21 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
     return true;
 }
 
+void Game::AddStreetLamp(const dsim::Mesh* box, const DirectX::XMMATRIX& placement)
+{
+    using namespace DirectX;
+    const Assembly lamp {renderObjects_, box, placement};
+    lamp.Part({0.19f, 7.5f, 0.19f}, {0, 3.75f, 0}, kSteel, 650);
+    lamp.Part({0.15f, 0.15f, 2}, {0, 7.45f, 0.95f}, kSteel, 650);
+    lamp.Part({0.52f, 0.18f, 1.06f}, {0, 7.33f, 2}, kSteel, 650);
+    lamp.Part({0.46f, 0.13f, 0.96f}, {0, 7.18f, 2}, {1, .54f, .26f, 1}, 650, Surface::kLamp);
+    StreetLamp light;
+    XMStoreFloat3(&light.position, XMVector3TransformCoord(XMVectorSet(0, 7.18f, 2, 1), placement));
+    // Наклон на 14° по направлению консоли к середине дороги.
+    XMStoreFloat4(&light.axis, XMVector3TransformNormal(XMVectorSet(0, -.970f, .242f, 0), placement));
+    lamps_.push_back(light);
+}
+
 bool Game::AddCrossing(const dsim::Mesh* box, float roadY)
 {
     using namespace DirectX;
@@ -1356,6 +1371,11 @@ bool Game::AddCrossing(const dsim::Mesh* box, float roadY)
             if (!railing(side * 4.29f, -kGap - 51, -kGap) ||
                 !railing(side * 4.29f, kGap, kGap + 24)) return false;
             const float x = side * 4.86f, z = -side * 2.65f;
+            // Ставим по ходу движения перед зеброй, за ограждением вне пандуса.
+            const float poleZ = -side * (kGap + .25f);
+            AddStreetLamp(box, XMMatrixRotationY(-side*XM_PIDIV2) *
+                          XMMatrixTranslation(x,0,poleZ) * world);
+            if (!obstacle({x,3.75f,poleZ}, {.19f,7.5f,.19f})) return false;
             crossing.Part({0.075f, 2.6f, 0.075f}, {x, 1.3f, z}, kGalvanized, 210);
             for (float h : {0.25f, 0.65f, 1.05f})
                 crossing.Part({0.08f, 0.2f, 0.08f}, {x, h, z}, kSteel, 65);
@@ -1371,6 +1391,7 @@ bool Game::AddCrossing(const dsim::Mesh* box, float roadY)
 void Game::UpdateStreetLights(const FrameConstants& frame)
 {
     StreetLights lights {};
+    lights.facades = facades_;
     if (frame.lampPower > 0) {
         constexpr float kRange = 48, kFadeRange = 16, kMargin = 12;
         // Девятый кандидат задаёт непрерывный порог исключения из восьмёрки.
@@ -1378,7 +1399,7 @@ void Game::UpdateStreetLights(const FrameConstants& frame)
         std::array<float, kCount + 1> scores;
         scores.fill(kRange + kMargin);
         const auto eye = XMLoadFloat3(&frame.cameraPosition);
-        for (const auto& lamp : lamps_) {
+        for (const auto& [lamp, axis] : lamps_) {
             const auto point = XMLoadFloat3(&lamp);
             const float d2 = XMVectorGetX(XMVector3LengthSq(point - eye));
             if (d2 >= kRange * kRange) continue;
@@ -1386,17 +1407,23 @@ void Game::UpdateStreetLights(const FrameConstants& frame)
             XMStoreFloat4(&clip, XMVector3Transform(point, frame.viewProj));
             const float outside = (std::max)(std::abs(clip.x), std::abs(clip.y)) - clip.w;
             const float distance = std::sqrt(d2);
-            const float score = distance + std::clamp(outside, 0.f, kMargin);
+            const float score = distance + (frame.probeCapture ? 0.f : std::clamp(outside, 0.f, kMargin));
             if (score >= scores.back()) continue;
             size_t i = kCount;
             while (i > 0 && scores[i - 1] > score) {
                 scores[i] = scores[i - 1];
-                if (i < kCount) lights.lamps[i] = lights.lamps[i - 1];
+                if (i < kCount) {
+                    lights.lamps[i] = lights.lamps[i - 1];
+                    lights.lampAxes[i] = lights.lampAxes[i - 1];
+                }
                 --i;
             }
             scores[i] = score;
             const float fade = std::clamp((kRange - distance) / kFadeRange, 0.f, 1.f);
-            if (i < kCount) lights.lamps[i] = {lamp.x, lamp.y, lamp.z, fade * frame.lampPower};
+            if (i < kCount) {
+                lights.lamps[i] = {lamp.x, lamp.y, lamp.z, fade * frame.lampPower};
+                lights.lampAxes[i] = axis;
+            }
         }
         constexpr float kSwapRange = 5;
         for (size_t i = 0; i < kCount; ++i)
