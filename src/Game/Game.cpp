@@ -1434,8 +1434,17 @@ void Game::DrawLighting(const FrameConstants& frame, bool sunShadows)
 {
     ID3D11DeviceContext* context = device_.Context();
     if (stableShadows_) {
+        DirectX::XMFLOAT4 carSphere {};
+        for (const auto* part : carParts_) {
+            if (part->carNode != 0) continue;
+            // Убираем локальное смещение детали из той же позы, что рисует карта.
+            const auto body = DirectX::XMMatrixInverse(nullptr, part->world) * part->instance.world;
+            constexpr float kCarRadius = 3.5f; // кузов с запасом на край PCF, м
+            DirectX::XMStoreFloat4(&carSphere, DirectX::XMVectorSetW(body.r[3], kCarRadius));
+            break;
+        }
         shadowHistory_.Begin(device_, frame.viewProj, frame.cameraPosition, frame.toSun,
-                             static_cast<int>(cameraMode_), sunShadows, shadowDeltaTime_);
+                             static_cast<int>(cameraMode_), sunShadows, shadowDeltaTime_, carSphere);
     } else {
         device_.BeginLighting();
         ID3D11Buffer* empty = nullptr;

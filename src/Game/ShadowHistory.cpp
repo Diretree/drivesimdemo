@@ -7,9 +7,15 @@
 
 namespace game {
 
+struct ShadowHistoryConstants {
+    DirectX::XMMATRIX transform;
+    float enabled, active, feedback, pad;
+    DirectX::XMFLOAT4 carSphere;
+};
+
 bool ShadowHistory::Init(dsim::gfx::Device& device)
 {
-    if (!constants_.Create(device.D3DDevice(), device.Context(), 80)) return false;
+    if (!constants_.Create(device.D3DDevice(), device.Context(), sizeof(ShadowHistoryConstants))) return false;
     Resize(device);
     return true;
 }
@@ -48,7 +54,7 @@ void ShadowHistory::Resize(dsim::gfx::Device& device)
 
 void ShadowHistory::Begin(dsim::gfx::Device& device, const DirectX::XMMATRIX& viewProjection,
                           const DirectX::XMFLOAT3& eye, const DirectX::XMFLOAT3& sun,
-                          int cameraMode, bool shadows, float deltaTime)
+                          int cameraMode, bool shadows, float deltaTime, const DirectX::XMFLOAT4& carSphere)
 {
     constexpr float kCutDistance = 5.f;
     const float dx = eye.x - previousEye_.x, dy = eye.y - previousEye_.y, dz = eye.z - previousEye_.z;
@@ -72,13 +78,12 @@ void ShadowHistory::Begin(dsim::gfx::Device& device, const DirectX::XMMATRIX& vi
                    sun.x*previousSun_.x + sun.y*previousSun_.y + sun.z*previousSun_.z < kSunCutDot))
         valid_ = false;
     const auto previousMatrix = DirectX::XMLoadFloat4x4(&previous_);
-    struct Constants { DirectX::XMMATRIX transform; float enabled, active, feedback, pad; };
     // Время затухания 45 мс не зависит от частоты кадров.
     constexpr float kResponseSeconds = 0.045f;
     const float feedback = std::exp(-std::clamp(deltaTime, 0.001f, 0.1f) / kResponseSeconds);
-    const Constants data {valid_ ? DirectX::XMMatrixInverse(nullptr, viewProjection) * previousMatrix
+    const ShadowHistoryConstants data {valid_ ? DirectX::XMMatrixInverse(nullptr, viewProjection) * previousMatrix
                                  : DirectX::XMMatrixIdentity(),
-                          valid_ ? 1.f : 0.f, 1.f, feedback, 0.f};
+                          valid_ ? 1.f : 0.f, 1.f, feedback, 0.f, carSphere};
     constants_.Update(&data, sizeof(data));
     auto* context = device.Context();
     ID3D11ShaderResourceView* empty[] = {nullptr, nullptr};

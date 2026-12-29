@@ -21,6 +21,7 @@ cbuffer ShadowHistoryConstants : register(b2)
     float shadowHistoryActive;
     float shadowHistoryFeedback;
     float shadowHistoryPadding;
+    float4 shadowCarSphere;
 };
 
 cbuffer StreetLights : register(b1)
@@ -324,7 +325,15 @@ FragmentOutput main(float4 position : SV_Position)
     if (shadowTexel > 0 && contactLength > 0 && viewDepth < 16 && visibility > 0 && nDotL > 0)
         visibility = min(visibility, ContactVisibility(clipPosition * viewDepth, worldPosition, normal, float2(width, height)));
     // История применяется только к видимости солнца, не к цвету и текстурам.
-    const bool reactive = shadowHistoryActive > 0.5f && shadowReactiveMask.Load(int3(pixel, 0)) > 0.5f;
+    bool reactive = shadowHistoryActive > 0.5f && shadowReactiveMask.Load(int3(pixel, 0)) > 0.5f;
+    if (shadowHistoryActive > 0.5f && shadowCarSphere.w > 0) {
+        // Если луч к солнцу проходит через сферу машины, её тень может
+        // двигаться по неподвижной дороге. Исключаем и чтение, и повторное
+        // использование этого пикселя на следующем кадре через знак глубины.
+        const float3 toCar = shadowCarSphere.xyz - worldPosition;
+        const float3 miss = toCar - max(dot(toCar, toSun), 0.0f) * toSun;
+        reactive = reactive || dot(miss, miss) <= shadowCarSphere.w * shadowCarSphere.w;
+    }
     output.shadowDepth = reactive ? -depth : depth;
     if (shadowHistoryEnabled > 0.5f && !reactive && shadowTexel > 0) {
         const float4 previous = mul(clipPosition, shadowCurrentToPrevious);

@@ -15,7 +15,7 @@ ShadowMatrices BuildShadowMatrices(const DirectX::XMMATRIX& view,
     const XMVECTOR up = toSun.x == 0 && toSun.z == 0
         ? XMVectorSet(0, 0, 1, 0) : XMVectorSet(0, 1, 0, 0);
     const XMMATRIX lightView = XMMatrixLookToLH(XMVectorZero(), XMVectorNegate(XMLoadFloat3(&toSun)), up);
-    const XMMATRIX cameraToLight = XMMatrixInverse(nullptr, view) * lightView;
+    const XMMATRIX cameraToWorld = XMMatrixInverse(nullptr, view);
 
     // На глубине d полуширина и полувысота сечения равны d/P00 и d/P11.
     // Для PerspectiveFovLH ближняя плоскость соответствует clip.z = 0.
@@ -39,25 +39,25 @@ ShadowMatrices BuildShadowMatrices(const DirectX::XMMATRIX& view,
         // Уравниваем расстояния до ближнего и дальнего углов. Для широкого
         // FOV оптимальный центр совпадает с центром дальнего сечения.
         const float centerZ = (std::min)(end, 0.5f * (start + end) * (1 + diagonalSq));
-        const XMVECTOR center = XMVector3TransformCoord(XMVectorSet(0, 0, centerZ, 1),
-                                                        cameraToLight);
+        const XMVECTOR centerWS = XMVector3TransformCoord(XMVectorSet(0, 0, centerZ, 1),
+                                                         cameraToWorld);
+        const XMVECTOR centerLS = XMVector3TransformCoord(centerWS, lightView);
         // С каждой стороны: привязка (1), normal offset (1), PCF (2) и билинейная выборка (1).
         constexpr float kBorder = 5.0f;
         const float radius = std::sqrt(end * end * diagonalSq + (end-centerZ)*(end-centerZ))
                            * kShadowSize / (kShadowSize - 2 * kBorder);
         const float step = 2.0f * radius / kShadowSize;
         layout.worldTexels[i] = step;
-        const float x = std::floor(XMVectorGetX(center) / step) * step;
-        const float y = std::floor(XMVectorGetY(center) / step) * step;
-        const float z = XMVectorGetZ(center);
+        const float x = std::floor(XMVectorGetX(centerLS) / step) * step;
+        const float y = std::floor(XMVectorGetY(centerLS) / step) * step;
+        const float z = XMVectorGetZ(centerLS);
         // В сторону солнца оставляем место для объектов за границей видимого
         // объёма, которые ещё могут бросать тень на площадку (casterMargin —
         // обоснование в комментарии к объявлению).
-        // Границы x±radius, y±radius задаём переносом центра: так ширина
-        // не теряет точность при вычитании больших мировых координат.
-        const XMMATRIX snappedView = lightView * XMMatrixTranslation(-x, -y, 0);
-        matrices[i] = snappedView * XMMatrixOrthographicLH(2 * radius, 2 * radius,
-                                                          z - radius - casterMargin, z + radius);
+        const XMMATRIX lightProj = XMMatrixOrthographicOffCenterLH(
+            x - radius, x + radius, y - radius, y + radius,
+            z - radius - casterMargin, z + radius);
+        matrices[i] = lightView * lightProj;
     }
     return matrices;
 }

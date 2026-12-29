@@ -16,7 +16,7 @@ public:
     void Invalidate() { valid_ = false; }
     void Begin(dsim::gfx::Device& device, const DirectX::XMMATRIX& viewProjection,
                const DirectX::XMFLOAT3& eye, const DirectX::XMFLOAT3& sun,
-               int cameraMode, bool shadows, float deltaTime);
+               int cameraMode, bool shadows, float deltaTime, const DirectX::XMFLOAT4& carSphere);
     void End();
 
 private:
