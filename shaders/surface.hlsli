@@ -95,6 +95,77 @@ float3 CrossingSign(float2 p)
     return lerp(color, 0.012f.xxx, ink * triangleMask);
 }
 
+// Восстанавливаем направление UV на стене, включая зеркальные грани куба.
+float2 WindowSlope(float3 position, float3 normal, float2 uv)
+{
+    float3 dx = ddx(position), dy = ddy(position);
+    float2 a = ddx(uv), b = ddy(uv);
+    float orientation = sign(a.x*b.y - b.x*a.y);
+    float3 u = dx*b.y - dy*a.y, v = dy*a.x - dx*b.x;
+    float3 ray = position - cameraPosition;
+    return orientation * float2(dot(ray,u), dot(ray,v))
+         * rsqrt(max(float2(dot(u,u),dot(v,v)), 1e-20f)) / max(abs(dot(ray,normal)), 0.01f);
+}
+
+float3 Room(float2 p, float2 slope, float seed, float aa)
+{
+    // Метры от центра окна. Минимальный положительный параметр луча
+    // выбирает одну из пяти плоскостей; передняя сторона открыта.
+    float depth = 2.5f + 1.5f * seed;
+    float2 halfSize = float2(1.7f, 1.55f);
+    float2 travel = (halfSize - sign(slope)*p) / max(abs(slope), 0.0001f);
+    float t = min(depth, min(travel.x, travel.y));
+    float2 hit = p + slope*t;
+    float3 paint = lerp(float3(.29,.32,.31),float3(.50,.40,.28),seed);
+    float3 room = paint * (0.76f + 0.2f*hit.y);
+    if (t == travel.y) {
+        float2 tile = abs(frac(float2(hit.x,t)*1.5f)-.5f);
+        float panel = 1-smoothstep(.15f,.23f,max(tile.x,tile.y));
+        room = hit.y > 0 ? .42f + .56f*panel : .14f + .035f*panel;
+    } else {
+        float x = t == travel.x ? t-depth*.5f : hit.x;
+        float2 rack = float2(x + (seed-.5f)*1.4f, hit.y+.48f);
+        float height = seed < .33f ? .38f : .91f;
+        float shelf = Coverage(max(abs(rack.x)-1.04f,abs(rack.y)-height),aa);
+        float row = (rack.y+height)*3;
+        float item = Hash(floor(float2(rack.x*6,row)) + seed);
+        float3 goods = lerp(float3(.07,.12,.15),float3(.43,.20,.08),item);
+        goods *= .55f + .45f*smoothstep(.06f,.18f,frac(row));
+        room = lerp(room,goods,shelf);
+        if (t == travel.x) room *= .63f;
+    }
+    // Прилавок ближе к стеклу смещается быстрее задних полок.
+    float2 counter = p + slope*(.85f+.65f*seed);
+    if (t > .85f+.65f*seed && seed > .33f)
+        room = lerp(room,float3(.17,.13,.09),Coverage(max(abs(counter.x-.45f)-.85f,counter.y+.65f),aa));
+    return room * (.68f + .32f*saturate(hit.y+.75f));
+}
+
+float3 WindowColor(float2 uv, float2 slope, float seed, float aa, bool shop,
+                   float3 tint, out float emission)
+{
+    float close = 1-smoothstep(.035f,.15f,aa);
+    float3 glass = tint;
+    float shade = 1;
+    [branch]
+    if (shop && close > 0)
+        glass = lerp(tint,Room((uv-.5f)*float2(2.76f,2.16f),slope,seed,aa),close*.78f);
+    if (!shop) {
+        float closed = frac(seed*7.31f);
+        float blind = smoothstep(1-closed-.035f,1-closed+.035f,uv.y);
+        float curtain = smoothstep(.40f-.32f*closed,.46f-.32f*closed,abs(uv.x-.5f));
+        float cloth = seed < .5f ? blind : curtain;
+        float fold = cos((seed < .5f ? uv.y*19 : uv.x*11)*6.283185f);
+        shade = 1-cloth*(.42f+.13f*fold*close);
+        glass = lerp(tint,float3(.36,.33,.28)*(.85f+.15f*fold*close),cloth*.70f);
+    }
+    float power = shop ? (.38f+.52f*seed)*lerp(.12f,1,step(.18f,seed)) : step(.69f,frac(seed*3.71f));
+    float lit = power * (1-smoothstep(.02f,.65f,daylight));
+    float gradient = .52f+.48f*smoothstep(0,1,uv.y);
+    emission = lit*shade*gradient*(shop ? 1.18f : 1.85f);
+    return lerp(glass,(.09f+glass*1.42f)*float3(1,.58f,.26f),saturate(lit*1.65f));
+}
+
 SurfaceData ReadSurface(VertexOutput input)
 {
     SurfaceData output;
@@ -389,44 +460,48 @@ SurfaceData ReadSurface(VertexOutput input)
                 color = wall;
                 output.material.y = 0.84f;
             } else {
-                // Оттенок неба сверху, тень откоса и шторы разной ширины.
-                const float curtains = smoothstep(0.82f - 0.42f * seed, 0.86f - 0.42f * seed, d.x);
-                glass *= 0.92f + 0.55f * local.y;
-                glass += float3(0.06f, 0.095f, 0.14f) * daylight * smoothstep(-0.4f, 0.6f, local.y);
-                if (!shop) glass = lerp(glass, float3(0.51f, 0.45f, 0.36f), curtains * 0.60f);
+                float2 windowUv = .5f + local / (shop ? float2(2.76f,2.16f) : float2(1.8f,1.56f));
+                glass = WindowColor(windowUv,WindowSlope(input.worldPosition,normal,metres),
+                                    seed,pixel,shop,glass,emission);
                 glass *= 1 - 0.42f * Coverage(-frame - 0.11f, pixel);
                 wall *= 1 - 0.36f * Coverage(frame - 0.16f, pixel);
                 if (shop && kind != 30 && d.y > 1.18f) wall = kind == 17 ? float3(0.43f, 0.05f, 0.025f)
                                                            : float3(0.68f, 0.18f, 0.055f);
                 if (kind != 17 || input.worldPosition.y < 3)
                     wall = lerp(wall, (shop ? 0.48f : 0.87f).xxx, Coverage(frame - 0.078f, pixel));
-                float lit = step(0.71f, seed) * (1 - smoothstep(0.0f, 0.65f, daylight));
-                glass = lerp(glass, float3(1, 0.57f, 0.22f), lit);
-                emission = pane * lit * detail * 1.8f;
+                emission *= pane * detail;
+                if (pane*detail > .5f) output.normal.a = .52f;
                 color = lerp(color * (shop ? 0.55f : 0.77f), lerp(wall, glass, pane), detail);
-                output.material.y = lerp(input.material.y + 0.15f * tex.g, 0.28f, pane * detail);
+                output.material.y = lerp(input.material.y + 0.15f * tex.g, .06f+.05f*seed, pane * detail);
             }
             // Брызги у основания стены не затрагивают стекло.
             float splash = (1 - pane) * (1 - smoothstep(0.06f, 0.8f + 0.4f * tex.g,
                                                          input.worldPosition.y + 0.14f * tex.r));
-            color *= 1 - splash * (0.24f + 0.10f * wetRoad);
+            color *= 1 - splash * (0.32f + 0.10f * wetRoad);
             output.material.y = saturate(output.material.y + 0.11f * splash);
         }
     } else if (kind == 31) {
         // Лента остекления. В альфе цвета — число секций, на одну ленту
         // приходится один экземпляр куба независимо от числа рам.
         float2 uv = input.uv;
-        float count = input.color.w;
+        float count = abs(input.color.w);
         float u = uv.x * count;
         float2 aa = fwidth(float2(u, uv.y));
-        float seed = Hash(float2(floor(u), floor(input.worldPosition.y / 3.4f)));
-        float3 sky = float3(0.13f, 0.19f, 0.25f) * daylight * smoothstep(0.24f, 0.8f, uv.y);
-        float3 glass = color * (0.44f + 0.56f * seed) + sky;
+        // Уровень берём по центру ленты, иначе граница этажа режет стекло.
+        float level = input.color.w < 0 ? floor((input.worldPosition.y-.6f)/3.45f) :
+                      (input.worldPosition.y > 3.75f ? 1 : 0);
+        float seed = Hash(float2(floor(u),level) + floor(color.rg*100));
+        if (count <= 2) seed = .61f;
+        float3 glass = WindowColor(float2(frac(u),uv.y),WindowSlope(input.worldPosition,normal,uv),
+            seed,max(aa.x,aa.y)*2,input.color.w>0,color*(.55f+.4f*seed),emission);
         float frame = max(Coverage(abs(frac(u + 0.5f) - 0.5f) - 0.029f, aa.x),
                           Coverage(abs(uv.y - 0.76f) - 0.016f, aa.y));
         frame = max(frame, Coverage(min(uv.y, 1-uv.y) - 0.035f, aa.y));
         color = lerp(glass, float3(0.69f, 0.71f, 0.72f), frame);
-        output.material.y = lerp(0.18f, 0.63f, frame);
+        emission *= 1-frame;
+        if (input.color.w > 0 && level > 0) emission *= .48f;
+        if (frame < .5f) output.normal.a = .52f;
+        output.material.y = lerp(.06f+.05f*seed, 0.63f, frame);
     } else if (kind == 21) {
         // Оттенки четырёх стёкол, отражение неба и горизонтальная фрамуга.
         float seed = Hash(float2(floor(input.uv.x * 4), floor(input.worldPosition.y / 3)));

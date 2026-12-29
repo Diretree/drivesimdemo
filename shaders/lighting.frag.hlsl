@@ -76,21 +76,63 @@ float3 Headlights(float3 position, float3 normal)
     return float3(1, 0.95f, 0.83f) * (light * vertical * range * headlightCenter.w * 5);
 }
 
-float3 LocalLight(float3 position, float3 normal, float3 ray, float gloss, out float3 highlights)
+// В normal.a фасадное стекло занимает интервал между фоном и лаком машины.
+bool IsWindow(float marker)
+{
+    return marker > .50f && marker < .54f;
+}
+
+// Оцениваем отсвет видимых окон по G-buffer. Учитываем обе стороны
+// переноса света: стена за окном и обратная сторона откоса его не получают.
+float3 WindowSpill(float2 uv, float2 size, float3 position, float3 normal, float viewDepth)
+{
+    float strength = 0;
+    float2 scale = .5f * length(float3(viewProj._12,viewProj._22,viewProj._32))
+                 * float2(size.y/size.x,1) / max(viewDepth,1);
+    static const float2 offsets[7] = {
+        float2(0,.35),float2(-.35,0),float2(.35,0),float2(0,1.35),
+        float2(-.84,1.65),float2(.84,1.65),float2(0,2.4)
+    };
+    [loop]
+    for (int i=0; i<7; ++i) {
+        float2 sampleUv = uv + offsets[i]*scale*float2(1,-1);
+        int3 coord = int3(sampleUv*size,0);
+        float4 source = normalBuffer.Load(coord);
+        if (!IsWindow(source.a)) continue;
+        float4 clip = float4(sampleUv*float2(2,-2)+float2(-1,1),depthBuffer.Load(coord),1);
+        float4 world = mul(clip, invViewProj);
+        float3 delta = world.xyz/world.w-position;
+        float d2 = max(dot(delta,delta),.01f);
+        float facing = saturate(dot(normal,delta)*rsqrt(d2));
+        float front = smoothstep(-.04f,.16f,-dot(source.xyz,delta));
+        strength += albedoBuffer.Load(coord).a * facing * front * (1-smoothstep(.25f,12.25f,d2));
+    }
+    return float3(1,.57f,.27f)*(.095f*strength*(1-smoothstep(35,52,viewDepth)));
+}
+
+float3 LocalLight(float3 position, float3 normal, float3 ray, float gloss, float3 view,
+                  out float3 highlights)
 {
     highlights = 0;
-    if (lamps[0].w <= 0) return 0;
+    if (lampPower <= 0) return 0;
     float illumination = 0;
     float reflection = 0;
+    float haze = 0;
+    float mist = max(rain,smoothstep(.002f,.012f,fogDensity))*(1-daylight);
+    float pathLength = length(cameraPosition-position);
     [unroll]
     for (int i = 0; i < 8; ++i) {
         float3 delta = lamps[i].xyz - position;
         float d2 = max(dot(delta, delta), 1);
         float3 direction = delta * rsqrt(d2);
-        // Лампа направлена вниз, мягкая граница пятна на расстоянии 17 м.
-        float falloff = saturate(1 - d2 / (17 * 17));
-        float cone = smoothstep(0.28f, 0.72f, direction.y);
-        const float strength = lamps[i].w * cone * falloff * falloff * 48 / d2;
+        float falloff = 1-smoothstep(81,289,d2);
+        float cone = smoothstep(.34f,.78f,direction.y);
+        const float strength = lamps[i].w * cone * falloff * 44 / d2;
+        // Ближайшая к светильнику точка видимого отрезка луча в дымке.
+        if (mist > 0) {
+            float3 miss = delta - view*clamp(dot(delta,view),0,pathLength);
+            haze += lamps[i].w * exp2(-dot(miss,miss)*.82f);
+        }
         illumination += strength * saturate(dot(direction, normal));
         if (gloss > 0) {
             // Лампа имеет конечный размер. Пятно расширяется вблизи фонаря
@@ -99,8 +141,9 @@ float3 LocalLight(float3 position, float3 normal, float3 ray, float gloss, out f
             reflection += strength * exp((saturate(dot(ray, direction)) - 1) / width);
         }
     }
-    highlights = reflection * float3(1, 0.77f, 0.53f) * (12 * gloss);
-    return illumination * float3(1, 0.68f, 0.36f);
+    const float3 warm = float3(1,.53f,.24f); // около 3300 К, линейный RGB
+    highlights = warm * (reflection*10*gloss + .085f*mist*haze);
+    return illumination * warm;
 }
 
 // Фиксированный диск Фогеля: радиус sqrt((i + 0.5) / 9), шаг 137,508°.
@@ -337,11 +380,15 @@ FragmentOutput main(float4 position : SV_Position)
     }
     output.shadow = visibility;
     visibility = lerp(1.0f, visibility, shadowStrength);
-    const float3 ambientLight = DiffuseSky(normal);
+    const float overcast = saturate(max(wind.w,rain));
+    const float twilight = 4*daylight*(1-daylight);
+    const float3 ambientLight = DiffuseSky(normal)*(1+.09f*overcast+.06f*twilight);
+    visibility *= 1-.12f*overcast;
     float3 lighting;
     float3 ambient;
     const float3 ray = reflect(-viewDirection, normal);
-    float gloss = 0;
+    float gloss = saturate(savedNormal.a-1)*(1-saturate(material.y));
+    float transmissionGlass = 1;
     if (leaf) {
         // Тёплый отскок от травы и мягкий переход света на обратную сторону листа.
         ambient = ambientLight * albedo.rgb * float3(1.03f, 1.08f, 0.80f) * saturate(material.z);
@@ -363,7 +410,20 @@ FragmentOutput main(float4 position : SV_Position)
                             nDotH, saturate(dot(viewDirection, halfDirection)), visibility, ambientLight,
                             material.x, material.y, ambient);
         [branch]
-        if (savedNormal.a < 1.0f) {
+        if (IsWindow(savedNormal.a)) {
+            float rough = clamp(material.y,.05f,.12f);
+            float f = FresnelSchlick(saturate(dot(normal,viewDirection)),.04f.xxx).x;
+            transmissionGlass = 1-f;
+            gloss = 1-rough;
+            float3 environment = GlossySky(ray,rough);
+            if (probeCapture < .5f) {
+                float3 scene = carEnvironment.SampleLevel(environmentSampler,ray,rough*7).rgb;
+                environment = lerp(scene,environment,smoothstep(.05f,.55f,ray.y));
+            }
+            lighting -= ambient;
+            ambient = ambientLight*albedo.rgb*transmissionGlass;
+            lighting += ambient + environment*f;
+        } else if (savedNormal.a < 1.0f) {
             // Лак и стёкла отражают больше при взгляде вдоль поверхности.
             // Для металлов блик окрашен в цвет сплава. Размытие по mip —
             // приближение свёртки отражения с распределением микрограней.
@@ -400,8 +460,12 @@ FragmentOutput main(float4 position : SV_Position)
                                    material.z, max(material.w, 1), ambient);
     }
     float3 highlights;
-    const float3 local = LocalLight(worldPosition, normal, ray, gloss, highlights) + Headlights(worldPosition, normal);
-    float3 color = lighting + albedo.rgb * (albedo.a + local) + highlights;
+    float3 local = LocalLight(worldPosition, normal, ray, gloss, viewDirection, highlights)
+                 + Headlights(worldPosition, normal);
+    [branch]
+    if (daylight < .65f && viewDepth < 52 && worldPosition.y < 9 && !leaf && savedNormal.a >= 1)
+        local += WindowSpill(uv,float2(width,height),worldPosition,normal,viewDepth);
+    float3 color = lighting + albedo.rgb * (albedo.a*transmissionGlass + local) + highlights;
     if (ssaoEnabled > 0) {
         const float contact = CarContact(worldPosition, normal);
         color *= contact;

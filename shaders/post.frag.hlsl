@@ -26,10 +26,14 @@ float3 ToDisplay(float3 sceneColor, float2 uv)
     // Вычитаем только перекрытую долю фонового света; солнце остаётся прежним.
     const float ao = ssaoEnabled > 0.5f ? ssaoTexture.SampleLevel(postSampler, uv, 0) : 1.0f;
     const float3 ambient = ssaoEnabled > 0.5f ? ambientTexture.SampleLevel(postSampler, uv, 0).rgb : 0.0f;
-    const float3 radiance = max(sceneColor - ambient * (1.0f - ao) + bloom * bloomStrength, 0.0f) * exposure[0];
+    const float contact = ao * lerp(.74f,1,ao);
+    const float3 radiance = max(sceneColor - ambient * (1.0f - contact) + bloom * bloomStrength, 0.0f) * exposure[0];
     float3 mapped = radiance / (1.0f + radiance);
     if (useAces > 0.5f) {
-        const float3 film = AcesFitted(radiance);
+        // Мягкое плечо до насыщения ACES, общий множитель сохраняет оттенок.
+        float peak = max(radiance.r,max(radiance.g,radiance.b));
+        float excess = max(0,peak-1.6f);
+        const float3 film = AcesFitted(radiance * (1-excess/(peak+1e-5f)*excess/(excess+5)));
         const float luma = dot(film, float3(0.2126f, 0.7152f, 0.0722f));
         const float3 graded = lerp(luma.xxx, film, 0.93f);
         mapped = saturate(lerp(mapped, graded, lerp(0.35f, 0.86f, daylight)));

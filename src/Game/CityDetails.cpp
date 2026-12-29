@@ -144,12 +144,12 @@ void AddEntrance(const Assembly& wall, float x, bool shop)
     for (float side : {-1.f, 1.f}) {
         // Остекление, ручки и боковые стойки козырька.
         wall.Part({0.79f, 1.59f, 0.05f}, {x + side * 0.46f, 1.48f, -0.32f},
-                  {0.13f, 0.25f, 0.31f, 1}, kBalconyRange);
+                  {0.13f, 0.25f, 0.31f, 1}, kBalconyRange, Surface::kRibbonGlass);
         wall.Part({0.045f, 0.55f, 0.08f}, {x + side * 0.15f, 1.23f, -0.38f},
                   kConcrete, kBalconyRange);
         if (shop) {
             wall.Part({0.68f, 2.05f, 0.05f}, {x + side * 1.36f, 1.26f, -0.32f},
-                      {0.19f, 0.29f, 0.34f, 1}, kBalconyRange);
+                      {0.19f, 0.29f, 0.34f, 1}, kBalconyRange, Surface::kRibbonGlass);
             wall.Part({0.13f, 2.5f, 0.13f}, {x + side * 1.94f, 1.25f, -1.32f},
                       kSteel, kFacadeRange);
         }
@@ -356,11 +356,13 @@ bool SchoolEntry(const Assembly& entry, dsim::DriveSimulation* simulation,
     entry.Part({19, 0.101f, 19}, {0, 0.0505f, -9.5f}, {1, 0.68f, 0.55f, 0}, 450, Surface::kPaving);
     Steps(entry, 14, kConcrete);
     for (float x : {-6.85f, 6.85f}) Handrail(entry, x);
-    entry.Part({12, 3, 1.8f}, {0, 2.3f, -0.91f}, kEnamel, kFacadeRange);
+    // Под глубоким козырьком меньше рассеянного света неба.
+    constexpr XMFLOAT4 kShelteredEnamel {0.52f, 0.55f, 0.58f, 1};
+    entry.Part({12, 3, 1.8f}, {0, 2.3f, -0.91f}, kShelteredEnamel, kFacadeRange);
     entry.Part({11.8f, 2.35f, 0.14f}, {0, 2.26f, -1.86f}, {0.11f, 0.2f, 0.26f, 10},
                kFacadeRange, Surface::kRibbonGlass);
     for (float x : {-2.6f, 2.6f}) {
-        entry.Part({2.25f, 2.61f, 0.18f}, {x, 2.12f, -2}, kEnamel, 180);
+        entry.Part({2.25f, 2.61f, 0.18f}, {x, 2.12f, -2}, kShelteredEnamel, 180);
         entry.Part({2.05f, 2.28f, 0.08f}, {x, 2.14f, -2.13f}, {0.065f, 0.12f, 0.16f, 2},
                    180, Surface::kRibbonGlass);
         entry.Part({0.36f, 0.05f, 0.09f}, {x, 1.86f, -2.2f}, kSteel, 80);
@@ -414,7 +416,8 @@ void SchoolWall(const Assembly& wall, size_t i, float length)
             const float h = !rear && !floor ? 1.24f : 1.94f;
             const float tint = 0.07f * ((j*7+floor*3)%5);
             wall.Part({pitch-0.24f, h, 0.16f}, {x, y, -0.09f},
-                      {0.085f+tint, 0.14f+tint, 0.19f+tint, 5}, 780, Surface::kRibbonGlass);
+                      // Отрицательное число секций отличает классы от витрин.
+                      {0.085f+tint, 0.14f+tint, 0.19f+tint, -5}, 780, Surface::kRibbonGlass);
             wall.Part({pitch-0.12f, 0.105f, 0.36f}, {x, y-h/2, -0.16f}, kEnamel, 170);
         }
         if (i == 3 && j%2 == 0)
@@ -1369,24 +1372,35 @@ void Game::UpdateStreetLights(const FrameConstants& frame)
 {
     StreetLights lights {};
     if (frame.lampPower > 0) {
-        // Сохраняем восемь ближайших без выделения памяти и сортировки всей улицы.
-        // В интервале 32–48 м гасим вклад перед выходом из списка.
-        std::array<float, std::tuple_size_v<decltype(lights.lamps)>> distances;
-        distances.fill(48 * 48);
+        constexpr float kRange = 48, kFadeRange = 16, kMargin = 12;
+        // Девятый кандидат задаёт непрерывный порог исключения из восьмёрки.
+        constexpr size_t kCount = std::tuple_size_v<decltype(lights.lamps)>;
+        std::array<float, kCount + 1> scores;
+        scores.fill(kRange + kMargin);
         const auto eye = XMLoadFloat3(&frame.cameraPosition);
         for (const auto& lamp : lamps_) {
-            const float d2 = XMVectorGetX(XMVector3LengthSq(XMLoadFloat3(&lamp) - eye));
-            if (d2 >= distances.back()) continue;
-            size_t i = distances.size() - 1;
-            while (i > 0 && distances[i - 1] > d2) {
-                distances[i] = distances[i - 1];
-                lights.lamps[i] = lights.lamps[i - 1];
+            const auto point = XMLoadFloat3(&lamp);
+            const float d2 = XMVectorGetX(XMVector3LengthSq(point - eye));
+            if (d2 >= kRange * kRange) continue;
+            XMFLOAT4 clip;
+            XMStoreFloat4(&clip, XMVector3Transform(point, frame.viewProj));
+            const float outside = (std::max)(std::abs(clip.x), std::abs(clip.y)) - clip.w;
+            const float distance = std::sqrt(d2);
+            const float score = distance + std::clamp(outside, 0.f, kMargin);
+            if (score >= scores.back()) continue;
+            size_t i = kCount;
+            while (i > 0 && scores[i - 1] > score) {
+                scores[i] = scores[i - 1];
+                if (i < kCount) lights.lamps[i] = lights.lamps[i - 1];
                 --i;
             }
-            distances[i] = d2;
-            const float fade = std::clamp((48 - std::sqrt(d2)) / 16, 0.0f, 1.0f);
-            lights.lamps[i] = {lamp.x, lamp.y, lamp.z, fade * frame.lampPower};
+            scores[i] = score;
+            const float fade = std::clamp((kRange - distance) / kFadeRange, 0.f, 1.f);
+            if (i < kCount) lights.lamps[i] = {lamp.x, lamp.y, lamp.z, fade * frame.lampPower};
         }
+        constexpr float kSwapRange = 5;
+        for (size_t i = 0; i < kCount; ++i)
+            lights.lamps[i].w *= std::clamp((scores.back() - scores[i]) / kSwapRange, 0.f, 1.f);
     }
     if (simulation_) {
         using Car = dsim::DriveSimulation;
