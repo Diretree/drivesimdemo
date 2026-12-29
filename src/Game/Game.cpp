@@ -364,6 +364,8 @@ bool Game::InitGraphics()
         instanceRow("NORMALROW", 0, 64), instanceRow("NORMALROW", 1, 80),
         instanceRow("NORMALROW", 2, 96), instanceRow("COLOR", 0, 128),
         instanceRow("MATERIAL", 0, 144), instanceRow("SURFACE", 0, 160),
+        instanceRow("PREVWORLD", 0, 176), instanceRow("PREVWORLD", 1, 192),
+        instanceRow("PREVWORLD", 2, 208), instanceRow("PREVWORLD", 3, 224),
     };
     if (!inputLayout_.Create(device_.D3DDevice(), elements, ARRAYSIZE(elements),
                              vertexShader_.Bytecode(), vertexShader_.BytecodeSize())) {
@@ -1362,6 +1364,9 @@ void Game::OnRender()
     frameConstants.rainTime = rainTime_;
     frameConstants.wind = {windPhase_, 1.f + 0.6f * weather_.storm,
                            static_cast<float>(cloudTravel_), weather_.storm};
+    frameConstants.currViewProjNoJitter = stableViewProjection;
+    frameConstants.prevViewProjNoJitter = motionHistoryValid_ ? prevViewProjNoJitter_ : stableViewProjection;
+    frameConstants.prevWind = motionHistoryValid_ ? prevWind_ : frameConstants.wind;
     frameConstants.cloudsEnabled = cloudsEnabled_ ? 1.0f : 0.0f;
     frameConstants.useAces = useAces_ ? 1.0f : 0.0f;
     frameConstants.bloomEnabled = bloomEnabled_ ? 1.0f : 0.0f;
@@ -1406,12 +1411,18 @@ void Game::OnRender()
     ID3D11ShaderResourceView* shadow = shadowResourceView_.Get();
     device_.Context()->PSSetShaderResources(1, 1, &shadow);
     if (debugShadow_) {
+        motionHistoryValid_ = false;
         DrawShadowDebug();
     } else {
         DrawSky();
         if (measureFrame_) profiler_.Mark(Pass::kSky);
         device_.BeginGeometry();
         DrawScene(frameConstants);
+        // Запоминаем позу всех деталей кузова и колёс, включая отсечённые камерой.
+        for (auto* part : carParts_) part->instance.prevWorld = part->instance.world;
+        prevViewProjNoJitter_ = stableViewProjection;
+        prevWind_ = frameConstants.wind;
+        motionHistoryValid_ = true;
         if (measureFrame_) profiler_.Mark(Pass::kGeometry);
         if (debugGeometry_) {
             DrawGeometryDebug();
@@ -1951,8 +1962,10 @@ void Game::OnResize(uint32_t width, uint32_t height)
     device_.Resize(width, height);
     if (experimentalTaa_ && (oldWidth != device_.Width() || oldHeight != device_.Height()))
         temporalHistory_.Resize(device_);
-    if (oldWidth != device_.Width() || oldHeight != device_.Height())
+    if (oldWidth != device_.Width() || oldHeight != device_.Height()) {
+        motionHistoryValid_ = false;
         shadowHistory_.Resize(device_);
+    }
 }
 
 void Game::OnShutdown()

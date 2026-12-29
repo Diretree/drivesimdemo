@@ -46,6 +46,9 @@ cbuffer PerFrame : register(b0)
     uint pixelCount;
     float bloomThreshold;
     float2 exposurePadding;
+    float4x4 currViewProjNoJitter;
+    float4x4 prevViewProjNoJitter;
+    float4 prevWind;
 };
 
 // Оба VS используют один input layout. Даже если для тени достаточно
@@ -69,23 +72,32 @@ struct InstanceInput
     float4 color : COLOR0;
     float4 material : MATERIAL0;
     float4 surface : SURFACE0;
+    float4 prevRow0 : PREVWORLD0;
+    float4 prevRow1 : PREVWORLD1;
+    float4 prevRow2 : PREVWORLD2;
+    float4 prevRow3 : PREVWORLD3;
 };
+
+float4 TransformPosition(VertexInput vertex, float4x4 world, float surfaceId, float2 windParams)
+{
+    float4 p = mul(float4(vertex.position, 1.0f), world);
+    if (surfaceId >= 22 && surfaceId <= 25) {
+        float phase = dot(world[3].xz, float2(0.13f, 0.07f));
+        float gust = 0.65f + 0.35f * sin(3 * windParams.x - phase);
+        float bend = smoothstep(1, 17, p.y) * 0.30f * sin(9 * windParams.x - phase);
+        if (surfaceId == 23)
+            bend += 0.065f * vertex.uv.y * sin(43 * windParams.x + p.x + 2 * p.y);
+        if (surfaceId == 25)
+            bend = 0.058f * vertex.uv.y * sin(21 * windParams.x - phase + p.z);
+        p.xz += float2(1, 0.46f) * (windParams.y * gust * bend);
+    }
+    return p;
+}
 
 float4 TransformPosition(VertexInput vertex, InstanceInput instance)
 {
     const float4x4 world = float4x4(instance.row0, instance.row1, instance.row2, instance.row3);
-    float4 p = mul(float4(vertex.position, 1.0f), world);
-    if (instance.surface.x >= 22 && instance.surface.x <= 25) {
-        float phase = dot(instance.row3.xz, float2(0.13f, 0.07f));
-        float gust = 0.65f + 0.35f * sin(3 * wind.x - phase);
-        float bend = smoothstep(1, 17, p.y) * 0.30f * sin(9 * wind.x - phase);
-        if (instance.surface.x == 23)
-            bend += 0.065f * vertex.uv.y * sin(43 * wind.x + p.x + 2 * p.y);
-        if (instance.surface.x == 25)
-            bend = 0.058f * vertex.uv.y * sin(21 * wind.x - phase + p.z);
-        p.xz += float2(1, 0.46f) * (wind.y * gust * bend);
-    }
-    return p;
+    return TransformPosition(vertex, world, instance.surface.x, wind.xy);
 }
 
 // Одинаковое отсечение прозрачных пикселей у листьев и их теней.
@@ -103,6 +115,8 @@ struct VertexOutput
     float3 normal        : NORMAL;
     float2 uv            : TEXCOORD0;
     float3 worldPosition : TEXCOORD1;
+    float3 currClipXYW   : TEXCOORD2;
+    float3 prevClipXYW   : TEXCOORD3;
     nointerpolation float4 color : COLOR0;
     nointerpolation float4 material : MATERIAL0;
     nointerpolation float4 surface : SURFACE0;

@@ -32,6 +32,11 @@ VertexOutput main(VertexInput input, InstanceInput instance)
     // транспонировать их на CPU не нужно.
     const float4 worldPosition = TransformPosition(input, instance);
     output.position = mul(worldPosition, viewProj);
+    const float4x4 prevWorld = float4x4(instance.prevRow0, instance.prevRow1,
+                                       instance.prevRow2, instance.prevRow3);
+    const float4 prevPos = TransformPosition(input, prevWorld, instance.surface.x, prevWind.xy);
+    output.currClipXYW = mul(worldPosition, currViewProjNoJitter).xyw;
+    output.prevClipXYW = mul(prevPos, prevViewProjNoJitter).xyw;
     output.worldPosition = worldPosition.xyz;
 
     // Обратный масштаб сохраняет перпендикулярность нормали касательным.

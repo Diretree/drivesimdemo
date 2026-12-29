@@ -259,7 +259,11 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawSta
     }
     auto* dest = static_cast<std::byte*>(mapped.pData);
     for (const auto* object : visible_) {
-        std::memcpy(dest, &object->instance, sizeof(InstanceData));
+        const auto& data = object->instance;
+        const auto& prevWorld = motionHistoryValid_ && object->carNode >= 0 ? data.prevWorld : data.world;
+        constexpr size_t kPrevOffset = offsetof(InstanceData, prevWorld);
+        std::memcpy(dest, &data, kPrevOffset);
+        std::memcpy(dest + kPrevOffset, &prevWorld, sizeof(prevWorld));
         dest += sizeof(InstanceData);
     }
     context->Unmap(instanceBuffer_.Get(), 0);

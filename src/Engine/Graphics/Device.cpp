@@ -371,6 +371,18 @@ void Device::CreateMaterialBuffers()
         DSIM_REQUIRE(device_->CreateShaderResourceView(texture, nullptr, &view));
         materialViews_[i].Attach(view);
     }
+
+    desc.Format = DXGI_FORMAT_R16G16_FLOAT;
+    ComPtr<ID3D11Texture2D> velocity;
+    ID3D11Texture2D* texture = nullptr;
+    DSIM_REQUIRE(device_->CreateTexture2D(&desc, nullptr, &texture));
+    velocity.Attach(texture);
+    ID3D11RenderTargetView* target = nullptr;
+    DSIM_REQUIRE(device_->CreateRenderTargetView(texture, nullptr, &target));
+    velocityTarget_.Attach(target);
+    ID3D11ShaderResourceView* view = nullptr;
+    DSIM_REQUIRE(device_->CreateShaderResourceView(texture, nullptr, &view));
+    velocityView_.Attach(view);
 }
 
 void Device::CreateTemporalMask()
@@ -449,6 +461,7 @@ void Device::BeginFrame(const float clearColor[4], bool hdrScene)
     context_->ClearRenderTargetView(target, clearColor);
     const float noNormal[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
     context_->ClearRenderTargetView(normalTarget_.Get(), noNormal);
+    context_->ClearRenderTargetView(velocityTarget_.Get(), noNormal);
     context_->ClearRenderTargetView(ambientTarget_.Get(), noNormal);
     for (const auto& materialTarget : materialTargets_) {
         context_->ClearRenderTargetView(materialTarget.Get(), noNormal);
@@ -461,10 +474,11 @@ void Device::BeginFrame(const float clearColor[4], bool hdrScene)
 
 void Device::BeginGeometry()
 {
-    // G-buffer: albedo, нормаль и параметры материала. Глубина — отдельно.
+    // Слот 3 может быть пустым; скорость всегда пишется в SV_Target4.
     ID3D11RenderTargetView* targets[] = { materialTargets_[0].Get(), normalTarget_.Get(),
-                                          materialTargets_[1].Get(), temporalMaskTarget_.Get() };
-    context_->OMSetRenderTargets(temporalMaskEnabled_ ? 4 : 3, targets, depthStencilView_.Get());
+                                          materialTargets_[1].Get(), temporalMaskTarget_.Get(),
+                                          velocityTarget_.Get() };
+    context_->OMSetRenderTargets(ARRAYSIZE(targets), targets, depthStencilView_.Get());
 }
 
 void Device::BeginLighting(ID3D11RenderTargetView* shadowHistory, ID3D11RenderTargetView* shadowDepth)
@@ -622,6 +636,8 @@ void Device::Resize(uint32_t width, uint32_t height)
     depthStencilBuffer_.Reset();
     normalView_.Reset();
     normalTarget_.Reset();
+    velocityView_.Reset();
+    velocityTarget_.Reset();
     normalBuffer_.Reset();
     ambientView_.Reset();
     ambientTarget_.Reset();
@@ -666,6 +682,8 @@ void Device::Shutdown()
     depthStencilBuffer_.Reset();
     normalView_.Reset();
     normalTarget_.Reset();
+    velocityView_.Reset();
+    velocityTarget_.Reset();
     normalBuffer_.Reset();
     ambientView_.Reset();
     ambientTarget_.Reset();

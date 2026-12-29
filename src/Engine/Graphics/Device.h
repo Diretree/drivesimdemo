@@ -86,6 +86,7 @@ public:
     [[nodiscard]] ID3D11ShaderResourceView* BloomView(uint32_t index) const { return bloomViews_[index].Get(); }
     [[nodiscard]] ID3D11SamplerState* PostSampler() const { return postSampler_.Get(); }
     [[nodiscard]] ID3D11ShaderResourceView* GeometryNormalView() const { return normalView_.Get(); }
+    [[nodiscard]] ID3D11ShaderResourceView* VelocityView() const { return velocityView_.Get(); }
     [[nodiscard]] ID3D11ShaderResourceView* GeometryDepthView() const { return depthReadView_.Get(); }
     [[nodiscard]] ID3D11ShaderResourceView* SsaoView() const { return ssaoView_.Get(); }
     [[nodiscard]] ID3D11ShaderResourceView* AmbientView() const { return ambientView_.Get(); }
@@ -130,6 +131,8 @@ private:
     ComPtr<ID3D11Texture2D> normalBuffer_;
     ComPtr<ID3D11RenderTargetView> normalTarget_;
     ComPtr<ID3D11ShaderResourceView> normalView_;
+    ComPtr<ID3D11RenderTargetView> velocityTarget_;
+    ComPtr<ID3D11ShaderResourceView> velocityView_;
     ComPtr<ID3D11Texture2D> ambientBuffer_;
     ComPtr<ID3D11RenderTargetView> ambientTarget_;
     ComPtr<ID3D11ShaderResourceView> ambientView_;

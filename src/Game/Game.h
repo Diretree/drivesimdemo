@@ -80,6 +80,9 @@ struct FrameConstants // b0 — обновляется раз в кадр
     float fogDensity;
     float lampPower, ambientScale, lunar, probeCapture;
     AtmosphereControls controls;
+    DirectX::XMMATRIX currViewProjNoJitter;
+    DirectX::XMMATRIX prevViewProjNoJitter;
+    DirectX::XMFLOAT4 prevWind;
 };
 
 // Второй поток вершин: одна запись на экземпляр. Порядок строк и параметров
@@ -91,13 +94,18 @@ struct InstanceData
     DirectX::XMFLOAT4 baseColor;
     DirectX::XMFLOAT4 material;
     DirectX::XMFLOAT4 surface;
+    DirectX::XMMATRIX prevWorld {};
 };
-static_assert(sizeof(FrameConstants) == 672);
+static_assert(sizeof(FrameConstants) == 816);
+static_assert(offsetof(FrameConstants, currViewProjNoJitter) == 672);
+static_assert(offsetof(FrameConstants, prevViewProjNoJitter) == 736);
+static_assert(offsetof(FrameConstants, prevWind) == 800);
 static_assert(offsetof(FrameConstants, controls) == 608);
 static_assert(offsetof(FrameConstants, toLight) == 560);
 static_assert(offsetof(FrameConstants, fogColor) == 576);
 static_assert(offsetof(FrameConstants, lampPower) == 592);
-static_assert(sizeof(InstanceData) == 176);
+static_assert(sizeof(InstanceData) == 240);
+static_assert(offsetof(InstanceData, prevWorld) == 176);
 static_assert(offsetof(FrameConstants, cameraPosition) == 64);
 static_assert(offsetof(FrameConstants, debugMode) == 76);
 static_assert(offsetof(FrameConstants, toSun) == 80);
@@ -397,6 +405,9 @@ private:
     Weather weather_;
     float rainTime_ = 0;
     float windPhase_ = 0;
+    bool motionHistoryValid_ = false;
+    DirectX::XMMATRIX prevViewProjNoJitter_ {};
+    DirectX::XMFLOAT4 prevWind_ {};
     double cloudTravel_ = 0; // перенос облаков в метрах, без сброса фазы ветра
     bool useAces_ = true;
     bool volumeEnabled_ = true;
