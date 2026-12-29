@@ -146,7 +146,7 @@ float SunVisibility(float3 worldPosition, float viewDepth, float3 normal)
     }
     uint cascade = viewDepth < cascadeEnds.x ? 0 : (viewDepth < cascadeEnds.y ? 1 :
                          (viewDepth < cascadeEnds.z ? 2 : 3));
-    const float cosine = dot(normal, toSun);
+    const float cosine = dot(normal, toLight);
     const float3 offset = normal * (sign(cosine) * 0.65f * sqrt(saturate(1 - cosine*cosine)));
     const float visibility = SampleCascade(worldPosition, offset, cascade);
     if (cascade >= kCascadeCount) return 1.0f;
@@ -172,7 +172,7 @@ float SunVisibility(float3 worldPosition, float viewDepth, float3 normal)
 // попадания в собственную касательную плоскость при округлении до пикселя.
 float ContactVisibility(float4 origin, float3 worldPosition, float3 normal, float2 size)
 {
-    const float4 ray = mul(float4(toSun * contactLength, 0), viewProj);
+    const float4 ray = mul(float4(toLight * contactLength, 0), viewProj);
     const float fade = 1 - smoothstep(8, 16, origin.w);
     [loop]
     for (int i = 1; i <= 8; ++i) {
@@ -210,7 +210,7 @@ float3 AmbientFromSky(float3 normal)
     const float3 clear = lerp(horizon, zenith, 0.46f + 0.25f * saturate(normal.y));
     const float3 fromSky = lerp(clear * 0.48f, OvercastSky(daylight) * 0.66f, wind.w);
     // Тёплая подсветка снизу от освещённого грунта ослабевает к закату.
-    const float3 bounce = float3(0.15f, 0.125f, 0.09f) * sunColor * (sunIntensity * saturate(toSun.y) / kPi);
+    const float3 bounce = float3(0.15f, 0.125f, 0.09f) * lightColor * (lightIntensity * saturate(toLight.y) / kPi);
     const float3 fromGround = skyAmbient * 0.22f + bounce;
     return lerp(fromGround, fromSky, saturate(normal.y * 0.5f + 0.5f));
 }
@@ -260,7 +260,7 @@ float3 ShadePbr(float3 albedo, float nDotL, float nDotV, float nDotH, float vDot
     // Прямой свет: отражённая доля F уже не участвует в диффузном рассеянии.
     const float3 diffuse = (1.0f - fresnel) * diffuseColor / kPi;
     const float3 specular = distribution * geometry * fresnel / (4.0f * nDotV * nDotL);
-    return ambient + (diffuse + specular) * sunColor * sunIntensity * nDotL * visibility;
+    return ambient + (diffuse + specular) * lightColor * lightIntensity * nDotL * visibility;
 }
 
 float3 ShadeBlinnPhong(float3 albedo, float nDotL, float nDotH, float visibility,
@@ -268,7 +268,7 @@ float3 ShadeBlinnPhong(float3 albedo, float nDotL, float nDotH, float visibility
 {
     const float specular = (nDotL > 0.0f) ? strength * pow(nDotH, exponent) : 0.0f;
     // Переводим интенсивность солнца в шкалу, в которой настраивали блики M3.
-    const float3 direct = sunColor * (sunIntensity / kPi) * (albedo * nDotL + specular);
+    const float3 direct = lightColor * (lightIntensity / kPi) * (albedo * nDotL + specular);
     ambient = albedo * ambientLight;
     return ambient + direct * visibility;
 }
@@ -306,14 +306,14 @@ FragmentOutput main(float4 position : SV_Position)
     const float4 clipPosition = float4(uv.x * 2.0f - 1.0f, 1.0f - uv.y * 2.0f, depth, 1.0f);
     const float4 world = mul(clipPosition, invViewProj);
     const float3 worldPosition = world.xyz / world.w;
-    const float nDotL = saturate(dot(normal, toSun));
+    const float nDotL = saturate(dot(normal, toLight));
 
     // H — половинный вектор между направлением на свет и на камеру.
     // Защита от нулевой длины нужна, если векторы противоположны или камера
     // находится точно в точке поверхности.
     const float3 toCamera = cameraPosition - worldPosition;
     const float3 viewDirection = toCamera * rsqrt(max(dot(toCamera, toCamera), 1e-8f));
-    const float3 halfway = toSun + viewDirection;
+    const float3 halfway = toLight + viewDirection;
     const float3 halfDirection = halfway * rsqrt(max(dot(halfway, halfway), 1e-8f));
     const float nDotH = saturate(dot(normal, halfDirection));
     // У перспективной матрицы DirectXMath clip.w — глубина вдоль взгляда
@@ -331,7 +331,7 @@ FragmentOutput main(float4 position : SV_Position)
         // двигаться по неподвижной дороге. Исключаем и чтение, и повторное
         // использование этого пикселя на следующем кадре через знак глубины.
         const float3 toCar = shadowCarSphere.xyz - worldPosition;
-        const float3 miss = toCar - max(dot(toCar, toSun), 0.0f) * toSun;
+        const float3 miss = toCar - max(dot(toCar, toLight), 0.0f) * toLight;
         reactive = reactive || dot(miss, miss) <= shadowCarSphere.w * shadowCarSphere.w;
     }
     output.shadowDepth = reactive ? -depth : depth;
@@ -355,7 +355,8 @@ FragmentOutput main(float4 position : SV_Position)
         }
     }
     output.shadow = visibility;
-    const float3 ambientLight = AmbientFromSky(normal);
+    visibility = lerp(1.0f, visibility, shadowStrength);
+    const float3 ambientLight = AmbientFromSky(normal) * ambientScale;
     float3 lighting;
     float3 ambient;
     const float3 ray = reflect(-viewDirection, normal);
@@ -392,7 +393,7 @@ FragmentOutput main(float4 position : SV_Position)
                                    material.z, max(material.w, 1), ambient);
     }
     // Рассеянный свет, проходящий через лист со стороны солнца.
-    if (leaf) lighting += albedo.rgb * sunColor * (0.17f * sunIntensity * visibility * saturate(-dot(normal, toSun)));
+    if (leaf) lighting += albedo.rgb * lightColor * (0.17f * lightIntensity * visibility * saturate(-dot(normal, toLight)));
     float3 highlights;
     const float3 local = LocalLight(worldPosition, normal, ray, gloss, highlights) + Headlights(worldPosition, normal);
     float3 color = lighting + albedo.rgb * (albedo.a + local) + highlights;
@@ -407,10 +408,10 @@ FragmentOutput main(float4 position : SV_Position)
     // Условный приземный слой: плотность в середине луча вдвое меньше
     // на высоте 55 м. С обзорной камеры квартал остаётся различимым.
     const float density = exp2(-max(0, cameraPosition.y + worldPosition.y) / 110);
-    const float transmission = exp2(-path * density * lerp(0.00085f, 0.0024f, rain));
+    const float transmission = exp2(-path * density * fogDensity);
     if (path > 0) {
         const float3 air = lerp(SkyRadiance(-viewDirection, daylight, toSun), OvercastSky(daylight), rain);
-        color = lerp(air, color, transmission);
+        color = lerp(lerp(air, fogColor, 0.18f), color, transmission);
     }
     output.color = float4(color, 1.0f);
     output.ambient = float4(ambient * transmission, 1.0f);

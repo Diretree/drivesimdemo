@@ -8,6 +8,7 @@
 #include "TemporalHistory.h"
 #include "ShadowHistory.h"
 #include "Weather.h"
+#include "TimeOfDaySystem.h"
 
 #include <Engine/Assets/CityData.h>
 #include <Engine/Assets/Mesh.h>
@@ -34,16 +35,6 @@
 
 namespace game {
 
-// Направление задаём от поверхности к солнцу. По умолчанию — тёплый
-// боковой свет; интенсивность 0 отключает обе составляющие прямого света.
-struct DirectionalLight
-{
-    DirectX::XMFLOAT3 toSun = { -0.4f, 1.0f, 0.6f };
-    // После деления на π в законе Ламберта получаем прежний множитель 0,8.
-    float intensity = 0.8f * DirectX::XM_PI;
-    DirectX::XMFLOAT3 color = { 1.0f, 0.94f, 0.84f };
-};
-
 // Раскладка должна совпадать с mesh.hlsli (регистры по 16 байт).
 struct FrameConstants // b0 — обновляется раз в кадр
 {
@@ -51,8 +42,8 @@ struct FrameConstants // b0 — обновляется раз в кадр
     DirectX::XMFLOAT3 cameraPosition; // offset 64, 12 байт
     float debugMode;                  // offset 76: 0 — свет, 1 — нормали
     DirectX::XMFLOAT3 toSun;
-    float sunIntensity;
-    DirectX::XMFLOAT3 sunColor;
+    float lightIntensity;
+    DirectX::XMFLOAT3 lightColor;
     float usePbr;
     dsim::ShadowMatrices lightViewProj;
     dsim::CascadeLayout cascades;
@@ -72,6 +63,11 @@ struct FrameConstants // b0 — обновляется раз в кадр
     float rain;
     float rainTime;
     DirectX::XMFLOAT4 wind; // фаза, амплитуда, перенос облаков и доля грозовой облачности
+    DirectX::XMFLOAT3 toLight;
+    float shadowStrength;
+    DirectX::XMFLOAT3 fogColor;
+    float fogDensity;
+    float lampPower, ambientScale, lunar, padding;
 };
 
 // Второй поток вершин: одна запись на экземпляр. Порядок строк и параметров
@@ -84,13 +80,16 @@ struct InstanceData
     DirectX::XMFLOAT4 material;
     DirectX::XMFLOAT4 surface;
 };
-static_assert(sizeof(FrameConstants) == 560);
+static_assert(sizeof(FrameConstants) == 608);
+static_assert(offsetof(FrameConstants, toLight) == 560);
+static_assert(offsetof(FrameConstants, fogColor) == 576);
+static_assert(offsetof(FrameConstants, lampPower) == 592);
 static_assert(sizeof(InstanceData) == 176);
 static_assert(offsetof(FrameConstants, cameraPosition) == 64);
 static_assert(offsetof(FrameConstants, debugMode) == 76);
 static_assert(offsetof(FrameConstants, toSun) == 80);
-static_assert(offsetof(FrameConstants, sunIntensity) == 92);
-static_assert(offsetof(FrameConstants, sunColor) == 96);
+static_assert(offsetof(FrameConstants, lightIntensity) == 92);
+static_assert(offsetof(FrameConstants, lightColor) == 96);
 static_assert(offsetof(FrameConstants, usePbr) == 108);
 static_assert(offsetof(FrameConstants, lightViewProj) == 112);
 static_assert(offsetof(FrameConstants, cascades) == 368);
@@ -208,7 +207,7 @@ private:
     void SelectDetailLevels(const DirectX::XMFLOAT3& eye);
     void DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawStats& stats,
                        bool capture = false, bool coarseShadow = false);
-    void DrawLighting(const FrameConstants& frame, bool sunShadows);
+    void DrawLighting(const FrameConstants& frame, bool lightShadows);
     void DrawSky();
     void DrawPostProcess(ID3D11ShaderResourceView* scene);
     void DrawRain();
@@ -232,7 +231,6 @@ private:
     bool InitDebugUI();
     void DrawDebugUI();
     void DrawDrivingHud();
-    void SetTimeOfDay(float hour);
 
     // Меню по ESC (M12): ввод паузы и переназначение клавиш, окна меню.
     // Вызывается из OnUpdate до остального игрового ввода.
@@ -302,9 +300,8 @@ private:
     std::vector<const RenderObject*> visible_;
     DrawStats sceneStats_, shadowStats_;
     bool culling_ = true;
-    DirectionalLight sun_;
-    // Угол высоты исходного направления (-0.4, 1, 0.6), в радианах.
-    float sunElevation_ = 0.946f;
+    TimeOfDaySystem clock_;
+    EnvironmentState environment_ {};
     dsim::ComPtr<ID3D11Texture2D> shadowTexture_;
     std::array<dsim::ComPtr<ID3D11DepthStencilView>, dsim::kCascadeCount> shadowDepthViews_;
     dsim::ComPtr<ID3D11ShaderResourceView> shadowResourceView_;
@@ -358,9 +355,6 @@ private:
     std::vector<DirectX::XMFLOAT2> boundary_;
     float signalTime_ = 0;
     bool handbrake_ = false;
-    bool timeRunning_ = false;
-    float hour_ = 12;
-    float dayMinutes_ = 12; // длительность игровых суток в реальных минутах
 
     // Меши храним как unique_ptr: Mesh не копируется (внутри ComPtr),
     // но перемещается — vector<unique_ptr> безопасный контейнер.

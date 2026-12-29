@@ -9,8 +9,8 @@ cbuffer PerFrame : register(b0)
     float3 cameraPosition;
     float debugMode;
     float3 toSun;          // единичный вектор от поверхности к солнцу
-    float sunIntensity;
-    float3 sunColor;
+    float lightIntensity;
+    float3 lightColor;
     float usePbr;
     float4x4 lightViewProj[kCascadeCount];
     float4 cascadeEnds;
@@ -32,6 +32,14 @@ cbuffer PerFrame : register(b0)
     float rain;
     float rainTime;
     float4 wind;
+    float3 toLight;
+    float shadowStrength;
+    float3 fogColor;
+    float fogDensity;
+    float lampPower;
+    float ambientScale;
+    float lunar;
+    float framePadding;
 };
 
 // Оба VS используют один input layout. Даже если для тени достаточно

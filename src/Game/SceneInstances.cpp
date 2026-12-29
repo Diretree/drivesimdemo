@@ -325,7 +325,7 @@ void Game::ProfileCity(float deltaTime)
         dsim::LogWrite(dsim::LogLevel::Info, std::format(
             "Profile conditions: sun height {:.3f}, rain {:.3f}, wetness {:.3f}, clouds {}, "
             "shadows {}, stabilized {}, full shadow geometry {}, SSAO {}, bloom {}, FXAA {}, PBR {}, VSync {}, experimental TAA {}",
-            sunElevation_, weather_.Rain(), weather_.wetness, cloudsEnabled_,
+            clock_.sunElevation, weather_.Rain(), weather_.wetness, cloudsEnabled_,
             shadowsEnabled_, stableShadows_, fullShadowGeometry_, ssaoEnabled_, bloomEnabled_,
             fxaaEnabled_ && !(experimentalTaa_ && !debugShadow_ && !debugNormals_ && !debugGeometry_), usePbr_,
             !profile1440_ || profileVsync_, experimentalTaa_));
@@ -351,12 +351,12 @@ void Game::ProfileCity(float deltaTime)
     if (profileTrees_) {
         // Камера на краю тротуара, 12 м/с в сторону перехода, взгляд вдоль тополей.
         const float x = 4 + 12 * (std::max)(phaseTime_ - kWarmup, 0.f);
-        sunElevation_ = 0.946f;
+        clock_.sunElevation = 0.946f;
         SetCityView({x, 1.8f, -2.2f - 0.142f * x}, 2.02f, 0.13f);
         return;
     }
     cameraMode_ = profilePhase_ == 0 ? CameraMode::kOrbit : CameraMode::kFree;
-    sunElevation_ = profilePhase_ == 2 ? -0.18f : 0.946f;
+    clock_.sunElevation = profilePhase_ == 2 ? -0.18f : 0.946f;
     if (cameraMode_ == CameraMode::kOrbit) return;
 
     // Ускоренный пролёт в метрах вдоль оси, с взглядом на 12 м вперёд.

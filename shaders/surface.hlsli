@@ -384,7 +384,7 @@ SurfaceData ReadSurface(VertexOutput input)
         color = CrossingSign(input.uv - 0.5f);
         emission = 0.22f * (1 - daylight);
     } else if (kind == 7) {
-        emission = 7 * (1 - smoothstep(0, 0.8f, daylight));
+        emission = 7 * lampPower;
     } else if (kind == 25) {
         color *= lerp(float3(0.37f, 0.46f, 0.31f), float3(1.34f, 1.12f, 0.88f), input.uv.y);
     } else if (kind == 22 || kind == 24) {
@@ -440,7 +440,7 @@ SurfaceData ReadSurface(VertexOutput input)
     } else if (kind == 14) {
         // Световоды ДХО видны и в полдень. Диоды ближнего света
         // включаются в сумерках вместе с уличными фонарями (группа 7).
-        emission = lerp(5.5f, 0.83f, smoothstep(0, 0.8f, daylight));
+        emission = lerp(0.83f, 5.5f, lampPower);
     }
     // Непрозрачная геометрия: свободный канал A хранит силу самосвечения.
     output.albedo = float4(color, emission);

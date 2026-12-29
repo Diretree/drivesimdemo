@@ -226,19 +226,19 @@ bool Game::OnInit()
         if (commandLine.find(L"--campus") != std::wstring::npos)
             SetCityView({158, 95, 29}, -2.84f, -0.74f);
         if (profileDrive_) cameraMode_ = CameraMode::kChase;
-        timeRunning_ = !profiling_ && !profileDrive_ && !screenshotRequested_;
+        clock_.running = !profiling_ && !profileDrive_ && !screenshotRequested_;
         // Режимы запуска сразу показывают установившуюся погоду.
         weather_.raining = commandLine.find(L"--rain") != std::wstring::npos;
         weather_.storm = weather_.raining ? 1.f : 0.f;
         weather_.wetness = weather_.raining || commandLine.find(L"--wet") != std::wstring::npos ? 1.f : 0.f;
-        if (commandLine.find(L"--night") != std::wstring::npos) SetTimeOfDay(22);
-        else if (commandLine.find(L"--sunset") != std::wstring::npos) SetTimeOfDay(17.6f);
+        if (commandLine.find(L"--night") != std::wstring::npos) clock_.SetTimeOfDay(22);
+        else if (commandLine.find(L"--sunset") != std::wstring::npos) clock_.SetTimeOfDay(17.6f);
         const auto sunArg = commandLine.find(L"--sun-hour=");
         if (sunArg != std::wstring::npos) {
             const wchar_t* begin = commandLine.c_str() + sunArg + 11;
             wchar_t* end = nullptr;
             const float hour = std::wcstof(begin, &end);
-            if (end != begin && std::isfinite(hour) && hour >= 0 && hour < 24) SetTimeOfDay(hour);
+            if (end != begin && std::isfinite(hour) && hour >= 0 && hour <= 24) clock_.SetTimeOfDay(hour);
             else dsim::LogWrite(dsim::LogLevel::Warn, "Invalid --sun-hour (expected 0..24)");
         }
         if (simulation_ && !screenshotRequested_ && commandLine.find(L"--no-sound") == std::wstring::npos) {
@@ -1001,15 +1001,6 @@ void Game::SetCityView(const DirectX::XMFLOAT3& eye, float yaw, float pitch)
     cameraMode_ = CameraMode::kFree;
 }
 
-void Game::SetTimeOfDay(float hour)
-{
-    // Условное равноденствие: восход в 6:00, закат в 18:00. Сохраняем
-    // высоту полуденного солнца из M8. Перемотка работает в обе стороны.
-    hour_ = std::fmod(hour, 24.f);
-    if (hour_ < 0) hour_ += 24.f;
-    sunElevation_ = 0.946f * std::cos((hour_ - 12) * DirectX::XM_2PI / 24);
-}
-
 void Game::HandleCameraInput(float deltaTime)
 {
     // --- Взаимодействие с панелью ImGui ---
@@ -1093,16 +1084,16 @@ void Game::HandleCameraInput(float deltaTime)
     }
     // В городе перемотка идёт по суточной траектории, в демо меняем высоту.
     if (cityLoaded_) {
-        if (input_.IsKeyJustPressed('T')) timeRunning_ = !timeRunning_;
+        if (input_.IsKeyJustPressed('T')) clock_.running = !clock_.running;
         if (input_.IsKeyJustPressed('Y')) weather_.raining = !weather_.raining;
         if (input_.IsKeyJustPressed('P') && !weather_.raining && weather_.Rain() == 0)
             weather_.wetness = weather_.wetness > 0 ? 0.f : 1.f;
         const int seek = int(input_.IsKeyDown(VK_F7)) - int(input_.IsKeyDown(VK_F6));
-        if (seek) SetTimeOfDay(hour_ + seek * deltaTime * 2.f);
+        if (seek) clock_.SetTimeOfDay(clock_.TimeOfDay() + seek * deltaTime * 2.f);
     } else {
-        if (input_.IsKeyDown(VK_F6)) sunElevation_ -= kSunSpeed * deltaTime;
-        if (input_.IsKeyDown(VK_F7)) sunElevation_ += kSunSpeed * deltaTime;
-        sunElevation_ = std::clamp(sunElevation_, kMinSunElevation, kMaxSunElevation);
+        if (input_.IsKeyDown(VK_F6)) clock_.sunElevation -= kSunSpeed * deltaTime;
+        if (input_.IsKeyDown(VK_F7)) clock_.sunElevation += kSunSpeed * deltaTime;
+        clock_.sunElevation = std::clamp(clock_.sunElevation, kMinSunElevation, kMaxSunElevation);
     }
 
     // --- Мышь ---
@@ -1192,22 +1183,26 @@ void Game::OnUpdate(float deltaTime)
         // управление машиной стоят на паузе (обслуживание — в HandleMenu).
         HandleMenu(deltaTime);
         if (!menuOpen_) {
-            if (timeRunning_) SetTimeOfDay(hour_ + (std::min)(deltaTime, 0.1f) * 24.f / (60 * dayMinutes_));
+            clock_.Advance((std::min)(deltaTime, 0.1f));
             HandleCameraInput(deltaTime);
         }
     }
     if (!menuOpen_) {
         if (!screenshotRequested_ || profileDrive_) {
             const float dt = (std::min)(deltaTime, 0.1f);
-            weather_.Advance(dt, std::sin(sunElevation_));
+            weather_.Advance(dt, std::sin(clock_.sunElevation));
             signalTime_ = std::fmod(signalTime_ + dt, kSignalCycle);
             // За 32 с колебания ветвей и вертикальное падение капель повторяются.
             windPhase_ = std::fmod(windPhase_ + dt * DirectX::XM_2PI / 32, DirectX::XM_2PI);
             cloudTravel_ += dt * weather_.CloudSpeed();
             if (weather_.Rain() > 0) rainTime_ = std::fmod(rainTime_ + dt, 32.f);
         }
-        if (simulation_ && !profiling_ && (!shadowSeries_ || shadowSeriesFrame_ == 0)) UpdateCar(deltaTime);
     }
+    const bool wasLunar = environment_.lunar;
+    environment_ = clock_.Evaluate(weather_);
+    if (wasLunar != environment_.lunar) shadowHistory_.Invalidate();
+    if (!menuOpen_ && simulation_ && !profiling_ && (!shadowSeries_ || shadowSeriesFrame_ == 0))
+        UpdateCar(deltaTime);
 
     // Счётчик FPS: копим время и кадры, заголовок обновляем раз в 0.5 секунды.
     fpsTimer_ += deltaTime;
@@ -1286,20 +1281,19 @@ void Game::OnRender()
     SelectDetailLevels(frameConstants.cameraPosition);
     frameConstants.debugMode = debugNormals_ ? 1.0f : 0.0f;
     frameConstants.usePbr = usePbr_ ? 1.0f : 0.0f;
-    // За сутки солнце делает полный оборот, исходный азимут соответствует полудню.
-    const float cosElevation = std::cos(sunElevation_);
-    const float azimuth = std::atan2(sun_.toSun.x, sun_.toSun.z)
-                        - (hour_ - 12) * DirectX::XM_2PI / 24;
-    frameConstants.toSun = {
-        std::sin(azimuth) * cosElevation,
-        std::sin(sunElevation_),
-        std::cos(azimuth) * cosElevation
-    };
-    // Упрощённая связь неба и света: сумерки занимают участок вокруг горизонта.
-    const float daylight = std::clamp((frameConstants.toSun.y + 0.12f) / 0.32f, 0.0f, 1.0f);
-    const float directLight = std::clamp(frameConstants.toSun.y / 0.12f, 0.0f, 1.0f);
-    const float sunset = 1.0f - std::clamp(frameConstants.toSun.y / 0.35f, 0.0f, 1.0f);
-    frameConstants.daylight = daylight;
+    const auto& light = environment_.MainLight();
+    frameConstants.toSun = environment_.sun.direction;
+    frameConstants.toLight = light.direction;
+    frameConstants.lightColor = light.color;
+    frameConstants.lightIntensity = light.intensity;
+    frameConstants.daylight = environment_.daylight;
+    frameConstants.skyAmbient = environment_.skyAmbient;
+    frameConstants.ambientScale = environment_.ambientScale;
+    frameConstants.fogColor = environment_.fogColor;
+    frameConstants.fogDensity = environment_.fogDensity;
+    frameConstants.lampPower = environment_.lampPower;
+    frameConstants.shadowStrength = environment_.shadowStrength;
+    frameConstants.lunar = environment_.lunar ? 1.f : 0.f;
     frameConstants.wetRoad = weather_.wetness;
     frameConstants.rain = weather_.Rain();
     frameConstants.rainTime = rainTime_;
@@ -1310,36 +1304,22 @@ void Game::OnRender()
     frameConstants.bloomEnabled = bloomEnabled_ ? 1.0f : 0.0f;
     frameConstants.fxaaEnabled = fxaaEnabled_ && !temporalActive ? 1.0f : 0.0f;
     frameConstants.ssaoEnabled = ssaoEnabled_ && !debugNormals_ ? 1.0f : 0.0f;
-    frameConstants.sunColor = {
-        sun_.color.x,
-        sun_.color.y * (1.0f - 0.28f * sunset),
-        sun_.color.z * (1.0f - 0.48f * sunset)
-    };
-    frameConstants.sunIntensity = (std::max)(sun_.intensity, 0.0f) * directLight;
-    frameConstants.sunIntensity *= std::lerp(1.f, 0.22f, weather_.storm);
-    // Приближение света неба: синий ночной фон и более яркий дневной.
-    frameConstants.skyAmbient = {
-        0.015f + 0.135f * daylight,
-        0.020f + 0.170f * daylight,
-        0.040f + 0.220f * daylight
-    };
     UpdateStreetLights(frameConstants);
-    // Ночью прямой солнечный свет равен нулю: карты нужны только для F5.
-    const bool sunShadows = shadowsEnabled_ && frameConstants.sunIntensity > 0;
+    const bool lightShadows = shadowsEnabled_ && light.intensity > 0;
     if (!stableShadows_ || debugShadow_ || debugGeometry_ || debugNormals_)
         shadowHistory_.Invalidate();
     if (measureFrame_) profiler_.Mark(Pass::kStart);
-    frameConstants.shadowTexel = sunShadows ? 1.0f / dsim::kShadowSize : 0.0f;
-    if (sunShadows || debugShadow_) {
-        frameConstants.pcfRadius = shadowPcf_ ? 1.65f : 0.0f; // тексели ближнего слоя
+    frameConstants.shadowTexel = lightShadows ? 1.0f / dsim::kShadowSize : 0.0f;
+    if (lightShadows || debugShadow_) {
+        frameConstants.pcfRadius = shadowPcf_ ? environment_.pcfRadius : 0.0f; // тексели ближнего слоя
         frameConstants.contactLength = contactShadows_ ? 0.08f : 0.0f; // метры
         frameConstants.contactThickness = 0.025f; // допустимая разница глубин, м
         // 54 м — высота самой высокой башни, ещё 6 м оставляем под детали.
         // На закате ограничиваем запас диагональю квартала (1500 м).
         const float casterMargin = cityLoaded_
-            ? 60.0f / (std::max)(frameConstants.toSun.y, 0.04f) : 24.0f;
+            ? 60.0f / (std::max)(light.direction.y, 0.04f) : 24.0f;
         frameConstants.lightViewProj = dsim::BuildShadowMatrices(
-            view, projection, frameConstants.toSun, casterMargin,
+            view, projection, light.direction, casterMargin,
             cityLoaded_ ? dsim::kCityShadowRange : dsim::kDemoShadowRange, frameConstants.cascades);
         RenderShadowMap(frameConstants);
     }
@@ -1372,7 +1352,7 @@ void Game::OnRender()
                 DrawSsao();
                 if (measureFrame_) profiler_.Mark(Pass::kSsao);
             }
-            DrawLighting(frameConstants, sunShadows && !debugNormals_);
+            DrawLighting(frameConstants, lightShadows && !debugNormals_);
             if (measureFrame_) profiler_.Mark(Pass::kLighting);
             if (bloomEnabled_ && !debugNormals_) {
                 DrawBloom();
@@ -1403,7 +1383,7 @@ void Game::OnRender()
         } else if (++shadowSeriesFrame_ == 13) {
             PostMessageW(MainWindow().Handle(), WM_CLOSE, 0, 0);
         } else {
-            SetTimeOfDay(hour_ + 0.0025f);
+            clock_.SetTimeOfDay(clock_.TimeOfDay() + 0.0025f);
             if (shadowSeriesMove_) {
                 auto eye = freeCamera_.GetPosition();
                 // Небольшой боковой сдвиг для проверки репроекции истории.
@@ -1430,7 +1410,7 @@ void Game::OnRender()
     if (measureFrame_) profiler_.AfterPresent();
 }
 
-void Game::DrawLighting(const FrameConstants& frame, bool sunShadows)
+void Game::DrawLighting(const FrameConstants& frame, bool lightShadows)
 {
     ID3D11DeviceContext* context = device_.Context();
     if (stableShadows_) {
@@ -1443,8 +1423,8 @@ void Game::DrawLighting(const FrameConstants& frame, bool sunShadows)
             DirectX::XMStoreFloat4(&carSphere, DirectX::XMVectorSetW(body.r[3], kCarRadius));
             break;
         }
-        shadowHistory_.Begin(device_, frame.viewProj, frame.cameraPosition, frame.toSun,
-                             static_cast<int>(cameraMode_), sunShadows, shadowDeltaTime_, carSphere);
+        shadowHistory_.Begin(device_, frame.viewProj, frame.cameraPosition, frame.toLight,
+                             static_cast<int>(cameraMode_), lightShadows, shadowDeltaTime_, carSphere);
     } else {
         device_.BeginLighting();
         ID3D11Buffer* empty = nullptr;
@@ -1607,9 +1587,13 @@ void Game::DrawDebugUI()
                 if (engineSound_.Available() &&
                     ImGui::Checkbox("Mute (M)", &settings_.muted)) SaveUserSettings();
                 ImGui::SeparatorText("Time of day");
-                ImGui::Checkbox("Run clock (T)", &timeRunning_);
-                if (ImGui::SliderFloat("Hour", &hour_, 0, 23.99f, "%.2f")) SetTimeOfDay(hour_);
-                ImGui::SliderFloat("Day (min)", &dayMinutes_, 1, 60, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+                ImGui::Checkbox("Run clock (T)", &clock_.running);
+                float hour = clock_.TimeOfDay();
+                if (ImGui::SliderFloat("Hour", &hour, 0, 24, "%.2f", ImGuiSliderFlags_AlwaysClamp))
+                    clock_.SetTimeOfDay(hour);
+                float minutes = 1440.f / clock_.timeScale;
+                if (ImGui::SliderFloat("Day (min)", &minutes, 1, 60, "%.1f", ImGuiSliderFlags_AlwaysClamp))
+                    clock_.timeScale = 1440.f / minutes;
                 ImGui::Checkbox("Rain (Y)", &weather_.raining);
                 ImGui::Text("Rain %.0f%%   Cloud speed %.1f m/s", weather_.Rain() * 100,
                             weather_.CloudSpeed());
@@ -1684,9 +1668,9 @@ void Game::DrawDebugUI()
 
             ImGui::SeparatorText("Lighting");
             ImGui::Checkbox("Object shadows", &shadowsEnabled_);
-            ImGui::Checkbox("Stabilize sun shadows", &stableShadows_);
+            ImGui::Checkbox("Stabilize shadows", &stableShadows_);
             ImGui::Checkbox("Full geometry in distant shadows", &fullShadowGeometry_);
-            if (!cityLoaded_) ImGui::SliderFloat("Sun elevation", &sunElevation_,
+            if (!cityLoaded_) ImGui::SliderFloat("Sun elevation", &clock_.sunElevation,
                                                  kMinSunElevation, kMaxSunElevation, "%.2f");
             ImGui::Checkbox("Clouds (F8)", &cloudsEnabled_);
             ImGui::Checkbox("ACES tonemapping (F9)", &useAces_);

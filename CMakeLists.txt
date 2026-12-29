@@ -41,6 +41,7 @@ add_executable(dsim
     src/Engine/Scene/OrbitCamera.cpp
 
     src/Game/Game.cpp
+    src/Game/TimeOfDaySystem.cpp
     src/Game/FrameProfiler.cpp
     src/Game/TemporalHistory.cpp
     src/Game/ShadowHistory.cpp
@@ -197,6 +198,10 @@ add_dependencies(dsim dsim_assets)
 # Проверка матриц не требует окна или графического устройства.
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(time_of_day_test tests/TimeOfDayTest.cpp src/Game/TimeOfDaySystem.cpp)
+    target_include_directories(time_of_day_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_compile_options(time_of_day_test PRIVATE /W4 /utf-8)
+    add_test(NAME TimeOfDay COMMAND time_of_day_test)
     add_executable(shadow_cascades_test
         tests/ShadowCascadesTest.cpp
         src/Engine/Render/ShadowCascades.cpp)

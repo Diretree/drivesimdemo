@@ -818,7 +818,7 @@ void Game::UpdateSound(const dsim::CarPose& pose, bool accelerating, float delta
         frame.leaves.Add(delta, right, 28);
         if (i % 7 == 0) frame.birds.Add(delta, right, 55);
     }
-    frame.daylight = std::clamp((std::sin(sunElevation_) + 0.12f) / 0.32f, 0.f, 1.f);
+    frame.daylight = environment_.daylight;
     frame.rain = weather_.Rain();
     frame.wetness = weather_.wetness;
     frame.gust = (0.65f + 0.35f * std::sin(3 * windPhase_)) * (1 + 0.6f * weather_.storm);
@@ -1358,7 +1358,7 @@ bool Game::AddCrossing(const dsim::Mesh* box, float roadY)
 void Game::UpdateStreetLights(const FrameConstants& frame)
 {
     StreetLights lights {};
-    if (frame.daylight < 0.8f) {
+    if (frame.lampPower > 0) {
         // Сохраняем восемь ближайших без выделения памяти и сортировки всей улицы.
         // В интервале 32–48 м гасим вклад перед выходом из списка.
         std::array<float, std::tuple_size_v<decltype(lights.lamps)>> distances;
@@ -1375,7 +1375,7 @@ void Game::UpdateStreetLights(const FrameConstants& frame)
             }
             distances[i] = d2;
             const float fade = std::clamp((48 - std::sqrt(d2)) / 16, 0.0f, 1.0f);
-            lights.lamps[i] = {lamp.x, lamp.y, lamp.z, fade * (1 - frame.daylight / 0.8f)};
+            lights.lamps[i] = {lamp.x, lamp.y, lamp.z, fade * frame.lampPower};
         }
     }
     if (simulation_) {
@@ -1385,7 +1385,7 @@ void Game::UpdateStreetLights(const FrameConstants& frame)
         // вынесено вперёд за стекло, чтобы не освещать свой бампер.
         XMStoreFloat4(&lights.headlightCenter, body.r[3] + body.r[2] * 2.09f +
                       body.r[1] * (0.80f - dsim::DriveSimulation::kRideHeight));
-        lights.headlightCenter.w = (std::max)(0.f, 1 - frame.daylight / 0.8f);
+        lights.headlightCenter.w = frame.lampPower;
         XMStoreFloat4(&lights.forward, body.r[2]);
         XMStoreFloat4(&lights.right, body.r[0]);
         XMStoreFloat4(&lights.underbody, body.r[3] + body.r[1] * (Car::kClearance - Car::kRideHeight));

@@ -67,9 +67,9 @@ void Game::DrawDrivingHud()
     const float bottom = height - 22;
     draw->AddRectFilled(point(22, bottom - 172), point(246, bottom), kPanel, 14 * scale);
     draw->AddRect(point(22, bottom - 172), point(246, bottom), kEdge, 14 * scale);
-    const int minutes = static_cast<int>(hour_ * 60) % 1440;
+    const int minutes = static_cast<int>(clock_.TimeOfDay() * 60) % 1440;
     std::snprintf(buffer, sizeof(buffer), "%02d:%02d", minutes / 60, minutes % 60);
-    text(58, bottom - 154, 19, timeRunning_ ? kWhite : kMint, buffer);
+    text(58, bottom - 154, 19, clock_.running ? kWhite : kMint, buffer);
     text(175, bottom - 154, 14, kMuted, "Tolyatti");
     const float x = XMVectorGetX(pose.body.r[3]), z = XMVectorGetZ(pose.body.r[3]);
     const float mapY = bottom - 77;

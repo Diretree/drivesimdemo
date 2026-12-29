@@ -48,15 +48,19 @@ ShadowMatrices BuildShadowMatrices(const DirectX::XMMATRIX& view,
                            * kShadowSize / (kShadowSize - 2 * kBorder);
         const float step = 2.0f * radius / kShadowSize;
         layout.worldTexels[i] = step;
-        const float x = std::floor(XMVectorGetX(centerLS) / step) * step;
-        const float y = std::floor(XMVectorGetY(centerLS) / step) * step;
+        const float x = std::floor(XMVectorGetX(centerLS) / step);
+        const float y = std::floor(XMVectorGetY(centerLS) / step);
         const float z = XMVectorGetZ(centerLS);
         // В сторону солнца оставляем место для объектов за границей видимого
         // объёма, которые ещё могут бросать тень на площадку (casterMargin —
         // обоснование в комментарии к объявлению).
-        const XMMATRIX lightProj = XMMatrixOrthographicOffCenterLH(
-            x - radius, x + radius, y - radius, y + radius,
-            z - radius - casterMargin, z + radius);
+        XMMATRIX lightProj = XMMatrixOrthographicLH(
+            2 * radius, 2 * radius, z - radius - casterMargin, z + radius);
+        // Сдвиг в NDC напрямую из целых текселей: при сложении и вычитании
+        // радиуса в мировых координатах терялись младшие биты смещения.
+        constexpr float kNdcStep = 2.f / kShadowSize;
+        lightProj.r[3] = XMVectorSetX(lightProj.r[3], -x * kNdcStep);
+        lightProj.r[3] = XMVectorSetY(lightProj.r[3], -y * kNdcStep);
         matrices[i] = lightView * lightProj;
     }
     return matrices;

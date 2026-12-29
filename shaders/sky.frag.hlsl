@@ -104,11 +104,10 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
 
     // Угловой радиус диска около 0,27°; smoothstep сглаживает край.
     const float alignment = dot(direction, toSun);
-    const float sunDisk = smoothstep(0.999985f, 0.99999f, alignment);
-    // Широкое, слабое свечение — художественная приближённая дымка.
-    const float glow = pow(saturate(alignment), 128.0f) * 0.22f;
-    const float3 sun = sunColor * sunIntensity * (sunDisk * 12.0f + glow);
-    float3 color = sky + sun;
+    const float diskAlignment = dot(direction, toLight);
+    const float disk = smoothstep(0.999985f, 0.99999f, diskAlignment);
+    const float glow = pow(saturate(diskAlignment), 128.0f) * 0.22f;
+    float3 color = sky + lightColor * lightIntensity * (disk * lerp(12.f, 24.f, lunar) + glow);
 
     if (cloudsEnabled > 0.5f && direction.y > 0.0f) {
         color = Clouds(direction, color, alignment);
