@@ -52,19 +52,6 @@
     "metal": 0.88
   },
   {
-    "mesh": "BodySatin",
-    "wheel": false,
-    "effect": "finish",
-    "color": [
-      0.81,
-      0.825,
-      0.85
-    ],
-    "roughness": 0.22,
-    "coat": 0.43,
-    "metal": 0.28
-  },
-  {
     "mesh": "BodyAlloy",
     "wheel": false,
     "effect": "finish",
@@ -193,6 +180,19 @@
     "roughness": 0.21,
     "coat": 0.4,
     "metal": 0.0
+  },
+  {
+    "mesh": "BodySatin",
+    "wheel": false,
+    "effect": "finish",
+    "color": [
+      0.81,
+      0.825,
+      0.85
+    ],
+    "roughness": 0.22,
+    "coat": 0.43,
+    "metal": 0.28
   },
   {
     "mesh": "BodyEnamel",
