@@ -342,7 +342,22 @@ FragmentOutput main(float4 position : SV_Position)
     float3 ambient;
     const float3 ray = reflect(-viewDirection, normal);
     float gloss = 0;
-    if (usePbr > 0.5f) {
+    if (leaf) {
+        // Тёплый отскок от травы и мягкий переход света на обратную сторону листа.
+        ambient = ambientLight * albedo.rgb * float3(1.03f, 1.08f, 0.80f);
+        float wrap = saturate((dot(normal, toLight) + 0.4f) / 1.4f);
+        const float kTranslucencyStrength = 0.17f;
+        float through = pow(saturate(dot(-viewDirection, toLight)), 3.0f);
+        lighting = ambient + albedo.rgb * lightColor * lightIntensity * visibility
+                 * (wrap / kPi + through * kTranslucencyStrength);
+        if (usePbr > 0.5f) {
+            // Слабое отражение неба даже при скользящем взгляде.
+            float rough = material.y;
+            float grazing = pow(1 - saturate(dot(normal, viewDirection)), 5);
+            float f = lerp(0.04f, max(1 - rough, 0.04f), grazing);
+            lighting += GlossySky(ray, rough) * f * (1 - 0.45f * rough) * 0.15f;
+        }
+    } else if (usePbr > 0.5f) {
         lighting = ShadePbr(albedo.rgb, nDotL, saturate(dot(normal, viewDirection)),
                             nDotH, saturate(dot(viewDirection, halfDirection)), visibility, ambientLight,
                             material.x, material.y, ambient);
@@ -383,8 +398,6 @@ FragmentOutput main(float4 position : SV_Position)
         lighting = ShadeBlinnPhong(albedo.rgb, nDotL, nDotH, visibility, ambientLight,
                                    material.z, max(material.w, 1), ambient);
     }
-    // Рассеянный свет, проходящий через лист со стороны солнца.
-    if (leaf) lighting += albedo.rgb * lightColor * (0.17f * lightIntensity * visibility * saturate(-dot(normal, toLight)));
     float3 highlights;
     const float3 local = LocalLight(worldPosition, normal, ray, gloss, highlights) + Headlights(worldPosition, normal);
     float3 color = lighting + albedo.rgb * (albedo.a + local) + highlights;

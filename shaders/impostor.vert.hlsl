@@ -1,10 +1,11 @@
 #include "impostor.hlsli"
 
-TreeVertex main(VertexInput unused, InstanceInput tree, uint id : SV_VertexID)
+TreeVertex main(VertexInput unused, InstanceInput tree, uint id : SV_VertexID, out float treeBaseY : TEXCOORD15)
 {
     TreeVertex o;
     float2 uv = float2(id & 1, id >> 1);
     float3 origin = tree.row3.xyz;
+    treeBaseY = origin.y;
     float3 view = debugMode < 0 ? toLight : cameraPosition - origin;
     float3 localView = float3(dot(view, tree.n0.xyz), dot(view, tree.n1.xyz), dot(view, tree.n2.xyz));
     bool overhead = localView.y > 1.5f * length(localView.xz);

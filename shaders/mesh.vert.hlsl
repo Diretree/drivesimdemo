@@ -21,9 +21,10 @@
 
 #include "mesh.hlsli"
 
-VertexOutput main(VertexInput input, InstanceInput instance)
+VertexOutput main(VertexInput input, InstanceInput instance, out float treeBaseY : TEXCOORD15)
 {
     VertexOutput output;
+    treeBaseY = instance.row3.y;
     const float3x3 worldInvTranspose = float3x3(instance.n0.xyz, instance.n1.xyz, instance.n2.xyz);
 
     // Цепочка local -> world -> clip. Строковая конвенция: mul(vector,
