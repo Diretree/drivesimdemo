@@ -93,6 +93,7 @@ bool Game::OnInit()
     ssaoEnabled_ = commandLine.find(L"--no-ssao") == std::wstring::npos;
     volumeEnabled_ = commandLine.find(L"--no-volumetrics") == std::wstring::npos;
     shadowsEnabled_ = commandLine.find(L"--no-shadows") == std::wstring::npos;
+    spotShadows_ = commandLine.find(L"--no-spot-shadows") == std::wstring::npos;
     fxaaEnabled_ = commandLine.find(L"--no-fxaa") == std::wstring::npos;
     debugUiVisible_ = commandLine.find(L"--no-ui") == std::wstring::npos;
     startAtSber_ = commandLine.find(L"--sber") != std::wstring::npos;
@@ -160,8 +161,8 @@ bool Game::OnInit()
             return false;
         }
         frameTimes_.reserve(4096);
-        profiler_.Init(device_);
     }
+    profiler_.Init(device_);
 
     // Начальные позиции камер. Демо-сцена: орбитальная вращается вокруг
     // центра сцены, свободная стартует перед ней и смотрит от -Z к +Z.
@@ -504,6 +505,7 @@ bool Game::InitDebugUI()
 
 bool Game::InitShadowMap()
 {
+    spotPass_.Init(device_.D3DDevice());
     // Одна текстура с двумя представлениями: DSV для записи
     // глубины, SRV для чтения в шейдере. Одновременно привязывать их нельзя.
     D3D11_TEXTURE2D_DESC desc {};
@@ -566,20 +568,19 @@ bool Game::InitShadowMap()
     return true;
 }
 
-void Game::RenderShadowMap(const FrameConstants& frameConstants)
+void Game::RenderShadowMap(const FrameConstants& frameConstants, bool spot)
 {
     ID3D11DeviceContext* context = device_.Context();
     // Убираем SRV предыдущего кадра, прежде чем привязать тот же ресурс как DSV.
     ID3D11ShaderResourceView* empty = nullptr;
-    context->PSSetShaderResources(1, 1, &empty);
+    context->PSSetShaderResources(spot ? dsim::SpotShadowPass::kSlot : 1, 1, &empty);
     context->OMSetDepthStencilState(shadowDepthState_.Get(), 0);
 
     D3D11_VIEWPORT viewport {};
-    viewport.Width = static_cast<float>(dsim::kShadowSize);
-    viewport.Height = static_cast<float>(dsim::kShadowSize);
+    viewport.Width = viewport.Height = static_cast<float>(spot ? dsim::SpotShadowPass::kSize : dsim::kShadowSize);
     viewport.MaxDepth = 1.0f;
     context->RSSetViewports(1, &viewport);
-    context->RSSetState(shadowRasterizer_.Get());
+    context->RSSetState(spot ? spotPass_.rasterizer.Get() : shadowRasterizer_.Get());
     context->IASetInputLayout(inputLayout_.Get());
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     context->VSSetShader(shadowVertexShader_.Get(), nullptr, 0);
@@ -592,19 +593,22 @@ void Game::RenderShadowMap(const FrameConstants& frameConstants)
     lightFrame.wind = frameConstants.wind;
     lightFrame.toLight = frameConstants.toLight;
     lightFrame.debugMode = -1.f; // Вид со стороны источника света.
-    for (std::size_t i = 0; i < dsim::kCascadeCount; ++i) {
-        auto* depth = shadowDepthViews_[i].Get();
+    const auto count = spot ? spotPass_.count : dsim::kCascadeCount;
+    for (std::size_t i = 0; i < count; ++i) {
+        auto* depth = spot ? spotPass_.depth[i].Get() : shadowDepthViews_[i].Get();
         context->OMSetRenderTargets(0, nullptr, depth);
         context->ClearDepthStencilView(depth, D3D11_CLEAR_DEPTH, 1.0f, 0);
-        lightFrame.viewProj = frameConstants.lightViewProj[i];
+        lightFrame.viewProj = spot ? spotPass_.matrices[i] : frameConstants.lightViewProj[i];
         frameConstants_.Update(&lightFrame, sizeof(lightFrame));
         constexpr std::size_t kFirstCoarseCascade = 2;
         DrawInstances(lightFrame.viewProj, true, shadowStats_, false,
-                      i >= kFirstCoarseCascade && !fullShadowGeometry_);
+                      spot || (i >= kFirstCoarseCascade && !fullShadowGeometry_),
+                      spot ? &spotPass_.positions[i] : nullptr);
         constexpr std::array kCascades {Pass::kNear, Pass::kMiddle, Pass::kDistant, Pass::kFar};
         static_assert(kCascades.size() == dsim::kCascadeCount);
-        if (measureFrame_) profiler_.Mark(kCascades[i]);
+        if (measureFrame_ && !spot) profiler_.Mark(kCascades[i]);
     }
+    context->OMSetRenderTargets(0, nullptr, nullptr);
 }
 
 bool Game::BuildScene()
@@ -1328,7 +1332,8 @@ void Game::HandleCameraInput(float deltaTime)
 void Game::OnUpdate(float deltaTime)
 {
     shadowDeltaTime_ = shadowSeries_ ? 1.f / 144.f : deltaTime;
-    if (profiling_ || profileDrive_) profiler_.BeginUpdate();
+    if (!profiling_ && !profileDrive_) measureFrame_ = debugUiVisible_ && (!Driving() || showRenderSettings_);
+    if (measureFrame_ || profiling_ || profileDrive_) profiler_.BeginUpdate();
     // Состояния клавиш обновляем ДО чтения (см. Input.h — фронт-детекция).
     input_.Update();
 
@@ -1500,6 +1505,10 @@ void Game::OnRender()
             cityLoaded_ ? dsim::kCityShadowRange : dsim::kDemoShadowRange, frameConstants.cascades);
         RenderShadowMap(frameConstants);
     }
+    if (spotPass_.count) {
+        RenderShadowMap(frameConstants, true);
+        if (measureFrame_) profiler_.Mark(Pass::kSpot);
+    }
     if (!debugShadow_) {
         frameConstants_.Update(&frameConstants, sizeof(frameConstants));
         atmosphere_.Update(device_, frameConstants, frameConstants_.Get(), shadowDeltaTime_,
@@ -1637,6 +1646,8 @@ void Game::DrawLighting(const FrameConstants& frame, bool lightShadows)
     context->PSSetShaderResources(11, 1, &environment);
     auto* facades = facadeView_.Get();
     context->PSSetShaderResources(32, 1, &facades);
+    auto* spots = spotPass_.count ? spotPass_.resource.Get() : nullptr;
+    context->PSSetShaderResources(dsim::SpotShadowPass::kSlot, 1, &spots);
     auto* linear = checkerTexture_.Sampler();
     context->PSSetSamplers(4, 1, &linear);
     ID3D11Buffer* frameBuffer = frameConstants_.Get();
@@ -1890,7 +1901,7 @@ void Game::DrawDebugUI()
             bool vsync = device_.VSyncEnabled();
             if (ImGui::Checkbox("VSync", &vsync)) device_.SetVSync(vsync);
             ImGui::Text("Scene: %u draws / %u vertices", sceneStats_.draws, sceneStats_.vertices);
-            ImGui::Text("CSM:   %u draws / %u vertices", shadowStats_.draws, shadowStats_.vertices);
+            ImGui::Text("Shadows: %u draws / %u vertices", shadowStats_.draws, shadowStats_.vertices);
             ImGui::Text("Visible: %u / %zu", sceneStats_.instances, renderObjects_.size());
             ImGui::Text("Outside: %u   Far: %u", sceneStats_.outside, sceneStats_.distant);
             ImGui::Checkbox("Frustum + distance culling", &culling_);
@@ -1957,6 +1968,8 @@ void Game::DrawDebugUI()
 
             ImGui::SeparatorText("Lighting");
             ImGui::Checkbox("Object shadows", &shadowsEnabled_);
+            ImGui::Checkbox("Spot light shadows", &spotShadows_);
+            ImGui::Text("Spot shadows: %u maps, GPU %.3f ms", spotPass_.count, profiler_.SpotMs());
             ImGui::Checkbox("Stabilize shadows", &stableShadows_);
             ImGui::Checkbox("Full geometry in distant shadows", &fullShadowGeometry_);
             ImGui::BeginDisabled(!treeColor_.Get());

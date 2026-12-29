@@ -345,7 +345,7 @@ void Game::SelectDetailLevels(const DirectX::XMFLOAT3& eye)
 }
 
 void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawStats& stats,
-                         bool capture, bool coarseShadow)
+                         bool capture, bool coarseShadow, const DirectX::XMFLOAT3* spotPosition)
 {
     const Frustum frustum(viewProj);
     OcclusionBuffer buffer;
@@ -378,7 +378,7 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawSta
     bool hidden = false;
     visible_.clear();
     impostors_.clear();
-    const bool useTrees = treeImpostors_ && !capture && (!shadow || coarseShadow);
+    const bool useTrees = treeImpostors_ && !capture && !spotPosition && (!shadow || coarseShadow);
     for (const auto* object : nearby_) {
         if (capture && object->carNode >= 0) continue;
         if (coarseShadow && object->facadeDepthRatio > 0) continue;
@@ -398,7 +398,9 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawSta
             continue;
         }
         const auto& bounds = object->carNode >= 0 ? object->lodBounds : object->bounds;
-        if (culling_ && frustum.Outside(bounds)) {
+        constexpr float kRadius = dsim::SpotShadowPass::kRadius;
+        if ((spotPosition && DistanceSquared(bounds, *spotPosition) > kRadius * kRadius) ||
+            ((culling_ || spotPosition) && frustum.Outside(bounds))) {
             ++stats.outside;
             continue;
         }
@@ -553,7 +555,7 @@ void Game::ProfileCity(float deltaTime)
             fxaaEnabled_ && !(taaEnabled_ && !debugShadow_ && !debugNormals_ && !debugGeometry_), usePbr_,
             device_.VSyncEnabled(), taaEnabled_));
         dsim::LogWrite(dsim::LogLevel::Info, std::format(
-            "Profile {}: {}x{}, {} frames, {:.1f} FPS, p95 {:.2f} ms, p99 {:.2f} ms, avg {} draws / {} vertices ({} scene + {} CSM)",
+            "Profile {}: {}x{}, {} frames, {:.1f} FPS, p95 {:.2f} ms, p99 {:.2f} ms, avg {} draws / {} vertices ({} scene + {} shadows)",
             profileView_ ? "view" : profileSchool_ ? "school" : profileTrees_ ? "trees" : profileDrive_ ? "drive" : kNames[profilePhase_],
             device_.Width(), device_.Height(), count,
             static_cast<double>(count) / seconds, percentile(95), percentile(99), profileDraws_ / count,

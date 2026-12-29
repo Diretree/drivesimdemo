@@ -57,8 +57,11 @@ bool FrameProfiler::Collect(Slot& slot)
         ++totals_.invalid;
         return true;
     }
-    for (size_t i = 1; i < kCount; ++i)
-        totals_.gpu[i] += 1000.0 * (ticks[i]-ticks[i-1]) / info.Frequency;
+    for (size_t i = 1; i < kCount; ++i) {
+        const double ms = 1000.0 * (ticks[i]-ticks[i-1]) / info.Frequency;
+        totals_.gpu[i] += ms;
+        if (i == static_cast<size_t>(Pass::kSpot)) spotMs_ = ms;
+    }
     ++totals_.samples;
     return true;
 }
@@ -129,11 +132,12 @@ void FrameProfiler::Report()
     if (totals_.samples) {
         const auto mean = [&](Pass p) { return totals_.gpu[static_cast<size_t>(p)] / totals_.samples; };
         dsim::LogWrite(dsim::LogLevel::Info, std::format(
-            "GPU mean ms: total {:.3f}, CSM {:.3f}/{:.3f}/{:.3f}/{:.3f}, reflections {:.3f}, sky {:.3f}, "
+            "GPU mean ms: total {:.3f}, CSM {:.3f}/{:.3f}/{:.3f}/{:.3f}, spot {:.3f}, reflections {:.3f}, sky {:.3f}, "
             "G-buffer {:.3f}, SSAO {:.3f}, light {:.3f}, volume {:.3f}, exposure {:.3f}, bloom {:.3f}, post {:.3f}, UI {:.3f} "
             "({} samples, {} busy, {} invalid)",
             std::accumulate(totals_.gpu.begin(), totals_.gpu.end(), 0.0)/totals_.samples,
-            mean(Pass::kNear), mean(Pass::kMiddle), mean(Pass::kDistant), mean(Pass::kFar), mean(Pass::kReflections),
+            mean(Pass::kNear), mean(Pass::kMiddle), mean(Pass::kDistant), mean(Pass::kFar),
+            mean(Pass::kSpot), mean(Pass::kReflections),
             mean(Pass::kSky), mean(Pass::kGeometry), mean(Pass::kSsao), mean(Pass::kLighting),
             mean(Pass::kVolume), mean(Pass::kExposure), mean(Pass::kBloom), mean(Pass::kPost), mean(Pass::kEnd),
             totals_.samples, totals_.busy, totals_.invalid));

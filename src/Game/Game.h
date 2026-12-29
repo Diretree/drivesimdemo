@@ -23,6 +23,7 @@
 #include <Engine/Graphics/Texture.h>
 #include <Engine/Physics/DriveSimulation.h>
 #include <Engine/Render/ShadowCascades.h>
+#include <Engine/Render/SpotShadowPass.h>
 #include <Engine/Scene/FreeCamera.h>
 #include <Engine/Scene/OrbitCamera.h>
 
@@ -190,15 +191,17 @@ using FacadeProbes = std::array<FacadeProbe, 4>;
 struct StreetLights
 {
     std::array<DirectX::XMFLOAT4, 8> lamps;
-    std::array<DirectX::XMFLOAT4, 8> lampAxes;
+    struct LampAxis { DirectX::XMFLOAT3 direction; int shadowSlice = -1; };
+    std::array<LampAxis, 8> lampAxes;
     FacadeProbes facades;
     DirectX::XMFLOAT4 headlightCenter; // между фарами, w — яркость
     DirectX::XMFLOAT4 forward;
     DirectX::XMFLOAT4 right;
     DirectX::XMFLOAT4 underbody; // центр днища, w — штатный клиренс
     DirectX::XMFLOAT4 footprint; // полуширина, полудлина, половины колеи и базы
+    std::array<DirectX::XMMATRIX, dsim::SpotShadowPass::kCount> spotLightViewProj;
 };
-static_assert(sizeof(StreetLights) == 29 * 16);
+static_assert(sizeof(StreetLights) == 37 * 16);
 
 class Game : public dsim::App
 {
@@ -235,7 +238,7 @@ private:
     // nullptr — меш пуст или не залился (вызывающий решает: фатально ли это).
     const dsim::Mesh* AddMesh(std::unique_ptr<dsim::Mesh> mesh);
     bool InitShadowMap();
-    void RenderShadowMap(const FrameConstants& frameConstants);
+    void RenderShadowMap(const FrameConstants& frameConstants, bool spot = false);
     bool BakeTreeImpostors();
     void InitCarReflections();
     void RenderCarReflections(const FrameConstants& frame);
@@ -243,7 +246,8 @@ private:
     bool InitInstances();
     void SelectDetailLevels(const DirectX::XMFLOAT3& eye);
     void DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawStats& stats,
-                       bool capture = false, bool coarseShadow = false);
+                       bool capture = false, bool coarseShadow = false,
+                       const DirectX::XMFLOAT3* spotPosition = nullptr);
     void DrawLighting(const FrameConstants& frame, bool lightShadows);
     void DrawSky();
     void DrawPostProcess(ID3D11ShaderResourceView* scene);
@@ -374,6 +378,8 @@ private:
     std::vector<const RenderObject*> nearby_;
     std::vector<const RenderObject*> visible_;
     DrawStats sceneStats_, shadowStats_;
+    dsim::SpotShadowPass spotPass_;
+    bool spotShadows_ = true;
     bool culling_ = true;
     TimeOfDaySystem clock_;
     EnvironmentState environment_ {};

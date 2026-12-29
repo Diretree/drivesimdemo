@@ -1423,7 +1423,7 @@ void Game::UpdateStreetLights(const FrameConstants& frame)
             const float fade = std::clamp((kRange - distance) / kFadeRange, 0.f, 1.f);
             if (i < kCount) {
                 lights.lamps[i] = {lamp.x, lamp.y, lamp.z, fade * frame.lampPower};
-                lights.lampAxes[i] = axis;
+                lights.lampAxes[i].direction = {axis.x, axis.y, axis.z};
             }
         }
         constexpr float kSwapRange = 5;
@@ -1444,6 +1444,38 @@ void Game::UpdateStreetLights(const FrameConstants& frame)
         lights.underbody.w = Car::kClearance;
         lights.footprint = {Car::kWidth / 2, (Car::kFront + Car::kRear) / 2,
                             Car::kTrack / 2, Car::kWheelBase / 2};
+    }
+    // Захват витрин не должен менять пару фонарей основной камеры.
+    if (!frame.probeCapture) {
+        const auto previous = spotPass_.positions;
+        const UINT oldCount = spotPass_.count;
+        spotPass_.count = 0;
+        if (spotShadows_ && shadowsEnabled_ && frame.lampPower > 0 && !debugShadow_ && !debugNormals_) {
+            const auto eye = XMLoadFloat3(&frame.cameraPosition);
+            const auto car = simulation_ ? simulation_->GetPose().body.r[3] : eye;
+            constexpr float kHysteresis = 2.f;
+            for (UINT slice = 0; slice < dsim::SpotShadowPass::kCount; ++slice) {
+                size_t best = lights.lamps.size();
+                float bestScore = 1000.f;
+                for (size_t i = 0; i < lights.lamps.size(); ++i) {
+                    if (lights.lamps[i].w <= 0 || lights.lampAxes[i].shadowSlice >= 0) continue;
+                    const auto point = XMLoadFloat4(&lights.lamps[i]);
+                    float score = (std::min)(XMVectorGetX(XMVector3Length(point - eye)),
+                                             XMVectorGetX(XMVector3Length(point - car)));
+                    for (UINT j = 0; j < oldCount; ++j)
+                        if (XMVector3Equal(point, XMLoadFloat3(&previous[j]))) score -= kHysteresis;
+                    if (score < bestScore) {
+                        bestScore = score;
+                        best = i;
+                    }
+                }
+                if (best == lights.lamps.size()) break;
+                lights.lampAxes[best].shadowSlice = static_cast<int>(slice);
+                spotPass_.SetLight(slice, lights.lamps[best], lights.lampAxes[best].direction);
+                lights.spotLightViewProj[slice] = spotPass_.matrices[slice];
+                ++spotPass_.count;
+            }
+        }
     }
     streetLightBuffer_.Update(&lights, sizeof(lights));
 }

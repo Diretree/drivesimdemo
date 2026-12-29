@@ -7,7 +7,7 @@
 namespace game {
 
 // Метки ставим в порядке выполнения команд. Пропущенный проход даёт 0 мс.
-enum class Pass { kStart, kNear, kMiddle, kDistant, kFar, kReflections, kSky, kGeometry,
+enum class Pass { kStart, kNear, kMiddle, kDistant, kFar, kSpot, kReflections, kSky, kGeometry,
                   kSsao, kLighting, kVolume, kExposure, kBloom, kPost, kEnd, kCount };
 
 class FrameProfiler
@@ -20,6 +20,7 @@ public:
     void BeforePresent();
     void AfterPresent();
     void Report();
+    double SpotMs() const { return spotMs_; }
 
 private:
     using Clock = std::chrono::steady_clock;
@@ -32,6 +33,7 @@ private:
         size_t phase = 0;
     };
     bool Collect(Slot& slot);
+    double spotMs_ = 0;
     // У драйвера могут оставаться несколько кадров в очереди.
     std::array<Slot, 8> slots_;
     Slot* current_ = nullptr;

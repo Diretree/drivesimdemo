@@ -5,6 +5,7 @@
 #include "street-lights.hlsli"
 
 Texture2DArray<float> shadowMap : register(t1);
+Texture2DArray<float> spotMap : register(t33);
 SamplerComparisonState shadowSampler : register(s1);
 Texture2D<float4> normalBuffer : register(t4);
 Texture2D<float> depthBuffer : register(t5);
@@ -184,10 +185,34 @@ float3 WindowSpill(float2 uv, float2 size, float3 position, float3 normal, float
     return float3(1,.57f,.27f)*(.095f*strength*fade);
 }
 
-float ContactVisibility(float4 origin, float3 worldPosition, float3 normal, float2 size,
-                        float3 segment, float thickness, float fade, bool lamp = false);
+float SpotVisibility(int slice, float3 position, float3 normal, float3 toLamp)
+{
+    const float4 p = mul(float4(position + normal * .015f, 1), spotLightViewProj[slice]);
+    if (p.z <= 0 || p.z >= p.w || any(abs(p.xy) >= p.w)) return 1;
+    const float2 uv = p.xy / p.w * float2(.5f, -.5f) + .5f;
+    const float2 edge = min(uv, 1-uv);
+    const float coverage = smoothstep(0, .04f, min(edge.x, edge.y));
+    // На наклонной поверхности глубина меняется даже внутри диска PCF.
+    // Градиент z/w по UV из уравнения касательной плоскости в системе фонаря.
+    const float2 n = mul(float4(normal, 0), spotLightViewProj[slice]).xy;
+    const float invScale = tan(radians(114.f) * .5f);
+    const float depthScale = .8f * 24.f / (24.f - .8f);
+    const float2 slope = n * float2(2,-2) * (depthScale * invScale * invScale)
+                       / max(.5f, dot(normal, toLamp) - .015f);
+    const float depth = p.z/p.w - .5f * (abs(slope.x) + abs(slope.y)) / 1024;
+    // Диск Фогеля: постоянный рисунок относительно карты, без шума между кадрами.
+    float visibility = 0;
+    [unroll]
+    for (int j = 0; j < 9; ++j) {
+        const float angle = j * 2.39996323f;
+        const float2 offset = float2(cos(angle), sin(angle)) * sqrt((j+.5f)/9) * (1.2f/1024);
+        visibility += spotMap.SampleCmpLevelZero(shadowSampler, float3(uv+offset, slice),
+                                                 depth + dot(slope, offset));
+    }
+    return lerp(1, visibility / 9, coverage);
+}
 
-float3 LocalLight(float3 position, float3 normal, float3 ray, float gloss, float3 view, float2 size,
+float3 LocalLight(float3 position, float3 normal, float3 ray, float gloss, float3 view,
                   out float3 highlights)
 {
     highlights = 0;
@@ -197,19 +222,16 @@ float3 LocalLight(float3 position, float3 normal, float3 ray, float gloss, float
     float haze = 0;
     float mist = max(rain,smoothstep(.002f,.012f,fogDensity))*(1-daylight);
     float pathLength = length(cameraPosition-position);
-    [unroll]
+    [loop]
     for (int i = 0; i < 8; ++i) {
         float3 delta = lamps[i].xyz - position;
         float d2 = max(dot(delta, delta), 1);
         float3 direction = delta * rsqrt(d2);
         float strength = LampStrength(i,direction,d2);
-        // При обмене местами двух ближайших фонарей затеняем оба.
+        int slice = lampAxes[i].shadowSlice;
         [branch]
-        if (i < 2 && strength > .001f && pathLength < 24 && dot(direction,normal) > 0) {
-            float fade = .72f*(1-smoothstep(12,24,pathLength))*smoothstep(.001f,.05f,strength);
-            strength *= ContactVisibility(mul(float4(position,1),viewProj),position,normal,size,
-                                          direction*.96f,.10f,fade,true);
-        }
+        if (slice >= 0 && strength > 0 && dot(direction,normal) > 0)
+            strength *= SpotVisibility(slice, position, normal, delta);
         // Ближайшая к светильнику точка видимого отрезка луча в дымке.
         if (mist > 0) {
             float3 miss = delta - view*clamp(dot(delta,view),0,pathLength);
@@ -296,15 +318,13 @@ float SunVisibility(float3 worldPosition, float viewDepth, float3 normal)
 // Короткий луч в метрах. Сравниваем линейную глубину и отбрасываем
 // попадания в собственную касательную плоскость при округлении до пикселя.
 float ContactVisibility(float4 origin, float3 worldPosition, float3 normal, float2 size,
-                        float3 segment, float thickness, float fade, bool lamp)
+                        float3 segment, float thickness, float fade)
 {
     const float4 ray = mul(float4(segment, 0), viewProj);
-    // У фонаря первый шаг около 2 см, далее шаг растёт плавно до 6 см.
-    const int steps = lamp ? 22 : 8;
+    const int steps = 8;
     [loop]
     for (int i = 1; i <= steps; ++i) {
-        const float u = float(i) / steps;
-        const float t = lamp ? u*(.5f+.5f*u) : u;
+        const float t = float(i) / steps;
         const float4 p = origin + ray * t;
         if (p.w <= 0 || p.z <= 0 || any(abs(p.xy) >= p.w)) break;
         const float2 uv = p.xy / p.w * float2(0.5, -0.5) + 0.5;
@@ -316,9 +336,7 @@ float ContactVisibility(float4 origin, float3 worldPosition, float3 normal, floa
         const float delta = p.w - 1 / hit.w;
         if (delta > 0.002 && delta < thickness &&
             dot(hit.xyz / hit.w - worldPosition, normal) > 0.003) {
-            const float2 edge = min(uv, 1-uv);
-            const float border = lamp ? smoothstep(0, .02f, min(edge.x,edge.y)) : 1;
-            return 1 - fade * border * (1 - smoothstep(0.65, 1, t));
+            return 1 - fade * (1 - smoothstep(0.65, 1, t));
         }
     }
     return 1;
@@ -549,7 +567,7 @@ FragmentOutput main(float4 position : SV_Position)
                                    material.z, max(material.w, 1), ambient);
     }
     float3 highlights;
-    float3 local = LocalLight(worldPosition, normal, ray, gloss, viewDirection, float2(width,height), highlights)
+    float3 local = LocalLight(worldPosition, normal, ray, gloss, viewDirection, highlights)
                  + Headlights(worldPosition, normal);
     [branch]
     if (daylight < .65f && viewDepth < 78 && worldPosition.y < 9 && !leaf && savedNormal.a >= 1)
