@@ -58,9 +58,8 @@ bool CreateRasterizerState(ID3D11Device* device, D3D11_FILL_MODE fillMode,
         // Запас в 64 шага точности D32 для почти плоских участков. На склонах
         // учитываем соседние тексели PCF и ограничиваем отрыв тени у силуэта.
         desc.DepthBias = 64;
-        // На диагональном склоне вклады X и Y складываются. Для ближнего
-        // фильтра 5×5 крайние тексели имеют малый вес.
-        desc.SlopeScaledDepthBias = 3.75f;
+        // Часть запаса на склоне теперь даёт смещение приёмника по нормали.
+        desc.SlopeScaledDepthBias = 2.5f;
         desc.DepthBiasClamp = 0.006f; // максимум 0,6% диапазона глубины
     }
 
@@ -130,6 +129,8 @@ bool Game::OnInit()
     fullShadowGeometry_ = commandLine.find(L"--full-shadow-geometry") != std::wstring::npos;
     experimentalTaa_ = commandLine.find(L"--experimental-taa") != std::wstring::npos;
     stableShadows_ = commandLine.find(L"--no-stabilize-shadows") == std::wstring::npos;
+    contactShadows_ = commandLine.find(L"--no-contact-shadows") == std::wstring::npos;
+    shadowPcf_ = commandLine.find(L"--no-shadow-pcf") == std::wstring::npos;
     temporalMaskDebug_ = experimentalTaa_ && commandLine.find(L"--temporal-mask-debug") != std::wstring::npos;
     profiling_ = profileTrees_ || profileSchool_ || commandLine.find(L"--profile-city") != std::wstring::npos;
     profileDrive_ = !profiling_ && commandLine.find(L"--profile-drive") != std::wstring::npos;
@@ -528,7 +529,7 @@ void Game::RenderShadowMap(const FrameConstants& frameConstants)
         lightFrame.viewProj = frameConstants.lightViewProj[i];
         frameConstants_.Update(&lightFrame, sizeof(lightFrame));
         DrawInstances(lightFrame.viewProj, true, shadowStats_, false, i > 0 && !fullShadowGeometry_);
-        constexpr std::array kCascades {Pass::kNear, Pass::kMiddle, Pass::kFar};
+        constexpr std::array kCascades {Pass::kNear, Pass::kMiddle, Pass::kDistant, Pass::kFar};
         static_assert(kCascades.size() == dsim::kCascadeCount);
         if (measureFrame_) profiler_.Mark(kCascades[i]);
     }
@@ -964,7 +965,6 @@ bool Game::BuildDemoScene()
 
     // --- 5. Два ряда блоков для проверки теней на разных расстояниях ---
     // Раздвигаем дальние пары, чтобы с исходной камеры их не скрывали ближние.
-    // При z = -27 основание попадает в переход между вторым и третьим каскадами.
     struct Row
     {
         float z;
@@ -1332,13 +1332,16 @@ void Game::OnRender()
     if (measureFrame_) profiler_.Mark(Pass::kStart);
     frameConstants.shadowTexel = sunShadows ? 1.0f / dsim::kShadowSize : 0.0f;
     if (sunShadows || debugShadow_) {
-        frameConstants.cascadeEnds = cityLoaded_ ? dsim::kCityCascadeEnds : dsim::kCascadeEnds;
+        frameConstants.pcfRadius = shadowPcf_ ? 1.65f : 0.0f; // тексели ближнего слоя
+        frameConstants.contactLength = contactShadows_ ? 0.08f : 0.0f; // метры
+        frameConstants.contactThickness = 0.025f; // допустимая разница глубин, м
         // 54 м — высота самой высокой башни, ещё 6 м оставляем под детали.
         // На закате ограничиваем запас диагональю квартала (1500 м).
         const float casterMargin = cityLoaded_
             ? 60.0f / (std::max)(frameConstants.toSun.y, 0.04f) : 24.0f;
         frameConstants.lightViewProj = dsim::BuildShadowMatrices(
-            view, projection, frameConstants.toSun, casterMargin, frameConstants.cascadeEnds);
+            view, projection, frameConstants.toSun, casterMargin,
+            cityLoaded_ ? dsim::kCityShadowRange : dsim::kDemoShadowRange, frameConstants.cascades);
         RenderShadowMap(frameConstants);
     }
     if (simulation_ && !debugShadow_ && !debugNormals_ && usePbr_) {
@@ -1769,7 +1772,7 @@ void Game::DrawScene(const FrameConstants& frame, bool capture)
 
 void Game::DrawShadowDebug()
 {
-    // Три квадратные карты в ряд без растягивания при изменении размера окна.
+    // Квадратные карты в ряд без растягивания при изменении размера окна.
     const float width = static_cast<float>(device_.Width());
     const float height = static_cast<float>(device_.Height());
     const float side = (std::min)(height, width / dsim::kCascadeCount);

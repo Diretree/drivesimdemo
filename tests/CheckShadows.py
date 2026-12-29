@@ -56,6 +56,14 @@ def Capture(directory, *args):
 
 
 def CheckGround(directory):
+    w, h, maps = Capture(directory, "--shadow-map")
+    side = min(w // 4, h)
+    for layer in range(4):
+        left = (w - side * 4) // 2 + layer * side
+        top = (h - side) // 2
+        if not any(min(maps[4*(y*w + left+1):4*(y*w + left+side-1):4]) < 255
+                   for y in range(top+1, top+side-1)):
+            raise RuntimeError(f"Пустая карта F5: {layer}")
     width, height, normals = Capture(directory, "--normals")
     # Пересечение луча из центра пикселя с плоскостью Y=0. Параметры стартовой
     # орбитальной камеры: высота цели 1, дистанция 10, наклон 0,35, FOV 60°.
@@ -66,20 +74,26 @@ def CheckGround(directory):
         sw, sh, shaded = Capture(directory, *model)
         if (w, h) != (width, height) or (sw, sh) != (width, height):
             raise RuntimeError("Размер кадра изменился между запусками")
-        counts = [0, 0, 0]
+        if not model:
+            cw, ch, noContact = Capture(directory, "--no-contact-shadows")
+            if (cw, ch) != (width, height):
+                raise RuntimeError("Размер кадра изменился при отключении контактных теней")
+            changed = sum(a - b > 2 for a, b in zip(noContact[::4], shaded[::4]))
+            print("Contact pixels:", changed)
+            if not changed:
+                raise RuntimeError("Контактные тени не изменили кадр")
+        counts = [0] * 4
+        ends = [0.1] + [0.25 * (0.1 + (108 - 0.1) * t) + 0.075 * 1080**t
+                        for t in (0.25, 0.5, 0.75, 1)]
         for y in range(height):
             down = sine - cosine * (height / 2 - y - 0.5) / focal
             if down <= 0:
                 continue
             depth = (1 + 10 * sine) / down
             # Вне участков смешивания каждый диапазон проверяем независимо.
-            if depth < 10.8:
-                layer = 0
-            elif 12 < depth < 32.4:
-                layer = 1
-            elif 36 < depth < 97.2:
-                layer = 2
-            else:
+            layer = next((i for i in range(4)
+                          if ends[i] <= depth < 0.9*ends[i+1] + 0.1*ends[i]), None)
+            if layer is None:
                 continue
             for i in range(y * width * 4, (y + 1) * width * 4, 4):
                 # F2: нормаль вверх. Порог в 10 градаций исключает шум округления.

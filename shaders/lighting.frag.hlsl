@@ -101,8 +101,17 @@ float3 LocalLight(float3 position, float3 normal, float3 ray, float gloss, out f
     return illumination * float3(1, 0.68f, 0.36f);
 }
 
-float SampleCascade(float3 worldPosition, uint cascade)
+// Диск Пуассона в пределах единичного радиуса.
+static const float2 kDisk[16] = {
+    float2(-0.15, 0.06), float2(0.27,-0.13), float2(-0.39,-0.29), float2(0.13, 0.35),
+    float2(-0.41, 0.46), float2(0.53, 0.20), float2(0.00,-0.54), float2(-0.71, 0.09),
+    float2(0.41,-0.58), float2(0.50, 0.66), float2(-0.15, 0.85), float2(-0.51,-0.76),
+    float2(0.87,-0.29), float2(-0.84,-0.36), float2(0.89, 0.34), float2(0.12,-0.95)
+};
+
+float SampleCascade(float3 worldPosition, float3 offset, float2 rotation, uint cascade)
 {
+    worldPosition += offset * worldTexels[cascade];
     const float4 clip = mul(float4(worldPosition, 1.0f), lightViewProj[cascade]);
     const float3 ndc = clip.xyz / clip.w;
     // В DX11 глубина уже в [0,1], а начало UV находится в левом верхнем углу.
@@ -111,54 +120,74 @@ float SampleCascade(float3 worldPosition, uint cascade)
         return 1.0f;
     }
 
-    // Вблизи — треугольный фильтр 5×5 с весами 1:2:3:2:1. Учитываем
-    // дробный сдвиг центра, объединяем соседние веса билинейным самплером.
-    // На дальних каскадах оставляем 3×3, чтобы не терять узкие тени.
-    float2 offsets[3] = { -1.0f.xx, 0.0f.xx, 1.0f.xx };
-    float2 weights[3] = { 1.0f.xx, 1.0f.xx, 1.0f.xx };
-    if (cascade == 0) {
-        const float2 f = frac(uv / shadowTexel - 0.5f);
-        weights[0] = 3 - 2*f;
-        weights[1] = 5;
-        weights[2] = 1 + 2*f;
-        offsets[0] = -2 + (2 - f) / weights[0] - f;
-        offsets[1] = (2 + f) / weights[1] - f;
-        offsets[2] = 2 + f / weights[2] - f;
-    }
+    [branch]
+    if (pcfRadius <= 0)
+        return shadowMap.SampleCmpLevelZero(shadowSampler, float3(uv, cascade), ndc.z);
+    // У дальних слоёв крупнее тексели, поэтому сужаем ядро.
+    const float4 scales = float4(1, 0.85, 0.7, 0.55);
+    const float2 axis = rotation * (min(pcfRadius, 2) * scales[cascade] * shadowTexel);
     float visibility = 0.0f;
     [unroll]
-    for (int y = 0; y < 3; ++y) {
-        [unroll]
-        for (int x = 0; x < 3; ++x) {
-            const float2 sampleUv = uv + float2(offsets[x].x, offsets[y].y) * shadowTexel;
-            visibility += weights[x].x * weights[y].y *
-                          shadowMap.SampleCmpLevelZero(shadowSampler, float3(sampleUv, cascade), ndc.z);
-        }
+    for (int i = 0; i < 16; ++i) {
+        const float2 sampleUv = uv + kDisk[i].x * axis + kDisk[i].y * float2(-axis.y, axis.x);
+        visibility += shadowMap.SampleCmpLevelZero(shadowSampler, float3(sampleUv, cascade), ndc.z);
     }
-    return visibility / (cascade == 0 ? 81.0f : 9.0f);
+    return visibility / 16;
 }
 
-float SunVisibility(float3 worldPosition, float viewDepth)
+float SunVisibility(float3 worldPosition, float viewDepth, float3 normal, float2 pixel)
 {
-    if (shadowTexel == 0.0f || viewDepth >= cascadeEnds.z) {
+    if (shadowTexel == 0.0f || viewDepth >= cascadeEnds.w) {
         return 1.0f;
     }
-    const uint cascade = viewDepth < cascadeEnds.x ? 0 : (viewDepth < cascadeEnds.y ? 1 : 2);
-    const float visibility = SampleCascade(worldPosition, cascade);
+    const uint cascade = viewDepth < cascadeEnds.x ? 0 : (viewDepth < cascadeEnds.y ? 1 :
+                         (viewDepth < cascadeEnds.z ? 2 : 3));
+    // Interleaved gradient noise: поворот закреплён за пикселем, без смены фазы в кадре.
+    const float noise = frac(52.9829189f * frac(dot(pixel, float2(0.06711056f, 0.00583715f))));
+    float2 rotation;
+    sincos(6.2831853f * noise, rotation.y, rotation.x);
+    const float cosine = dot(normal, toSun);
+    const float3 offset = normal * (sign(cosine) * 0.65f * sqrt(saturate(1 - cosine*cosine)));
+    const float visibility = SampleCascade(worldPosition, offset, rotation, cascade);
     // Последние 10% глубины каждого каскада отводим под плавный переход.
     // За последним каскадом прямой свет постепенно становится полным.
     const float endDepth = cascadeEnds[cascade];
-    const float blend = smoothstep(0.9f * endDepth, endDepth, viewDepth);
+    const float blend = smoothstep(blendStarts[cascade], endDepth, viewDepth);
     [branch]
     if (blend > 0.0f) {
         float next = 1.0f;
         [branch]
         if (cascade + 1 < kCascadeCount) {
-            next = SampleCascade(worldPosition, cascade + 1);
+            next = SampleCascade(worldPosition, offset, rotation, cascade + 1);
         }
         return lerp(visibility, next, blend);
     }
     return visibility;
+}
+
+// Короткий луч в метрах. Сравниваем линейную глубину и отбрасываем
+// попадания в собственную касательную плоскость при округлении до пикселя.
+float ContactVisibility(float4 origin, float3 worldPosition, float3 normal, float2 size)
+{
+    const float4 ray = mul(float4(toSun * contactLength, 0), viewProj);
+    const float fade = 1 - smoothstep(8, 16, origin.w);
+    [loop]
+    for (int i = 1; i <= 8; ++i) {
+        const float t = i / 8.0f;
+        const float4 p = origin + ray * t;
+        if (p.w <= 0 || p.z <= 0 || any(abs(p.xy) >= p.w)) break;
+        const int2 coord = int2((p.xy / p.w * float2(0.5, -0.5) + 0.5) * size);
+        const float z = depthBuffer.Load(int3(coord, 0));
+        if (z >= 1) continue;
+        const float2 ndc = ((coord + 0.5) / size - 0.5) * float2(2, -2);
+        const float4 hit = mul(float4(ndc, z, 1), invViewProj);
+        const float delta = p.w - 1 / hit.w;
+        if (delta > 0.002 && delta < contactThickness &&
+            dot(hit.xyz / hit.w - worldPosition, normal) > 0.003) {
+            return 1 - fade * (1 - smoothstep(0.65, 1, t));
+        }
+    }
+    return 1;
 }
 
 static const float kPi = 3.14159265f;
@@ -288,7 +317,10 @@ FragmentOutput main(float4 position : SV_Position)
     // камеры. Из матрицы viewProj для неё нужен только четвёртый столбец.
     const float viewDepth = mul(float4(worldPosition, 1.0f), viewProj).w;
     const bool leaf = material.w == 0;
-    float visibility = nDotL > 0.0f || leaf ? SunVisibility(worldPosition, viewDepth) : 1.0f;
+    float visibility = nDotL > 0.0f || leaf ? SunVisibility(worldPosition, viewDepth, normal, position.xy) : 1.0f;
+    [branch]
+    if (shadowTexel > 0 && contactLength > 0 && viewDepth < 16 && visibility > 0 && nDotL > 0)
+        visibility = min(visibility, ContactVisibility(clipPosition * viewDepth, worldPosition, normal, float2(width, height)));
     // История применяется только к видимости солнца, не к цвету и текстурам.
     const bool reactive = shadowHistoryActive > 0.5f && shadowReactiveMask.Load(int3(pixel, 0)) > 0.5f;
     output.shadowDepth = reactive ? -depth : depth;

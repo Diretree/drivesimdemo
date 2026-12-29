@@ -1,5 +1,6 @@
 #include "ShadowCascades.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace dsim {
@@ -7,8 +8,7 @@ namespace dsim {
 ShadowMatrices BuildShadowMatrices(const DirectX::XMMATRIX& view,
                                    const DirectX::XMMATRIX& projection,
                                    const DirectX::XMFLOAT3& toSun,
-                                   float casterMargin,
-                                   const std::array<float, kCascadeCount>& ends)
+                                   float casterMargin, float range, CascadeLayout& layout)
 {
     using namespace DirectX;
     // Оси света фиксированы в мире. При солнце в зените берём запасную ось up.
@@ -18,28 +18,45 @@ ShadowMatrices BuildShadowMatrices(const DirectX::XMMATRIX& view,
     const XMMATRIX cameraToLight = XMMatrixInverse(nullptr, view) * lightView;
 
     // На глубине d полуширина и полувысота сечения равны d/P00 и d/P11.
-    // Сфера с центром на d/2 и радиусом до дальнего угла вмещает весь
-    // участок от камеры до d, включая область перехода с предыдущего слоя.
+    // Для PerspectiveFovLH ближняя плоскость соответствует clip.z = 0.
+    const float nearZ = -XMVectorGetZ(projection.r[3]) / XMVectorGetZ(projection.r[2]);
     const float halfWidth = 1.0f / XMVectorGetX(projection.r[0]);
     const float halfHeight = 1.0f / XMVectorGetY(projection.r[1]);
-    const float radiusAtUnitDepth = std::sqrt(halfWidth * halfWidth + halfHeight * halfHeight + 0.25f);
+    const float diagonalSq = halfWidth * halfWidth + halfHeight * halfHeight;
+    constexpr float kLambda = 0.75f;
+    constexpr float kBlend = 0.10f;
     ShadowMatrices matrices;
     for (std::size_t i = 0; i < kCascadeCount; ++i) {
-        const float distance = ends[i];
-        const XMVECTOR center = XMVector3TransformCoord(XMVectorSet(0, 0, distance * 0.5f, 1),
+        const float t = static_cast<float>(i + 1) / kCascadeCount;
+        const float end = i + 1 == kCascadeCount ? range :
+            std::lerp(std::lerp(nearZ, range, t), nearZ * std::pow(range / nearZ, t), kLambda);
+        layout.ends[i] = end;
+        layout.blendStarts[i] = std::lerp(end, i ? layout.ends[i - 1] : nearZ, kBlend);
+        const float start = i ? layout.blendStarts[i - 1] : nearZ;
+        // Уравниваем расстояния до ближнего и дальнего углов. Для широкого
+        // FOV оптимальный центр совпадает с центром дальнего сечения.
+        const float centerZ = (std::min)(end, 0.5f * (start + end) * (1 + diagonalSq));
+        const XMVECTOR center = XMVector3TransformCoord(XMVectorSet(0, 0, centerZ, 1),
                                                         cameraToLight);
-        // Запас в три текселя с каждого края для округления центра и PCF.
-        const float radius = distance * radiusAtUnitDepth * kShadowSize / (kShadowSize - 6.0f);
+        // С каждой стороны: привязка (1), normal offset (1), PCF (2) и билинейная выборка (1).
+        constexpr float kBorder = 5.0f;
+        const float radius = std::sqrt(end * end * diagonalSq + (end-centerZ)*(end-centerZ))
+                           * kShadowSize / (kShadowSize - 2 * kBorder);
         const float step = 2.0f * radius / kShadowSize;
-        const float x = std::round(XMVectorGetX(center) / step) * step;
-        const float y = std::round(XMVectorGetY(center) / step) * step;
+        layout.worldTexels[i] = step;
+        const float x = std::floor(XMVectorGetX(center) / step);
+        const float y = std::floor(XMVectorGetY(center) / step);
         const float z = XMVectorGetZ(center);
         // В сторону солнца оставляем место для объектов за границей видимого
         // объёма, которые ещё могут бросать тень на площадку (casterMargin —
         // обоснование в комментарии к объявлению).
-        matrices[i] = lightView * XMMatrixOrthographicOffCenterLH(
-            x - radius, x + radius, y - radius, y + radius,
-            z - radius - casterMargin, z + radius);
+        // Переводим целые тексели сразу в NDC: это эквивалентно смещению
+        // на -x*step, -y*step до проекции, без вычитания близких границ.
+        XMMATRIX ortho = XMMatrixOrthographicLH(2 * radius, 2 * radius,
+                                                z - radius - casterMargin, z + radius);
+        ortho.r[3] = XMVectorSetX(ortho.r[3], -2 * x / kShadowSize);
+        ortho.r[3] = XMVectorSetY(ortho.r[3], -2 * y / kShadowSize);
+        matrices[i] = lightView * ortho;
     }
     return matrices;
 }

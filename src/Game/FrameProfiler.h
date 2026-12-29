@@ -7,7 +7,7 @@
 namespace game {
 
 // Метки ставим в порядке выполнения команд. Пропущенный проход даёт 0 мс.
-enum class Pass { kStart, kNear, kMiddle, kFar, kReflections, kSky, kGeometry,
+enum class Pass { kStart, kNear, kMiddle, kDistant, kFar, kReflections, kSky, kGeometry,
                   kSsao, kLighting, kBloom, kPost, kEnd, kCount };
 
 class FrameProfiler

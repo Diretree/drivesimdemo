@@ -57,10 +57,16 @@ if __name__ == "__main__":
         without = Capture(target, False)
         withHistory = Capture(target, True)
         original, stable = SecondDifference(without), SecondDifference(withHistory)
+        # Отдельно проверяем худший скачок во времени по всему участку.
+        def Peak(frames):
+            return max(sum(abs(a - 2*b + c) for a, b, c in zip(prev, cur, nxt)) / len(cur)
+                       for prev, cur, nxt in zip(frames, frames[1:], frames[2:]))
+        peak, filteredPeak = Peak(without), Peak(withHistory)
+        print(f"Пиковая вторая разность без/со стабилизацией {peak:.4f}/{filteredPeak:.4f}")
         first = sum(abs(a-b) for a, b in zip(without[0], withHistory[0])) / len(without[0])
         print(f"Тень фонаря: вторая разность без/со стабилизацией {original:.4f}/{stable:.4f}")
         print(f"Средняя разница первого кадра: {first:.4f}")
         if original < 0.2:
             raise RuntimeError("Контрольный участок не содержит ожидаемого мерцания")
-        if stable >= original * 0.6 or first > 1:
+        if stable >= original * 0.6 or filteredPeak > peak or first > 1:
             raise RuntimeError("Стабилизация не прошла контрольный сценарий")
