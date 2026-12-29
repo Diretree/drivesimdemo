@@ -284,7 +284,8 @@ bool Game::InitGraphics()
         !environmentShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\environment.frag.cso")) {
         return false;
     }
-    if (!skyPixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\sky.frag.cso")) {
+    if (!skyPixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\sky.frag.cso") ||
+        !atmosphere_.Init(device_, shaderDir)) {
         return false;
     }
     if (!postPixelShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\post.frag.cso")) {
@@ -1322,6 +1323,11 @@ void Game::OnRender()
             view, projection, light.direction, casterMargin,
             cityLoaded_ ? dsim::kCityShadowRange : dsim::kDemoShadowRange, frameConstants.cascades);
         RenderShadowMap(frameConstants);
+    }
+    if (!debugShadow_) {
+        frameConstants_.Update(&frameConstants, sizeof(frameConstants));
+        atmosphere_.Update(device_, frameConstants, frameConstants_.Get(), shadowDeltaTime_,
+                           shadowDebugVertexShader_.Get(), skyPixelShader_.Get(), rasterizerSolid_.Get());
     }
     if (simulation_ && !debugShadow_ && !debugNormals_ && usePbr_) {
         RenderCarReflections(frameConstants);

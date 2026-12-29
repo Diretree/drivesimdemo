@@ -39,7 +39,7 @@ cbuffer PerFrame : register(b0)
     float lampPower;
     float ambientScale;
     float lunar;
-    float framePadding;
+    float probeCapture;
 };
 
 // Оба VS используют один input layout. Даже если для тени достаточно

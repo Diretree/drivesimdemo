@@ -93,12 +93,14 @@ float3 Skyline(float3 ray, float3 sky)
     return lerp(sky, distant, silhouette * lerp(0.37f, 0.09f, rain));
 }
 
+#include "cube.hlsli"
+
 float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
 {
     // UV -> clip на дальней плоскости -> мировая точка на луче.
     const float4 clip = float4(uv.x * 2.0f - 1.0f, 1.0f - uv.y * 2.0f, 1.0f, 1.0f);
     const float4 world = mul(clip, invViewProj);
-    const float3 direction = normalize(world.xyz / world.w - cameraPosition);
+    const float3 direction = bakeSky ? CubeDirection(uv) : normalize(world.xyz / world.w - cameraPosition);
 
     const float3 sky = SkyRadiance(direction, daylight, toSun);
 
@@ -106,13 +108,21 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     const float alignment = dot(direction, toSun);
     const float diskAlignment = dot(direction, toLight);
     const float disk = smoothstep(0.999985f, 0.99999f, diskAlignment);
-    const float glow = pow(saturate(diskAlignment), 128.0f) * 0.22f;
-    float3 color = sky + lightColor * lightIntensity * (disk * lerp(12.f, 24.f, lunar) + glow);
+    // Солнечный ореол уже даёт Ми. Диски учитывает прямой свет, исключаем
+    // их из обеих карт отражений, чтобы не получить второй блик.
+    const float glow = lunar * pow(saturate(diskAlignment), 128.0f) * 0.22f;
+    float3 color = sky;
+    if (!bakeSky && probeCapture == 0)
+        color += lightColor * lightIntensity * (disk * lerp(12.f, 24.f, lunar) + glow);
 
     if (cloudsEnabled > 0.5f && direction.y > 0.0f) {
         color = Clouds(direction, color, alignment);
     }
     color = lerp(color, OvercastSky(daylight), 0.62f * wind.w);
+    if (bakeSky) {
+        float3 ground = skyAmbient * 0.22 + lightColor * (0.045 * lightIntensity * saturate(toLight.y));
+        return float4(lerp(ground, color, smoothstep(-0.09, 0, direction.y)), 1);
+    }
     if (direction.y < 0.15f && direction.y > -0.999f) color = Skyline(direction, color);
     // В F2 постпроцесс выводит компоненты нормалей напрямую; кодируем небо
     // здесь, чтобы диагностический фон сохранил обычный вид.

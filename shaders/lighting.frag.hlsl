@@ -195,26 +195,6 @@ float ContactVisibility(float4 origin, float3 worldPosition, float3 normal, floa
 
 static const float kPi = 3.14159265f;
 
-float3 AmbientFromSky(float3 normal)
-{
-    // Цвета берутся из той же функции, что рисует небо. Направленная
-    // полусферическая оценка не заменяет точное интегрирование всего неба.
-    // Усредняем горизонт в сторону солнца и в противоположную сторону.
-    const float2 horizontal = toSun.xz * rsqrt(max(dot(toSun.xz, toSun.xz), 1e-6f));
-    const float3 horizonDirection = float3(horizontal.x, 0.0f, horizontal.y);
-    const float3 horizon = 0.5f * (SkyRadiance(horizonDirection, daylight, toSun) +
-                                   SkyRadiance(-horizonDirection, daylight, toSun));
-    const float3 zenith = SkyRadiance(float3(0.0f, 1.0f, 0.0f), daylight, toSun);
-    // Верхние поверхности видят больше синего неба, боковые — светлый
-    // горизонт. При дожде преобладает равномерный свет облачного слоя.
-    const float3 clear = lerp(horizon, zenith, 0.46f + 0.25f * saturate(normal.y));
-    const float3 fromSky = lerp(clear * 0.48f, OvercastSky(daylight) * 0.66f, wind.w);
-    // Тёплая подсветка снизу от освещённого грунта ослабевает к закату.
-    const float3 bounce = float3(0.15f, 0.125f, 0.09f) * lightColor * (lightIntensity * saturate(toLight.y) / kPi);
-    const float3 fromGround = skyAmbient * 0.22f + bounce;
-    return lerp(fromGround, fromSky, saturate(normal.y * 0.5f + 0.5f));
-}
-
 float DistributionGGX(float nDotH, float alphaSq)
 {
     // D: доля микрограней, ориентированных для отражения света в камеру.
@@ -356,7 +336,7 @@ FragmentOutput main(float4 position : SV_Position)
     }
     output.shadow = visibility;
     visibility = lerp(1.0f, visibility, shadowStrength);
-    const float3 ambientLight = AmbientFromSky(normal) * ambientScale;
+    const float3 ambientLight = DiffuseSky(normal);
     float3 lighting;
     float3 ambient;
     const float3 ray = reflect(-viewDirection, normal);
@@ -387,6 +367,16 @@ FragmentOutput main(float4 position : SV_Position)
             const float3 clear = carEnvironment.SampleLevel(environmentSampler, ray, 0.6f).rgb;
             lighting = lerp(lighting, clear, coatF);
             ambient = diffuse * (1 - coatF);
+        } else {
+            // На шероховатых поверхностях скользящий блик ослаблен.
+            float rough = saturate(material.y);
+            float metal = saturate(material.x);
+            float3 f0 = lerp(0.04f.xxx, albedo.rgb, metal);
+            float grazing = pow(1-saturate(dot(normal,viewDirection)), 5);
+            float3 f = f0 + (max(1-rough,f0)-f0)*grazing;
+            float3 diffuse = ambientLight * albedo.rgb * (1-metal) * (1-f);
+            lighting += diffuse - ambient + GlossySky(ray,rough) * f * (1-0.45*rough);
+            ambient = diffuse;
         }
     } else {
         lighting = ShadeBlinnPhong(albedo.rgb, nDotL, nDotH, visibility, ambientLight,

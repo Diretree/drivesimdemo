@@ -94,6 +94,7 @@ void Game::RenderCarReflections(const FrameConstants& frame)
     constexpr XMFLOAT3 kUps[] = {{0,1,0},{0,1,0},{0,0,-1},{0,0,1},{0,1,0},{0,1,0}};
     const auto projection = XMMatrixPerspectiveFovLH(XM_PIDIV2, 1, 0.2f, 600.f);
     FrameConstants capture = frame;
+    capture.probeCapture = 1;
     capture.cameraPosition = probePosition_;
     for (UINT i = 0; i < (reset ? kFaces : 1u); ++i) {
         const UINT face = nextFace_;

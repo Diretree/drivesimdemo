@@ -9,6 +9,7 @@
 #include "ShadowHistory.h"
 #include "Weather.h"
 #include "TimeOfDaySystem.h"
+#include "Atmosphere.h"
 
 #include <Engine/Assets/CityData.h>
 #include <Engine/Assets/Mesh.h>
@@ -67,7 +68,7 @@ struct FrameConstants // b0 — обновляется раз в кадр
     float shadowStrength;
     DirectX::XMFLOAT3 fogColor;
     float fogDensity;
-    float lampPower, ambientScale, lunar, padding;
+    float lampPower, ambientScale, lunar, probeCapture;
 };
 
 // Второй поток вершин: одна запись на экземпляр. Порядок строк и параметров
@@ -263,6 +264,7 @@ private:
     float probeTravel_ = 0;
     float probeClouds_ = 0;
     dsim::gfx::PixelShader skyPixelShader_;
+    Atmosphere atmosphere_;
     dsim::gfx::PixelShader postPixelShader_;
     dsim::gfx::VertexShader rainVertexShader_;
     dsim::gfx::PixelShader rainPixelShader_;
