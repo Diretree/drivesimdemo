@@ -8,6 +8,7 @@
 #include <xaudio2.h>
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <numbers>
 #include <random>
@@ -15,13 +16,51 @@
 namespace dsim {
 namespace {
 constexpr int kSampleRate = 48000;
-constexpr float kReferenceRpm = 1800;
 constexpr float kTau = 2 * std::numbers::pi_v<float>;
+constexpr int kFade = kSampleRate / 50;
+constexpr int kBlock = kSampleRate / 100;
+
+struct Biquad
+{
+    float b0 = 0, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
+    float z1 = 0, z2 = 0;
+
+    void LowPass(float hz)
+    {
+        const float k = std::tan(std::numbers::pi_v<float> * hz / kSampleRate);
+        const float d = std::numbers::sqrt2_v<float> * k;
+        const float norm = 1 / (1 + d + k*k);
+        b0 = b2 = k*k * norm;
+        b1 = 2 * b0;
+        a1 = 2 * (k*k - 1) * norm;
+        a2 = (1 - d + k*k) * norm;
+    }
+
+    void BandPass(float low, float high)
+    {
+        const float l = std::tan(std::numbers::pi_v<float> * low / kSampleRate);
+        const float h = std::tan(std::numbers::pi_v<float> * high / kSampleRate);
+        const float bandwidth = h - l;
+        const float norm = 1 / (1 + bandwidth + l*h);
+        b0 = bandwidth * norm;
+        b1 = 0;
+        b2 = -b0;
+        a1 = 2 * (l*h - 1) * norm;
+        a2 = (1 - bandwidth + l*h) * norm;
+    }
+
+    float Process(float x)
+    {
+        const float y = b0*x + z1;
+        z1 = b1*x - a1*y + z2;
+        z2 = b2*x - a2*y;
+        return y;
+    }
+};
 
 // Сглаживаем стык шумовых петель за 20 мс без провала громкости.
 void BlendLoop(auto& data)
 {
-    constexpr int kFade = kSampleRate / 50;
     for (int i = 0; i < kFade; ++i) {
         const float angle = kTau * 0.25f * i / kFade;
         const size_t tail = data.size() - kFade + i;
@@ -41,81 +80,83 @@ struct ComApartment
 };
 } // namespace
 
-struct EngineSound::Output
+struct EngineSound::Output : IXAudio2VoiceCallback
 {
     // Уничтожаем голос раньше буфера: XAudio2 читает исходные данные по ссылке.
     ComApartment apartment;
     ComPtr<IXAudio2> audio;
     std::unique_ptr<IXAudio2MasteringVoice, DestroyVoice> master;
-    std::unique_ptr<IXAudio2SubmixVoice, DestroyVoice> stereo;
-    std::array<float, kSampleRate> samples {};
     std::array<float, 4 * kSampleRate> windSamples {}, rainSamples {};
     std::array<float, 4 * kSampleRate> rollingSamples {}, spraySamples {}, groundSamples {};
     std::array<float, 7 * kSampleRate> leafSamples {};
     std::array<float, 11 * kSampleRate> citySamples {};
     std::array<float, 19 * kSampleRate> birdSamples {};
-    using Voice = std::unique_ptr<IXAudio2SourceVoice, DestroyVoice>;
-    struct Layer
+    // Игровой поток пишет в свободный слот, XAudio2 читает свой. Третий
+    // слот хранит последний опубликованный кадр, без ожидания и блокировок.
+    std::array<SoundFrame, 3> frames {};
+    static constexpr int kReady = 4;
+    std::atomic<int> pending {1};
+    int writing = 0, reading = 2;
+    std::atomic<bool> failed {false};
+    std::array<std::array<float, 2 * kBlock>, 3> buffers {};
+    IXAudio2SourceVoice* stream = nullptr; // неизменяемая ссылка для callback
+    float rpm = 800, throttle = 0, motorPhase = 0, speed = 0, audible = 0;
+    Biquad exhaust, asphalt;
+    size_t cursor = 0;
+    struct Gains
     {
-        Voice voice;
-        float volume = 0;
-        float pan = 0;
+        float motor = 0, rolling = 0, ground = 0, spray = 0, wind = 0, rain = 0;
+        float city = 0, leaves = 0, birds = 0;
     };
-    Layer motor, wind, rain, rolling, spray, ground, leaves, city, birds;
-    float pitch = 0.45f;
+    std::array<Gains, 2> gains {};
+    // DestroyVoice дожидается завершения callback до освобождения данных.
+    std::unique_ptr<IXAudio2SourceVoice, DestroyVoice> voice;
 
-    void StartLoop(Layer& layer, auto& data, bool noise = true)
+    void Submit(float* data)
     {
-        const WAVEFORMATEX format {WAVE_FORMAT_IEEE_FLOAT, 1, kSampleRate,
-                                   kSampleRate * sizeof(float), sizeof(float), 32, 0};
-        IXAudio2SourceVoice* source = nullptr;
-        XAUDIO2_SEND_DESCRIPTOR send {0, stereo.get()};
-        const XAUDIO2_VOICE_SENDS outputs {1, &send};
-        DSIM_REQUIRE(audio->CreateSourceVoice(&source, &format, 0, 4.f, nullptr, &outputs));
-        layer.voice.reset(source);
         XAUDIO2_BUFFER buffer {};
-        buffer.AudioBytes = static_cast<UINT32>(sizeof(data));
-        buffer.pAudioData = reinterpret_cast<const BYTE*>(data.data());
-        buffer.LoopCount = XAUDIO2_LOOP_INFINITE;
-        if (noise) {
-            BlendLoop(data);
-            buffer.PlayBegin = kSampleRate / 50;
-            buffer.PlayLength = static_cast<UINT32>(data.size()) - buffer.PlayBegin;
-            buffer.LoopBegin = buffer.PlayBegin;
-            buffer.LoopLength = buffer.PlayLength;
-        }
-        DSIM_REQUIRE(layer.voice->SubmitSourceBuffer(&buffer));
-        DSIM_REQUIRE(layer.voice->SetVolume(0));
-        DSIM_REQUIRE(layer.voice->Start());
+        buffer.AudioBytes = 2 * kBlock * sizeof(float);
+        buffer.pAudioData = reinterpret_cast<const BYTE*>(data);
+        buffer.pContext = data;
+        if (FAILED(stream->SubmitSourceBuffer(&buffer))) failed = true;
     }
 
-    bool Mix(Layer& layer, float gain, float weight, float pan = 0)
+    void STDMETHODCALLTYPE OnBufferEnd(void* context) override
     {
-        layer.volume = std::lerp(layer.volume, gain, weight);
-        layer.pan = std::lerp(layer.pan, pan, weight);
-        // Равная мощность при повороте камеры. Стереошину XAudio2 сам
-        // переводит в фактическое число каналов устройства пользователя.
-        const float channels[] = {std::sqrt(1 - layer.pan), std::sqrt(1 + layer.pan)};
-        return SUCCEEDED(layer.voice->SetOutputMatrix(stereo.get(), 1, 2, channels)) &&
-               SUCCEEDED(layer.voice->SetVolume(layer.volume));
+        if (pending.load() & kReady) reading = pending.exchange(reading) & ~kReady;
+        auto* data = static_cast<float*>(context);
+        Render(data, frames[reading]);
+        Submit(data);
     }
+    void STDMETHODCALLTYPE OnVoiceError(void*, HRESULT) override { failed = true; }
+    void STDMETHODCALLTYPE OnVoiceProcessingPassStart(UINT32) override {}
+    void STDMETHODCALLTYPE OnVoiceProcessingPassEnd() override {}
+    void STDMETHODCALLTYPE OnStreamEnd() override {}
+    void STDMETHODCALLTYPE OnBufferStart(void*) override {}
+    void STDMETHODCALLTYPE OnLoopEnd(void*) override {}
 
     void MakeAmbience()
     {
         std::minstd_rand random(20);
         std::uniform_real_distribution<float> noise(-1, 1);
-        float rumble = 0, tread = 0, hiss = 0, gravel = 0, crunch = 0;
+        Biquad sand, water, stone;
+        sand.BandPass(350, 850);
+        water.BandPass(900, 2200);
+        stone.LowPass(180);
+        float brown = 0, drift = 0, decay = 0, stoneEnvelope = 0;
         for (size_t i = 0; i < rollingSamples.size(); ++i) {
-            const float sample = noise(random);
-            rumble = std::lerp(rumble, sample, 0.018f);
-            tread = std::lerp(tread, sample, 0.14f);
-            rollingSamples[i] = tread - rumble;
-            const float water = noise(random);
-            hiss = std::lerp(hiss, water, 0.47f);
-            spraySamples[i] = (water - hiss) * (0.7f + 0.2f * std::sin(35.f * i / kSampleRate));
-            crunch = noise(random) > 0.989f ? 1.f : crunch * 0.994f;
-            gravel = std::lerp(gravel, noise(random), 0.075f);
-            groundSamples[i] = gravel * (0.65f + 2.4f * crunch);
+            // Коричневый шум с утечкой и отсечением медленного дрейфа.
+            brown = 0.99f * brown + 0.03f * noise(random);
+            drift += 0.004f * (brown - drift);
+            rollingSamples[i] = brown - drift;
+            spraySamples[i] = water.Process(noise(random));
+            const float t = float(i) / kSampleRate;
+            const float texture = 0.75f + 0.14f * std::sin(27*t) + 0.09f * std::sin(61*t);
+            // Случайное событие запускает огибающую, в сигнал импульс не попадает.
+            decay = noise(random) > 0.9996f ? 1.f : decay * 0.9992f;
+            stoneEnvelope += 0.004f * (decay - stoneEnvelope);
+            groundSamples[i] = texture * sand.Process(noise(random))
+                + 0.32f * stone.Process(stoneEnvelope * noise(random));
         }
         float rustle = 0, flutter = 0;
         for (size_t i = 0; i < leafSamples.size(); ++i) {
@@ -146,6 +187,89 @@ struct EngineSound::Output
         }
     }
 
+    float Motor(float targetRpm, float pedal)
+    {
+        constexpr float kResponse = 18.f / kSampleRate;
+        rpm += kResponse * (targetRpm - rpm);
+        throttle += kResponse * (pedal - throttle);
+        const float f0 = (rpm / 60.f) * 2.f;
+        // Четыре вспышки за цикл: сохраняем фазу и на стыках буферов.
+        motorPhase += kTau * f0 / kSampleRate;
+        if (motorPhase >= 4 * kTau) motorPhase -= 4 * kTau;
+        const float pulse = 1 + 0.055f * std::sin(0.25f * motorPhase) + 0.025f * std::cos(0.5f * motorPhase);
+        const float load = std::clamp((throttle - 0.05f) / 0.95f, 0.f, 1.f);
+        const float revs = std::clamp((rpm - 900) / 5100, 0.f, 1.f);
+        const float overrun = std::clamp((rpm - 1300) / 200, 0.f, 1.f)
+            * (1 - std::clamp(load * 10, 0.f, 1.f));
+        if (cursor % 32 == 0) exhaust.LowPass(350 + 1250 * load * revs);
+        const float tone = 0.20f * std::sin(0.5f * motorPhase) + 0.34f * std::sin(motorPhase)
+            + (0.13f - 0.09f * overrun) * std::sin(2 * motorPhase)
+            + 0.21f * load * std::sin(3 * motorPhase);
+        return exhaust.Process(std::tanh(tone * pulse * (1 + 0.35f * load)))
+            * (0.09f + 0.095f * load - 0.025f * overrun);
+    }
+
+    void Render(float* data, const SoundFrame& frame)
+    {
+        const float pedal = frame.throttle < 0 ? float(frame.accelerating)
+            : std::clamp(frame.throttle, 0.f, 1.f);
+        const float targetRpm = std::clamp(frame.rpm, 0.f, 8000.f);
+        const float targetSpeed = (std::min)(std::abs(frame.speed) / 30.f, 1.f);
+        const float roll = frame.Rolling();
+        std::array<Gains, 2> targets {};
+        for (int c = 0; c < 2; ++c) {
+            const float side = c == 0 ? -1.f : 1.f;
+            auto& g = targets[c];
+            g.motor = targetRpm > 0 ? frame.vehicle : 0;
+            g.rolling = 0.16f * roll * frame.pavement;
+            g.ground = 0.19f * roll * frame.ground;
+            g.spray = 0.105f * frame.Spray();
+            g.wind = 0.016f + 0.04f * frame.rain + 0.19f * targetSpeed * frame.vehicle;
+            g.rain = 0.16f * frame.rain;
+            g.city = frame.city.Gain() * (0.035f + 0.06f * frame.daylight) * std::sqrt(1 + side * frame.city.Pan());
+            g.leaves = frame.leaves.Gain() * (0.04f + 0.07f * frame.gust) * std::sqrt(1 + side * frame.leaves.Pan());
+            g.birds = 0.025f * frame.BirdGain() * std::sqrt(1 + side * frame.birds.Pan());
+        }
+        for (int i = 0; i < kBlock; ++i, ++cursor) {
+            audible += (float(frame.audible) - audible) * (400.f / kSampleRate);
+            speed += (targetSpeed - speed) * (18.f / kSampleRate);
+            if (cursor % 32 == 0) asphalt.LowPass(220 + 160 * speed);
+            const float motor = Motor(targetRpm, pedal);
+            float rolling = 0, ground = 0, spray = 0;
+            // Разные участки петли для четырёх колёс. Доли покрытий общие.
+            constexpr size_t kLoop = 4 * kSampleRate - kFade;
+            constexpr size_t kOffsets[] = {0, 39107, 91771, 150013};
+            for (size_t offset : kOffsets) {
+                const size_t j = kFade + (cursor + offset) % kLoop;
+                rolling += rollingSamples[j];
+                ground += groundSamples[j];
+                spray += spraySamples[j];
+            }
+            rolling = asphalt.Process(0.5f * rolling);
+            const auto loop = [this](const auto& samples) {
+                return samples[kFade + cursor % (samples.size() - kFade)];
+            };
+            for (int c = 0; c < 2; ++c) {
+                auto& g = gains[c];
+                const auto& t = targets[c];
+                const auto mix = [](float x, float& gain, float target, float rate) {
+                    gain += (target - gain) * (rate / kSampleRate);
+                    return x * gain;
+                };
+                const float sample = mix(motor, g.motor, t.motor, 18)
+                    + mix(rolling, g.rolling, t.rolling, 18)
+                    + mix(0.5f * ground, g.ground, t.ground, 18)
+                    + mix(0.5f * spray, g.spray, t.spray, 18)
+                    + mix(loop(windSamples), g.wind, t.wind, 4)
+                    + mix(loop(rainSamples), g.rain, t.rain, 4)
+                    + mix(loop(citySamples), g.city, t.city, 4)
+                    + mix(loop(leafSamples), g.leaves, t.leaves, 4)
+                    + mix(birdSamples[cursor % birdSamples.size()], g.birds, t.birds, 4);
+                *data++ = std::clamp(std::tanh(sample * audible * 0.75f), -0.85f, 0.85f);
+            }
+        }
+    }
+
     void Start()
     {
         DSIM_REQUIRE(apartment.result);
@@ -155,21 +279,6 @@ struct EngineSound::Output
         IXAudio2MasteringVoice* destination = nullptr;
         DSIM_REQUIRE(audio->CreateMasteringVoice(&destination));
         master.reset(destination);
-        IXAudio2SubmixVoice* bus = nullptr;
-        DSIM_REQUIRE(audio->CreateSubmixVoice(&bus, 2, kSampleRate));
-        stereo.reset(bus);
-
-        // За секунду 15 полных циклов четырёхтактного двигателя и 60 вспышек.
-        // Гармоники моделируют короткий выхлоп, цилиндры слегка различаются.
-        for (int i = 0; i < kSampleRate; ++i) {
-            const float t = kTau * i / kSampleRate;
-            const float cycle = t * (kReferenceRpm / 120) + 0.012f * std::sin(7 * t);
-            const float pulse = 4 * cycle;
-            const float pressure = 1 + 0.15f * std::sin(cycle) + 0.08f * std::cos(2 * cycle);
-            samples[i] = pressure * (0.32f * std::sin(pulse) + 0.21f * std::sin(2 * pulse)
-                + 0.13f * std::sin(3 * pulse) + 0.08f * std::sin(5 * pulse)
-                + 0.045f * std::sin(8 * pulse) + 0.022f * std::sin(13 * pulse));
-        }
         // Из одного шума выделяем низкий гул воздуха и более высокую
         // полосу для дождя. Случайные короткие всплески имитируют капли.
         std::minstd_rand random(17);
@@ -184,15 +293,20 @@ struct EngineSound::Output
             rainSamples[i] = (mid - low) * (0.25f + splash);
         }
         MakeAmbience();
-        StartLoop(motor, samples, false);
-        StartLoop(wind, windSamples);
-        StartLoop(rain, rainSamples);
-        StartLoop(rolling, rollingSamples);
-        StartLoop(spray, spraySamples);
-        StartLoop(ground, groundSamples);
-        StartLoop(city, citySamples);
-        StartLoop(leaves, leafSamples);
-        StartLoop(birds, birdSamples, false);
+        BlendLoop(windSamples);
+        BlendLoop(rainSamples);
+        BlendLoop(rollingSamples);
+        BlendLoop(spraySamples);
+        BlendLoop(groundSamples);
+        BlendLoop(citySamples);
+        BlendLoop(leafSamples);
+
+        const WAVEFORMATEX format {WAVE_FORMAT_IEEE_FLOAT, 2, kSampleRate,
+                                   kSampleRate * 2 * sizeof(float), 2 * sizeof(float), 32, 0};
+        DSIM_REQUIRE(audio->CreateSourceVoice(&stream, &format, 0, 1.f, this));
+        voice.reset(stream);
+        for (auto& buffer : buffers) Submit(buffer.data());
+        DSIM_REQUIRE(voice->Start());
     }
 };
 
@@ -207,7 +321,7 @@ void EngineSound::Init()
         // Применяем сохранённую громкость (M12): Init может вызываться после
         // загрузки settings.ini, когда значение уже задано.
         SetMasterVolume(masterVolume_);
-        LogWrite(LogLevel::Info, "XAudio2: stereo bus, motor, weather, tires, city, foliage and birds started");
+        LogWrite(LogLevel::Info, "XAudio2: stereo stream, motor, weather, tires, city, foliage and birds started");
     } catch (const std::runtime_error& error) {
         output_.reset();
         LogWrite(LogLevel::Warn, std::string("Engine sound disabled: ") + error.what());
@@ -224,40 +338,17 @@ void EngineSound::SetMasterVolume(float volume)
     }
 }
 
-void EngineSound::Update(const SoundFrame& frame, float deltaTime)
+void EngineSound::Update(const SoundFrame& frame, float)
 {
     if (!output_) return;
     auto& out = *output_;
-    if (FAILED(out.stereo->SetVolume(frame.audible ? 1.f : 0.f))) {
-        LogWrite(LogLevel::Warn, "XAudio2: stereo bus update failed");
+    if (out.failed) {
+        LogWrite(LogLevel::Warn, "XAudio2: stereo stream failed");
         output_.reset();
         return;
     }
-    if (!frame.audible) return;
-    const float weight = 1 - std::exp(-18 * deltaTime);
-    out.pitch = std::lerp(out.pitch, std::clamp(frame.rpm / kReferenceRpm, 0.45f, 4.f), weight);
-    const float gain = frame.vehicle * (frame.accelerating ? 0.22f : 0.09f);
-    const float speed = (std::min)(std::abs(frame.speed) / 30.f, 1.f);
-    const float wind = 0.02f + 0.05f * frame.rain + 0.26f * speed * frame.vehicle;
-    const float fade = 1 - std::exp(-4 * deltaTime);
-    const float roll = frame.Rolling();
-    const float tirePitch = 0.62f + 0.8f * speed;
-    const float city = frame.city.Gain() * (0.045f + 0.077f * frame.daylight);
-    const float leaves = frame.leaves.Gain() * (0.055f + 0.09f * frame.gust);
-    if (FAILED(out.motor.voice->SetFrequencyRatio(out.pitch)) ||
-        FAILED(out.rolling.voice->SetFrequencyRatio(tirePitch)) ||
-        FAILED(out.ground.voice->SetFrequencyRatio(tirePitch)) ||
-        !out.Mix(out.motor, gain, weight) || !out.Mix(out.wind, wind, fade) ||
-        !out.Mix(out.rain, 0.22f * frame.rain, fade) ||
-        !out.Mix(out.rolling, 0.22f * roll * frame.pavement, weight) ||
-        !out.Mix(out.spray, 0.18f * frame.Spray(), weight) ||
-        !out.Mix(out.ground, 0.31f * roll * frame.ground, weight) ||
-        !out.Mix(out.city, city, fade, frame.city.Pan()) ||
-        !out.Mix(out.leaves, leaves, fade, frame.leaves.Pan()) ||
-        !out.Mix(out.birds, 0.032f * frame.BirdGain(), fade, frame.birds.Pan())) {
-        LogWrite(LogLevel::Warn, "XAudio2: voice update failed");
-        output_.reset();
-    }
+    out.frames[out.writing] = frame;
+    out.writing = out.pending.exchange(out.writing | Output::kReady) & ~Output::kReady;
 }
 
 } // namespace dsim

@@ -36,6 +36,7 @@ struct SoundFrame
     float pavement = 0, ground = 0; // доли нагруженных колёс от общего числа
     bool accelerating = false;
     bool audible = false;
+    float throttle = -1.f; // 0..1; если педаль не передана, используем accelerating
 
     float Rolling() const { return vehicle * std::clamp(std::abs(speed) / 22.f, 0.f, 1.f); }
     float Spray() const { return Rolling() * pavement * wetness; }
