@@ -95,6 +95,7 @@ bool Game::OnInit()
     fxaaEnabled_ = commandLine.find(L"--no-fxaa") == std::wstring::npos;
     debugUiVisible_ = commandLine.find(L"--no-ui") == std::wstring::npos;
     startAtSber_ = commandLine.find(L"--sber") != std::wstring::npos;
+    occlusion_ = commandLine.find(L"--no-occlusion") == std::wstring::npos;
     shadowReference_ = commandLine.find(L"--shadow-reference") != std::wstring::npos;
     const auto referenceArg = commandLine.find(L"--shadow-reference=");
     if (referenceArg != std::wstring::npos) {
@@ -132,9 +133,10 @@ bool Game::OnInit()
     contactShadows_ = commandLine.find(L"--no-contact-shadows") == std::wstring::npos;
     shadowPcf_ = commandLine.find(L"--no-shadow-pcf") == std::wstring::npos;
     temporalMaskDebug_ = commandLine.find(L"--temporal-mask-debug") != std::wstring::npos;
-    profiling_ = profileTrees_ || profileSchool_ || commandLine.find(L"--profile-city") != std::wstring::npos;
+    profileView_ = commandLine.find(L"--profile-view-1440") != std::wstring::npos;
+    profiling_ = profileView_ || profileTrees_ || profileSchool_ || commandLine.find(L"--profile-city") != std::wstring::npos;
     profileDrive_ = !profiling_ && commandLine.find(L"--profile-drive") != std::wstring::npos;
-    profile1440_ = profileTrees_ || profileSchool_ ||
+    profile1440_ = profileView_ || profileTrees_ || profileSchool_ ||
                    (profileDrive_ && commandLine.find(L"--profile-drive-1440") != std::wstring::npos) ||
                    (screenshotRequested_ && commandLine.find(L"--capture-1440") != std::wstring::npos);
     profileVsync_ = profile1440_ && commandLine.find(L"--profile-vsync") != std::wstring::npos;
@@ -912,6 +914,24 @@ bool Game::BuildCityScene(dsim::CityBlock& block)
             }
         }
         renderObjects_.push_back({ prism, world, {surface, color} });
+        // Только жилые корпуса с глухой оболочкой. Кулибина, 6А имеет сквозные арки.
+        constexpr uint64_t kArchHouse = 1764948;
+        constexpr float kMinHeight = 9, kMinLength = 15, kInset = 0.75f;
+        if (height >= kMinHeight && building.id != kArchHouse && !pavilion && !shop &&
+            (building.kind == "apartments" || building.kind == "residential")) {
+            for (size_t i = 0; i < ring.size(); ++i) {
+                auto a = ring[i], b = ring[(i + 1) % ring.size()];
+                if (twiceArea < 0) std::swap(a, b); // интерьер слева от ребра
+                const float length = std::hypot(b.x - a.x, b.y - a.y);
+                if (length < kMinLength) continue;
+                const float dx = (b.x - a.x) * kInset / length, dz = (b.y - a.y) * kInset / length;
+                a.x += dx; a.y += dz;
+                b.x -= dx; b.y -= dz;
+                const float top = height - kInset;
+                walls_.push_back({a, b, top, {{(a.x+b.x)/2, top/2, (a.y+b.y)/2},
+                                             {std::abs(b.x-a.x)/2, top/2, std::abs(b.y-a.y)/2}}});
+            }
+        }
         if (!AddBuildingDetails(building, height, box)) return false;
         if (simulation_ && !simulation_->AddBuilding(ring, height)) {
             dsim::LogWrite(dsim::LogLevel::Error, "PhysX: failed to create building walls");
@@ -1491,6 +1511,9 @@ void Game::OnRender()
         const std::wstring path = ExeDirectory() + L"frame.raw";
         const bool ok = device_.CaptureFrameRaw(path);
         dsim::LogWrite(dsim::LogLevel::Info, std::format(
+            "Scene: {} draws, {} vertices, occluded {} groups / {} instances",
+            sceneStats_.draws, sceneStats_.vertices, sceneStats_.occludedGroups, sceneStats_.occludedInstances));
+        dsim::LogWrite(dsim::LogLevel::Info, std::format(
             "Screenshot {} -> {}", ok ? "saved" : "FAILED", dsim::ToUtf8(path)));
         if (screenshotExit_) PostMessageW(MainWindow().Handle(), WM_CLOSE, 0, 0);
     }
@@ -1784,6 +1807,9 @@ void Game::DrawDebugUI()
             ImGui::Text("Visible: %u / %zu", sceneStats_.instances, renderObjects_.size());
             ImGui::Text("Outside: %u   Far: %u", sceneStats_.outside, sceneStats_.distant);
             ImGui::Checkbox("Frustum + distance culling", &culling_);
+            ImGui::Checkbox("Occlusion culling", &occlusion_);
+            ImGui::Text("Occluded: %u groups / %u instances",
+                        sceneStats_.occludedGroups, sceneStats_.occludedInstances);
             ImGui::SeparatorText("Camera (F1)");
             if (ImGui::RadioButton("Orbit", cameraMode_ == CameraMode::kOrbit)) {
                 cameraMode_ = CameraMode::kOrbit;

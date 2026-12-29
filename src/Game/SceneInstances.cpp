@@ -69,6 +69,105 @@ float DistanceSquared(const DirectX::BoundingBox& box, const DirectX::XMFLOAT3& 
     return XMVectorGetX(XMVector3LengthSq(delta));
 }
 
+struct OcclusionBuffer
+{
+    static constexpr int kWidth = 128, kHeight = 72;
+    float depth[kHeight][kWidth];
+
+    void Clear()
+    {
+        for (auto& row : depth) std::fill_n(row, kWidth, 1.f);
+    }
+
+    void Rasterize(DirectX::XMFLOAT2 a, DirectX::XMFLOAT2 b, float top,
+                   const DirectX::XMMATRIX& viewProj)
+    {
+        using namespace DirectX;
+        const auto clip = [&](XMFLOAT2 p, float y) {
+            return XMVector4Transform(XMVectorSet(p.x, y, p.y, 1), viewProj);
+        };
+        const XMVECTOR quad[] = {clip(a, 0), clip(b, 0), clip(b, top), clip(a, top)};
+        // Обрезаем стену по z >= 0 до деления на w: у длинной стены один
+        // торец часто за камерой. После среза остаётся до пяти вершин.
+        XMFLOAT2 points[6];
+        int count = 0;
+        float farZ = 0, bottom = kHeight, upper = 0;
+        const auto project = [&](XMVECTOR v) {
+            if (XMVectorGetW(v) <= 0) return false;
+            const auto ndc = XMVectorDivide(v, XMVectorSplatW(v));
+            const float y = (XMVectorGetY(ndc) + 1) * (kHeight / 2);
+            points[count++] = {(XMVectorGetX(ndc) + 1) * (kWidth / 2), y};
+            bottom = (std::min)(bottom, y);
+            upper = (std::max)(upper, y);
+            farZ = (std::max)(farZ, XMVectorGetZ(ndc));
+            return true;
+        };
+        auto prev = quad[3];
+        for (auto v : quad) {
+            const float z0 = XMVectorGetZ(prev), z1 = XMVectorGetZ(v);
+            if ((z0 < 0) != (z1 < 0) && !project(XMVectorLerp(prev, v, z0 / (z0 - z1)))) return;
+            if (z1 >= 0 && !project(v)) return;
+            prev = v;
+        }
+        if (count < 3 || farZ >= 1 || upper <= bottom) return;
+
+        // Для выпуклой стены достаточно пересечь интервалы на обеих границах
+        // строки. Округление внутрь оставляет только полностью закрытые ячейки.
+        float lastLeft = kWidth, lastRight = 0;
+        const int firstRow = static_cast<int>(std::ceil((std::max)(0.f, bottom)));
+        for (int y = firstRow; y <= kHeight && y <= upper; ++y) {
+            float left = kWidth, right = 0;
+            auto p = points[count - 1];
+            for (int i = 0; i < count; ++i) {
+                const auto q = points[i];
+                if ((p.y <= y && y < q.y) || (q.y <= y && y < p.y)) {
+                    const float x = std::lerp(p.x, q.x, (y - p.y) / (q.y - p.y));
+                    left = (std::min)(left, x);
+                    right = (std::max)(right, x);
+                }
+                p = q;
+            }
+            if (y > firstRow) {
+                const int begin = static_cast<int>(std::ceil((std::max)({0.f, left, lastLeft})));
+                const float end = (std::min)({float(kWidth), right, lastRight});
+                // Дальняя точка стены даёт верхнюю оценку глубины любой её ячейки.
+                for (int x = begin; x + 1 <= end; ++x)
+                    depth[y-1][x] = (std::min)(depth[y-1][x], farZ);
+            }
+            lastLeft = left;
+            lastRight = right;
+        }
+    }
+
+    bool Hidden(const DirectX::BoundingBox& box, const DirectX::XMMATRIX& viewProj) const
+    {
+        using namespace DirectX;
+        XMFLOAT3 corners[8];
+        box.GetCorners(corners);
+        auto lo = XMVectorReplicate(1.f), hi = XMVectorReplicate(-1.f);
+        for (const auto& corner : corners) {
+            const auto clip = XMVector3Transform(XMLoadFloat3(&corner), viewProj);
+            if (XMVectorGetZ(clip) <= 0 || XMVectorGetW(clip) <= 0) return false;
+            const auto ndc = XMVectorDivide(clip, XMVectorSplatW(clip));
+            lo = XMVectorMin(lo, ndc);
+            hi = XMVectorMax(hi, ndc);
+        }
+        constexpr float kDepthBias = 0.000002f;
+        const float nearZ = XMVectorGetZ(lo) - kDepthBias;
+        lo = XMVectorMax(lo, XMVectorReplicate(-1.f));
+        hi = XMVectorMin(hi, XMVectorReplicate(1.f));
+        const int x0 = int((XMVectorGetX(lo) + 1) * (kWidth / 2));
+        const int y0 = int((XMVectorGetY(lo) + 1) * (kHeight / 2));
+        const int x1 = (std::min)(kWidth-1, int((XMVectorGetX(hi) + 1) * (kWidth / 2)));
+        const int y1 = (std::min)(kHeight-1, int((XMVectorGetY(hi) + 1) * (kHeight / 2)));
+        if (x0 > x1 || y0 > y1) return false;
+        for (int y = y0; y <= y1; ++y)
+            for (int x = x0; x <= x1; ++x)
+                if (depth[y][x] >= nearZ) return false;
+        return true;
+    }
+};
+
 } // namespace
 
 bool Game::InitInstances()
@@ -157,9 +256,12 @@ bool Game::InitInstances()
         if (!detailGroups_.empty() && fixed(object) && fixed(*detailGroups_.back().first) &&
             detailKey(object) == detailKey(*detailGroups_.back().first)) {
             ++detailGroups_.back().count;
+            auto& bounds = detailGroups_.back().bounds;
+            BoundingBox::CreateMerged(bounds, bounds, object.bounds);
         } else {
-            detailGroups_.push_back({&object, 1});
+            detailGroups_.push_back({&object, 1, object.bounds});
         }
+        object.detailGroup = static_cast<uint32_t>(detailGroups_.size() - 1);
     }
     dsim::LogWrite(dsim::LogLevel::Info, std::format("Scene LOD groups: {}", detailGroups_.size()));
     nearby_.reserve(renderObjects_.size());
@@ -180,7 +282,10 @@ void Game::SelectDetailLevels(const DirectX::XMFLOAT3& eye)
     // Общий выбор LOD для геометрии и всех карт теней: скрытый балкон
     // нигде не бросает тень и расстояние считаем один раз за кадр.
     nearby_.clear();
-    for (const auto& [first, count] : detailGroups_) {
+    sceneEye_ = eye;
+    for (const auto& group : detailGroups_) {
+        const auto first = group.first;
+        const auto count = group.count;
         const float range = first->maxDistance;
         const float distanceSq = culling_ ? DistanceSquared(first->lodBounds, eye) : 0;
         if (range < 0 || distanceSq > range * range) continue;
@@ -227,6 +332,34 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawSta
                          bool capture, bool coarseShadow)
 {
     const Frustum frustum(viewProj);
+    OcclusionBuffer buffer;
+    size_t wallCount = 0;
+    if (occlusion_ && !shadow && !capture) {
+        constexpr size_t kMaxWalls = 48;
+        struct Candidate { float distanceSq; const OcclusionWall* wall; };
+        Candidate nearest[kMaxWalls];
+        for (const auto& wall : walls_) {
+            const auto a = wall.a, b = wall.b;
+            const float dx = b.x - a.x, dz = b.y - a.y;
+            const float ex = sceneEye_.x - a.x, ez = sceneEye_.z - a.y;
+            if (dx * ez >= dz * ex || frustum.Outside(wall.bounds)) continue;
+            const float t = std::clamp((ex*dx + ez*dz) / (dx*dx + dz*dz), 0.f, 1.f);
+            const float dy = sceneEye_.y - std::clamp(sceneEye_.y, 0.f, wall.top);
+            const float d = (ex-t*dx)*(ex-t*dx) + (ez-t*dz)*(ez-t*dz) + dy*dy;
+            if (wallCount == kMaxWalls && d >= nearest[kMaxWalls-1].distanceSq) continue;
+            if (wallCount < kMaxWalls) ++wallCount;
+            size_t i = wallCount - 1;
+            for (; i && nearest[i-1].distanceSq > d; --i) nearest[i] = nearest[i-1];
+            nearest[i] = {d, &wall};
+        }
+        buffer.Clear();
+        for (size_t i = 0; i < wallCount; ++i) {
+            const auto& wall = *nearest[i].wall;
+            buffer.Rasterize(wall.a, wall.b, wall.top, viewProj);
+        }
+    }
+    uint32_t lastGroup = UINT_MAX;
+    bool hidden = false;
     visible_.clear();
     for (const auto* object : nearby_) {
         if (capture && object->carNode >= 0) continue;
@@ -244,6 +377,21 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawSta
         if (culling_ && frustum.Outside(bounds)) {
             ++stats.outside;
             continue;
+        }
+        if (wallCount && object->carNode < 0 && type != dsim::Surface::kSkid) {
+            // Сортировка сохраняется после LOD и фрустума: один тест на группу.
+            if (lastGroup != object->detailGroup) {
+                lastGroup = object->detailGroup;
+                const auto& box = detailGroups_[lastGroup].bounds;
+                constexpr float kSafeDistance = 3.f;
+                hidden = DistanceSquared(box, sceneEye_) > kSafeDistance*kSafeDistance &&
+                         buffer.Hidden(box, viewProj);
+                if (hidden) ++stats.occludedGroups;
+            }
+            if (hidden) {
+                ++stats.occludedInstances;
+                continue;
+            }
         }
         visible_.push_back(object);
     }
@@ -314,12 +462,15 @@ void Game::ProfileCity(float deltaTime)
     if (measureFrame_) {
         frameTimes_.push_back(deltaTime);
         profileDraws_ += sceneStats_.draws + shadowStats_.draws;
+        profileSceneDraws_ += sceneStats_.draws;
+        profileOccludedGroups_ += sceneStats_.occludedGroups;
+        profileOccludedInstances_ += sceneStats_.occludedInstances;
         profileVertices_ += sceneStats_.vertices + shadowStats_.vertices;
         profileShadowVertices_ += shadowStats_.vertices;
     }
     phaseTime_ += deltaTime;
     measureFrame_ = phaseTime_ >= kWarmup;
-    const float duration = (profileTrees_ || profileSchool_) ? 8.f : profileDrive_ ? 10.f : kDuration[profilePhase_];
+    const float duration = (profileTrees_ || profileSchool_ || profileView_) ? 8.f : profileDrive_ ? 10.f : kDuration[profilePhase_];
     if (phaseTime_ >= kWarmup + duration && !frameTimes_.empty()) {
         const auto count = frameTimes_.size();
         const double seconds = std::accumulate(frameTimes_.begin(), frameTimes_.end(), 0.0);
@@ -336,14 +487,17 @@ void Game::ProfileCity(float deltaTime)
             !profile1440_ || profileVsync_, taaEnabled_));
         dsim::LogWrite(dsim::LogLevel::Info, std::format(
             "Profile {}: {}x{}, {} frames, {:.1f} FPS, p95 {:.2f} ms, p99 {:.2f} ms, avg {} draws / {} vertices ({} scene + {} CSM)",
-            profileSchool_ ? "school" : profileTrees_ ? "trees" : profileDrive_ ? "drive" : kNames[profilePhase_],
+            profileView_ ? "view" : profileSchool_ ? "school" : profileTrees_ ? "trees" : profileDrive_ ? "drive" : kNames[profilePhase_],
             device_.Width(), device_.Height(), count,
             static_cast<double>(count) / seconds, percentile(95), percentile(99), profileDraws_ / count,
             profileVertices_ / count, (profileVertices_ - profileShadowVertices_) / count,
             profileShadowVertices_ / count));
+        dsim::LogWrite(dsim::LogLevel::Info, std::format(
+            "Profile scene: {} draws, occlusion {}, {} groups / {} instances culled",
+            profileSceneDraws_ / count, occlusion_, profileOccludedGroups_ / count, profileOccludedInstances_ / count));
         measureFrame_ = false;
         profiler_.Report();
-        if (profileSchool_ || profileTrees_ || profileDrive_ || ++profilePhase_ == std::size(kDuration)) {
+        if (profileView_ || profileSchool_ || profileTrees_ || profileDrive_ || ++profilePhase_ == std::size(kDuration)) {
             profiling_ = false;
             PostMessageW(MainWindow().Handle(), WM_CLOSE, 0, 0);
             return;
@@ -351,8 +505,9 @@ void Game::ProfileCity(float deltaTime)
         phaseTime_ = 0;
         frameTimes_.clear();
         profileDraws_ = profileVertices_ = profileShadowVertices_ = 0;
+        profileSceneDraws_ = profileOccludedGroups_ = profileOccludedInstances_ = 0;
     }
-    if (profileDrive_ || profileSchool_) return;
+    if (profileDrive_ || profileSchool_ || profileView_) return;
     if (profileTrees_) {
         // Камера на краю тротуара, 12 м/с в сторону перехода, взгляд вдоль тополей.
         const float x = 4 + 12 * (std::max)(phaseTime_ - kWarmup, 0.f);

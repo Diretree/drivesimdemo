@@ -149,6 +149,7 @@ struct RenderObject
     enum class TreeLevel { kNone, kNear, kFar };
     TreeLevel treeLevel = TreeLevel::kNone;
     const dsim::Mesh* shadowLod = nullptr; // упрощённый силуэт для дальних каскадов
+    uint32_t detailGroup = 0;
 };
 
 // Ось от входа к улице и размеры подхода в метрах.
@@ -172,6 +173,8 @@ struct DrawStats
     uint32_t instances = 0;
     uint32_t distant = 0;
     uint32_t outside = 0;
+    uint32_t occludedGroups = 0;
+    uint32_t occludedInstances = 0;
 };
 
 // b1 в lighting.frag.hlsl: фонари, ближний свет и тень под кузовом.
@@ -327,7 +330,17 @@ private:
     {
         RenderObject* first;
         size_t count;
+        DirectX::BoundingBox bounds;
     };
+    struct OcclusionWall
+    {
+        DirectX::XMFLOAT2 a, b;
+        float top;
+        DirectX::BoundingBox bounds;
+    };
+    std::vector<OcclusionWall> walls_;
+    DirectX::XMFLOAT3 sceneEye_ {};
+    bool occlusion_ = true;
     std::vector<DetailGroup> detailGroups_;
     std::vector<const RenderObject*> nearby_;
     std::vector<const RenderObject*> visible_;
@@ -450,6 +463,7 @@ private:
     float shadowReferenceDistance_ = 80.f;
     bool startAtAvenue_ = false;
     bool profileDrive_ = false;
+    bool profileView_ = false;
     bool profile1440_ = false;
     bool profileVsync_ = false;
     std::vector<DirectX::XMFLOAT2> route_;
@@ -457,6 +471,9 @@ private:
     int profilePhase_ = 0;
     float phaseTime_ = 0;
     uint64_t profileDraws_ = 0;
+    uint64_t profileSceneDraws_ = 0;
+    uint64_t profileOccludedGroups_ = 0;
+    uint64_t profileOccludedInstances_ = 0;
     uint64_t profileVertices_ = 0;
     uint64_t profileShadowVertices_ = 0;
 
