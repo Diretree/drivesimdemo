@@ -1,31 +1,5 @@
 [
   {
-    "mesh": "BodyPearl",
-    "wheel": false,
-    "effect": "finish",
-    "color": [
-      0.93,
-      0.925,
-      0.91
-    ],
-    "roughness": 0.22,
-    "coat": 0.75,
-    "metal": 0.025
-  },
-  {
-    "mesh": "BodyObsidian",
-    "wheel": false,
-    "effect": "finish",
-    "color": [
-      0.009,
-      0.011,
-      0.014
-    ],
-    "roughness": 0.155,
-    "coat": 0.9,
-    "metal": 0.1
-  },
-  {
     "mesh": "BodySeal",
     "wheel": false,
     "effect": "solid",
@@ -36,71 +10,6 @@
     ],
     "roughness": 0.74,
     "coat": 0.0,
-    "metal": 0.0
-  },
-  {
-    "mesh": "BodyCladding",
-    "wheel": false,
-    "effect": "solid",
-    "color": [
-      0.033,
-      0.037,
-      0.043
-    ],
-    "roughness": 0.59,
-    "coat": 0.0,
-    "metal": 0.0
-  },
-  {
-    "mesh": "BodyTint",
-    "wheel": false,
-    "effect": "finish",
-    "color": [
-      0.019,
-      0.023,
-      0.026
-    ],
-    "roughness": 0.095,
-    "coat": 0.82,
-    "metal": 0.135
-  },
-  {
-    "mesh": "BodyRubber",
-    "wheel": false,
-    "effect": "solid",
-    "color": [
-      0.018,
-      0.019,
-      0.021
-    ],
-    "roughness": 0.77,
-    "coat": 0.0,
-    "metal": 0.0
-  },
-  {
-    "mesh": "BodyAlloy",
-    "wheel": false,
-    "effect": "finish",
-    "color": [
-      0.62,
-      0.65,
-      0.69
-    ],
-    "roughness": 0.27,
-    "coat": 0.25,
-    "metal": 0.52
-  },
-  {
-    "mesh": "BodyStop",
-    "wheel": false,
-    "effect": "brake",
-    "color": [
-      0.98,
-      0.005,
-      0.004
-    ],
-    "roughness": 0.21,
-    "coat": 0.4,
     "metal": 0.0
   },
   {
@@ -115,6 +24,19 @@
     "roughness": 0.345,
     "coat": 0.07,
     "metal": 0.1
+  },
+  {
+    "mesh": "BodyCladding",
+    "wheel": false,
+    "effect": "solid",
+    "color": [
+      0.033,
+      0.037,
+      0.043
+    ],
+    "roughness": 0.59,
+    "coat": 0.0,
+    "metal": 0.0
   },
   {
     "mesh": "BodyChrome",
@@ -141,6 +63,32 @@
     "roughness": 0.22,
     "coat": 0.43,
     "metal": 0.28
+  },
+  {
+    "mesh": "BodyAlloy",
+    "wheel": false,
+    "effect": "finish",
+    "color": [
+      0.62,
+      0.65,
+      0.69
+    ],
+    "roughness": 0.27,
+    "coat": 0.25,
+    "metal": 0.52
+  },
+  {
+    "mesh": "BodyObsidian",
+    "wheel": false,
+    "effect": "finish",
+    "color": [
+      0.009,
+      0.011,
+      0.014
+    ],
+    "roughness": 0.155,
+    "coat": 0.9,
+    "metal": 0.1
   },
   {
     "mesh": "BodySmokedLens",
@@ -232,6 +180,19 @@
     "roughness": 0.2,
     "coat": 0.48,
     "metal": 0.29
+  },
+  {
+    "mesh": "BodyStop",
+    "wheel": false,
+    "effect": "brake",
+    "color": [
+      0.98,
+      0.005,
+      0.004
+    ],
+    "roughness": 0.21,
+    "coat": 0.4,
+    "metal": 0.0
   },
   {
     "mesh": "BodyEnamel",
@@ -336,5 +297,44 @@
     "roughness": 0.115,
     "coat": 0.18,
     "metal": 0.88
+  },
+  {
+    "mesh": "BodyPearl",
+    "wheel": false,
+    "effect": "finish",
+    "color": [
+      0.93,
+      0.925,
+      0.91
+    ],
+    "roughness": 0.22,
+    "coat": 0.75,
+    "metal": 0.025
+  },
+  {
+    "mesh": "BodyTint",
+    "wheel": false,
+    "effect": "finish",
+    "color": [
+      0.019,
+      0.023,
+      0.026
+    ],
+    "roughness": 0.095,
+    "coat": 0.82,
+    "metal": 0.135
+  },
+  {
+    "mesh": "BodyRubber",
+    "wheel": false,
+    "effect": "solid",
+    "color": [
+      0.018,
+      0.019,
+      0.021
+    ],
+    "roughness": 0.77,
+    "coat": 0.0,
+    "metal": 0.0
   }
 ]
