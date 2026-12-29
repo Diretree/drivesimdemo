@@ -143,16 +143,35 @@ void AddEntrance(const Assembly& wall, float x, bool shop)
     wall.Part({width + 1, 0.18f, 1.65f}, {x, 2.55f, -0.77f}, kConcrete, kFacadeRange);
     wall.Part({width + 0.6f, 0.16f, 1.5f}, {x, 0.08f, -0.73f}, kPlinth, kFacadeRange, Surface::kUtility);
     if (!shop) {
-        // Две низкие ступени и домофон; на дороге физического препятствия нет.
-        wall.Part({width + 0.6f, 0.08f, 0.45f}, {x, 0.04f, -1.7f},
-                  kPlinth, kBalconyRange, Surface::kUtility);
-        wall.Part({0.14f, 0.23f, 0.055f}, {x + width * 0.39f, 1.35f, -0.34f},
+        // Лестница, боковой пандус и поручни — типовая входная группа.
+        for (int step = 0; step < 3; ++step) {
+            const float depth = 2.45f - step * 0.35f;
+            const float height = 0.09f + step * 0.09f;
+            wall.Part({width + 0.45f, height, depth}, {x, height / 2, -depth / 2},
+                      kPlinth, kFacadeRange, Surface::kUtility);
+        }
+        const Assembly ramp {wall.objects, wall.box,
+            XMMatrixRotationX(-0.09f) * XMMatrixTranslation(x + 1.95f, 0.13f, -1.2f) * wall.placement,
+            wall.bounds};
+        ramp.Part({0.72f, 0.10f, 2.4f}, {0, 0, 0}, kConcrete, kFacadeRange);
+        for (float side : {-1.f, 1.f}) {
+            const float railX = x + side * 1.25f;
+            for (float z : {-2.15f, -0.75f})
+                wall.Part({0.07f, 0.92f, 0.07f}, {railX, 0.55f, z}, kSteel, kBalconyRange);
+            wall.Part({0.07f, 0.07f, 1.48f}, {railX, 1.01f, -1.45f}, kSteel, kBalconyRange);
+            wall.Part({0.14f, 2.48f, 0.14f}, {x + side * 1.42f, 1.24f, -1.32f},
+                      kConcrete, kFacadeRange);
+        }
+        // Металлическое дверное полотно и домофон поверх общего проёма.
+        wall.Part({1.82f, 2.17f, 0.07f}, {x, 1.18f, -0.33f}, kSteel, kBalconyRange);
+        wall.Part({0.14f, 0.23f, 0.055f}, {x + width * 0.39f, 1.35f, -0.40f},
                   kConcrete, kWindowRange);
     }
     for (float side : {-1.f, 1.f}) {
         // Остекление, ручки и боковые стойки козырька.
-        wall.Part({0.79f, 1.59f, 0.05f}, {x + side * 0.46f, 1.48f, -0.32f},
-                  {0.13f, 0.25f, 0.31f, 1}, kBalconyRange, Surface::kRibbonGlass);
+        if (shop)
+            wall.Part({0.79f, 1.59f, 0.05f}, {x + side * 0.46f, 1.48f, -0.32f},
+                      {0.13f, 0.25f, 0.31f, 1}, kBalconyRange, Surface::kRibbonGlass);
         wall.Part({0.045f, 0.55f, 0.08f}, {x + side * 0.15f, 1.23f, -0.38f},
                   kConcrete, kBalconyRange);
         if (shop) {
@@ -637,6 +656,9 @@ bool Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
                 const float x = ((entrance.point.x - (a.x+b.x)/2) * (b.x-a.x) +
                                  (entrance.point.y - (a.y+b.y)/2) * (b.y-a.y)) / length;
                 AddEntrance(wall, x, false);
+                for (float side : {-1.f, 1.f})
+                    if (!BlockPassage(wall, simulation_.get(), {x + side * 1.42f, 1.24f, -1.32f},
+                                      {0.14f, 2.48f, 0.14f})) return false;
                 AddApproach(XMMatrixTranslation(x, 0, 0)*wall.placement, box);
             }
         }
@@ -650,7 +672,12 @@ bool Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
             if ((!residential || building.entrances.empty()) &&
                 (!residential || length > 16 || i == mainWall)) {
                 AddEntrance(wall, x, shop);
-                if (residential) AddApproach(XMMatrixTranslation(x, 0, 0)*wall.placement, box);
+                if (residential) {
+                    for (float side : {-1.f, 1.f})
+                        if (!BlockPassage(wall, simulation_.get(), {x + side * 1.42f, 1.24f, -1.32f},
+                                          {0.14f, 2.48f, 0.14f})) return false;
+                    AddApproach(XMMatrixTranslation(x, 0, 0)*wall.placement, box);
+                }
             }
             if (!residential || span < 14) continue;
             for (float side : {-1.0f, 1.0f}) {
