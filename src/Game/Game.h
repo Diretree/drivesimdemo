@@ -36,6 +36,16 @@
 
 namespace game {
 
+struct AtmosphereControls
+{
+    float fogHalfHeight = 55, mieG = 0.76f, shaftStrength = 1, bloomStrength = 0.20f;
+    float manualEV = 0, minEV = -1.5f, maxEV = 0.75f, autoExposure = 1;
+    float lightRate = 3, darkRate = 1, exposureDt = 0, resetExposure = 1;
+    uint32_t pixelCount = 0;
+    float bloomThreshold = 1.15f;
+    float padding[2] {};
+};
+
 // Раскладка должна совпадать с mesh.hlsli (регистры по 16 байт).
 struct FrameConstants // b0 — обновляется раз в кадр
 {
@@ -69,6 +79,7 @@ struct FrameConstants // b0 — обновляется раз в кадр
     DirectX::XMFLOAT3 fogColor;
     float fogDensity;
     float lampPower, ambientScale, lunar, probeCapture;
+    AtmosphereControls controls;
 };
 
 // Второй поток вершин: одна запись на экземпляр. Порядок строк и параметров
@@ -81,7 +92,8 @@ struct InstanceData
     DirectX::XMFLOAT4 material;
     DirectX::XMFLOAT4 surface;
 };
-static_assert(sizeof(FrameConstants) == 608);
+static_assert(sizeof(FrameConstants) == 672);
+static_assert(offsetof(FrameConstants, controls) == 608);
 static_assert(offsetof(FrameConstants, toLight) == 560);
 static_assert(offsetof(FrameConstants, fogColor) == 576);
 static_assert(offsetof(FrameConstants, lampPower) == 592);
@@ -213,6 +225,8 @@ private:
     void DrawPostProcess(ID3D11ShaderResourceView* scene);
     void DrawRain();
     void DrawVolume();
+    bool InitExposure(const std::wstring& shaderDir);
+    void UpdateExposure();
     void DrawBloom();
     void DrawSsao();
     void DrawShadowDebug();
@@ -272,6 +286,12 @@ private:
     dsim::ComPtr<ID3D11BlendState> rainBlend_;
     dsim::gfx::PixelShader volumeShader_, volumeResolveShader_;
     dsim::ComPtr<ID3D11BlendState> volumeBlend_;
+    dsim::gfx::ComputeShader histogramShader_, exposureShader_;
+    dsim::ComPtr<ID3D11UnorderedAccessView> histogramUav_, exposureUav_;
+    dsim::ComPtr<ID3D11ShaderResourceView> exposureView_;
+    AtmosphereControls controls_;
+    float fogMultiplier_ = 1;
+    bool autoExposure_ = true;
     dsim::gfx::PixelShader bloomExtractShader_;
     dsim::gfx::PixelShader bloomBlurShader_;
     dsim::gfx::VertexShader shadowVertexShader_;

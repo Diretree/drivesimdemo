@@ -4,6 +4,7 @@
 
 Texture2D<float4> hdrScene : register(t2);
 Texture2D<float4> bloomTexture : register(t3);
+Buffer<float> exposure : register(t30);
 SamplerState postSampler : register(s2);
 Texture2D<float> ssaoTexture : register(t6);
 Texture2D<float4> ambientTexture : register(t7);
@@ -25,13 +26,10 @@ float3 ToDisplay(float3 sceneColor, float2 uv)
     // Вычитаем только перекрытую долю фонового света; солнце остаётся прежним.
     const float ao = ssaoEnabled > 0.5f ? ssaoTexture.SampleLevel(postSampler, uv, 0) : 1.0f;
     const float3 ambient = ssaoEnabled > 0.5f ? ambientTexture.SampleLevel(postSampler, uv, 0).rgb : 0.0f;
-    const float3 radiance = max(sceneColor - ambient * (1.0f - ao) + bloom * 0.25f, 0.0f);
+    const float3 radiance = max(sceneColor - ambient * (1.0f - ao) + bloom * bloomStrength, 0.0f) * exposure[0];
     float3 mapped = radiance / (1.0f + radiance);
     if (useAces > 0.5f) {
-        // Экспозиция связана с высотой солнца, поэтому фары и блики не
-        // меняют яркость всего экрана. В сумерках сохраняем детали в тенях.
-        const float exposure = lerp(1.55f, 0.96f, daylight) + 0.18f * rain;
-        const float3 film = AcesFitted(radiance * exposure);
+        const float3 film = AcesFitted(radiance);
         const float luma = dot(film, float3(0.2126f, 0.7152f, 0.0722f));
         const float3 graded = lerp(luma.xxx, film, 0.93f);
         mapped = saturate(lerp(mapped, graded, lerp(0.35f, 0.86f, daylight)));

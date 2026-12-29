@@ -46,6 +46,16 @@ private:
     ComPtr<ID3D11PixelShader> shader_;
 };
 
+class ComputeShader
+{
+public:
+    bool LoadFromFile(ID3D11Device* device, const std::wstring& filePath);
+    [[nodiscard]] ID3D11ComputeShader* Get() const { return shader_.Get(); }
+
+private:
+    ComPtr<ID3D11ComputeShader> shader_;
+};
+
 // Input layout — описание структуры вершин в vertex buffer'е:
 // какие семантики шейдера, из каких полей, со смещением.
 // Связывает C++-структуру Vertex и вход вершинного шейдера.

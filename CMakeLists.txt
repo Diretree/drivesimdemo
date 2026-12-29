@@ -162,11 +162,13 @@ set(SHADER_NAMES mesh.vert mesh.frag lighting.frag shadow.vert foliage-shadow.fr
                  sky.frag post.frag bloom-extract.frag bloom-blur.frag geometry-debug.frag ssao.frag
                  city-detail.frag rain.vert rain.frag environment.frag temporal.frag
                  transmittance.frag multiple.frag sky-view.frag ibl.frag
-                 volume.frag volume-resolve.frag)
+                 volume.frag volume-resolve.frag histogram.comp exposure.comp)
 set(SHADER_BLOBS "")
 foreach(shader_name ${SHADER_NAMES})
     if(shader_name MATCHES "\\.vert$")
         set(shader_profile vs_5_0)
+    elseif(shader_name MATCHES "\\.comp$")
+        set(shader_profile cs_5_0)
     else()
         set(shader_profile ps_5_0)
     endif()
@@ -182,6 +184,7 @@ foreach(shader_name ${SHADER_NAMES})
                 ${SHADER_SRC_DIR}/mesh.hlsli ${SHADER_SRC_DIR}/sky.hlsli ${SHADER_SRC_DIR}/surface.hlsli
                 ${SHADER_SRC_DIR}/atmosphere.hlsli ${SHADER_SRC_DIR}/cube.hlsli
                 ${SHADER_SRC_DIR}/volume.hlsli
+                ${SHADER_SRC_DIR}/exposure.hlsli
         COMMENT "fxc: ${shader_name}.hlsl -> ${shader_name}.cso"
         VERBATIM)
     list(APPEND SHADER_BLOBS ${shader_blob})

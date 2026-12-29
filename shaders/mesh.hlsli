@@ -40,6 +40,12 @@ cbuffer PerFrame : register(b0)
     float ambientScale;
     float lunar;
     float probeCapture;
+    float fogHalfHeight, mieG, shaftStrength, bloomStrength;
+    float manualEV, minEV, maxEV, autoExposure;
+    float lightRate, darkRate, exposureDt, resetExposure;
+    uint pixelCount;
+    float bloomThreshold;
+    float2 exposurePadding;
 };
 
 // Оба VS используют один input layout. Даже если для тени достаточно

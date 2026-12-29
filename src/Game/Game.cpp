@@ -274,6 +274,7 @@ bool Game::InitGraphics()
 
     // --- 2. Шейдеры (компилируются fxc-ом на этапе сборки, см. CMakeLists) ---
     const std::wstring shaderDir = ExeDirectory() + L"shaders";
+    if (!InitExposure(shaderDir)) return false;
     if (experimentalTaa_ && !temporalHistory_.Init(device_, shaderDir)) return false;
     if (!vertexShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\mesh.vert.cso")) {
         return false;
@@ -386,6 +387,51 @@ bool Game::InitGraphics()
         return false;
     }
 
+    return true;
+}
+
+bool Game::InitExposure(const std::wstring& shaderDir)
+{
+    auto* device = device_.D3DDevice();
+    if (!histogramShader_.LoadFromFile(device, shaderDir + L"\\histogram.comp.cso") ||
+        !exposureShader_.LoadFromFile(device, shaderDir + L"\\exposure.comp.cso")) return false;
+
+    // Представления удерживают буферы до завершения работы рендерера.
+    constexpr UINT kBins = 256; // exposure.hlsli
+    D3D11_BUFFER_DESC desc {};
+    desc.ByteWidth = kBins * sizeof(UINT);
+    desc.BindFlags = D3D11_BIND_UNORDERED_ACCESS;
+    ID3D11Buffer* raw = nullptr;
+    DSIM_REQUIRE(device->CreateBuffer(&desc, nullptr, &raw));
+    dsim::ComPtr<ID3D11Buffer> histogram;
+    histogram.Attach(raw);
+    D3D11_UNORDERED_ACCESS_VIEW_DESC uav {};
+    uav.ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
+    uav.Format = DXGI_FORMAT_R32_UINT;
+    uav.Buffer.NumElements = kBins;
+    ID3D11UnorderedAccessView* output = nullptr;
+    DSIM_REQUIRE(device->CreateUnorderedAccessView(histogram.Get(), &uav, &output));
+    histogramUav_.Attach(output);
+
+    desc.ByteWidth = sizeof(float);
+    desc.BindFlags |= D3D11_BIND_SHADER_RESOURCE;
+    const float initial = 1;
+    D3D11_SUBRESOURCE_DATA data {};
+    data.pSysMem = &initial;
+    DSIM_REQUIRE(device->CreateBuffer(&desc, &data, &raw));
+    dsim::ComPtr<ID3D11Buffer> exposure;
+    exposure.Attach(raw);
+    uav.Format = DXGI_FORMAT_R32_FLOAT;
+    uav.Buffer.NumElements = 1;
+    DSIM_REQUIRE(device->CreateUnorderedAccessView(exposure.Get(), &uav, &output));
+    exposureUav_.Attach(output);
+    D3D11_SHADER_RESOURCE_VIEW_DESC srv {};
+    srv.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
+    srv.Format = uav.Format;
+    srv.Buffer.NumElements = 1;
+    ID3D11ShaderResourceView* view = nullptr;
+    DSIM_REQUIRE(device->CreateShaderResourceView(exposure.Get(), &srv, &view));
+    exposureView_.Attach(view);
     return true;
 }
 
@@ -1301,7 +1347,11 @@ void Game::OnRender()
     frameConstants.skyAmbient = environment_.skyAmbient;
     frameConstants.ambientScale = environment_.ambientScale;
     frameConstants.fogColor = environment_.fogColor;
-    frameConstants.fogDensity = volumeEnabled_ ? environment_.fogDensity : 0.f;
+    frameConstants.fogDensity = volumeEnabled_ ? environment_.fogDensity * fogMultiplier_ : 0.f;
+    controls_.autoExposure = autoExposure_ ? 1.f : 0.f;
+    controls_.exposureDt = std::clamp(shadowDeltaTime_, 0.f, 0.1f);
+    controls_.pixelCount = device_.Width() * device_.Height();
+    frameConstants.controls = controls_;
     frameConstants.lampPower = environment_.lampPower;
     frameConstants.shadowStrength = environment_.shadowStrength;
     frameConstants.lunar = environment_.lunar ? 1.f : 0.f;
@@ -1373,6 +1423,10 @@ void Game::OnRender()
             if (volumeEnabled_ && !debugNormals_) {
                 DrawVolume();
                 if (measureFrame_) profiler_.Mark(Pass::kVolume);
+            }
+            if (!debugNormals_) {
+                UpdateExposure();
+                if (measureFrame_) profiler_.Mark(Pass::kExposure);
             }
             if (bloomEnabled_ && !debugNormals_) {
                 DrawBloom();
@@ -1540,6 +1594,35 @@ void Game::DrawVolume()
     context->PSSetShaderResources(3, 1, &empty);
 }
 
+void Game::UpdateExposure()
+{
+    auto* context = device_.Context();
+    context->OMSetRenderTargets(0, nullptr, nullptr);
+    ID3D11UnorderedAccessView* outputs[] = {histogramUav_.Get(), exposureUav_.Get()};
+    context->CSSetUnorderedAccessViews(0, 2, outputs, nullptr);
+    if (autoExposure_) {
+        constexpr UINT kZero[4] {};
+        context->ClearUnorderedAccessViewUint(histogramUav_.Get(), kZero);
+        auto* scene = device_.HdrSceneView();
+        context->CSSetShaderResources(0, 1, &scene);
+        context->CSSetShader(histogramShader_.Get(), nullptr, 0);
+        constexpr UINT kTile = 16;
+        context->Dispatch((device_.Width()+kTile-1)/kTile, (device_.Height()+kTile-1)/kTile, 1);
+        ID3D11ShaderResourceView* empty = nullptr;
+        context->CSSetShaderResources(0, 1, &empty);
+    }
+    auto* frame = frameConstants_.Get();
+    context->CSSetConstantBuffers(0, 1, &frame);
+    context->CSSetShader(exposureShader_.Get(), nullptr, 0);
+    context->Dispatch(1, 1, 1);
+    controls_.resetExposure = 0;
+    ID3D11UnorderedAccessView* emptyOutputs[2] {};
+    context->CSSetUnorderedAccessViews(0, 2, emptyOutputs, nullptr);
+    context->CSSetShader(nullptr, nullptr, 0);
+    auto* view = exposureView_.Get();
+    context->PSSetShaderResources(30, 1, &view);
+}
+
 void Game::DrawBloom()
 {
     ID3D11DeviceContext* context = device_.Context();
@@ -1593,6 +1676,8 @@ void Game::DrawPostProcess(ID3D11ShaderResourceView* scene)
     context->RSSetState(rasterizerSolid_.Get());
     context->OMSetDepthStencilState(debugDepthState_.Get(), 0);
     context->Draw(3, 0);
+    ID3D11ShaderResourceView* empty = nullptr;
+    context->PSSetShaderResources(30, 1, &empty);
 }
 
 void Game::DrawRain()
@@ -1635,6 +1720,13 @@ void Game::DrawDebugUI()
                 float minutes = 1440.f / clock_.timeScale;
                 if (ImGui::SliderFloat("Day (min)", &minutes, 1, 60, "%.1f", ImGuiSliderFlags_AlwaysClamp))
                     clock_.timeScale = 1440.f / minutes;
+                if (ImGui::Button("Dawn")) clock_.SetTimeOfDay(6.25f);
+                ImGui::SameLine();
+                if (ImGui::Button("Noon")) clock_.SetTimeOfDay(12);
+                ImGui::SameLine();
+                if (ImGui::Button("Sunset")) clock_.SetTimeOfDay(17.6f);
+                ImGui::SameLine();
+                if (ImGui::Button("Night")) clock_.SetTimeOfDay(22);
                 ImGui::Checkbox("Rain (Y)", &weather_.raining);
                 ImGui::Text("Rain %.0f%%   Cloud speed %.1f m/s", weather_.Rain() * 100,
                             weather_.CloudSpeed());
@@ -1642,6 +1734,29 @@ void Game::DrawDebugUI()
                 ImGui::SliderFloat("Wetness (P)", &weather_.wetness, 0, 1, "%.2f", ImGuiSliderFlags_AlwaysClamp);
                 ImGui::EndDisabled();
                 ImGui::SeparatorText("Renderer");
+            }
+            constexpr auto kClamp = ImGuiSliderFlags_AlwaysClamp;
+            if (ImGui::CollapsingHeader("Atmosphere")) {
+                ImGui::Checkbox("Volumetric light and fog", &volumeEnabled_);
+                ImGui::BeginDisabled(!volumeEnabled_);
+                ImGui::SliderFloat("Fog Density", &fogMultiplier_, 0, 5, "%.2fx", kClamp);
+                ImGui::SliderFloat("Fog Height Falloff", &controls_.fogHalfHeight, 5, 200, "%.0f m", kClamp);
+                ImGui::SliderFloat("Mie G", &controls_.mieG, 0, 0.95f, "%.2f", kClamp);
+                ImGui::SliderFloat("Sun shafts", &controls_.shaftStrength, 0, 4, "%.2fx", kClamp);
+                ImGui::EndDisabled();
+            }
+            if (ImGui::CollapsingHeader("Exposure and bloom")) {
+                ImGui::Checkbox("Auto exposure", &autoExposure_);
+                if (autoExposure_) {
+                    ImGui::SliderFloat("Min EV", &controls_.minEV, -5, controls_.maxEV, "%.2f", kClamp);
+                    ImGui::SliderFloat("Max EV", &controls_.maxEV, controls_.minEV, 5, "%.2f", kClamp);
+                    ImGui::SliderFloat("To light", &controls_.lightRate, 0.1f, 10, "%.1f /s", kClamp);
+                    ImGui::SliderFloat("To dark", &controls_.darkRate, 0.1f, 10, "%.1f /s", kClamp);
+                } else {
+                    ImGui::SliderFloat("Manual EV", &controls_.manualEV, -5, 5, "%.2f", kClamp);
+                }
+                ImGui::SliderFloat("Bloom threshold", &controls_.bloomThreshold, 0.1f, 5, "%.2f", kClamp);
+                ImGui::SliderFloat("Bloom strength", &controls_.bloomStrength, 0, 1, "%.2f", kClamp);
             }
             ImGui::Text("FPS: %.1f", currentFps_);
             ImGui::Text("Scene: %u draws / %u vertices", sceneStats_.draws, sceneStats_.vertices);

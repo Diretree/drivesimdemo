@@ -47,10 +47,10 @@ float4 main(float4 position : SV_Position) : SV_Target
     float lengthLimit = z >= 1 ? kVolumeRange : min(distance,kVolumeRange);
     float viewScale = rcp(world.w*distance);
     float3 background = FogBackground(ray);
-    const float g = 0.76;
+    float g = mieG;
     float mu = clamp(dot(ray,toSun),-1,1);
-    float phase = (1-g*g)/(12.56637*pow(1+g*g-2*g*mu,1.5));
-    float3 sunlight = lunar > 0.5 ? 0 : lightColor * lightIntensity * phase;
+    float phase = (1-g*g)/(12.56637*pow(max(1+g*g-2*g*mu,1e-5),1.5));
+    float3 sunlight = lunar > 0.5 ? 0 : lightColor * lightIntensity * phase * shaftStrength;
     bool traceShadows = lunar < 0.5 && shadowTexel > 0 && shadowStrength > 0;
     const int steps = 32;
     float ds = lengthLimit/steps;

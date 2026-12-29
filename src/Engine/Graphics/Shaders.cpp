@@ -75,6 +75,19 @@ bool PixelShader::LoadFromFile(ID3D11Device* device, const std::wstring& filePat
     return true;
 }
 
+bool ComputeShader::LoadFromFile(ID3D11Device* device, const std::wstring& filePath)
+{
+    std::vector<unsigned char> bytecode;
+    if (!ReadAllBytes(filePath, bytecode)) {
+        LogWrite(LogLevel::Error, "Failed to read compute shader file: " + ToUtf8(filePath));
+        return false;
+    }
+    ID3D11ComputeShader* rawShader = nullptr;
+    DSIM_REQUIRE(device->CreateComputeShader(bytecode.data(), bytecode.size(), nullptr, &rawShader));
+    shader_.Attach(rawShader);
+    return true;
+}
+
 bool InputLayout::Create(ID3D11Device* device, const D3D11_INPUT_ELEMENT_DESC* elements,
                          uint32_t elementCount, const void* vertexShaderBytecode,
                          size_t bytecodeSize)
