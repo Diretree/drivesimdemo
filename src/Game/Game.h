@@ -68,7 +68,7 @@ struct FrameConstants // b0 — обновляется раз в кадр
     float cloudsEnabled;
     float useAces;
     float bloomEnabled;
-    float fxaaEnabled;
+    float aaMode;
     float ssaoEnabled;
     float wetRoad;
     float rain;
@@ -121,7 +121,7 @@ static_assert(offsetof(FrameConstants, daylight) == 508);
 static_assert(offsetof(FrameConstants, cloudsEnabled) == 512);
 static_assert(offsetof(FrameConstants, useAces) == 516);
 static_assert(offsetof(FrameConstants, bloomEnabled) == 520);
-static_assert(offsetof(FrameConstants, fxaaEnabled) == 524);
+static_assert(offsetof(FrameConstants, aaMode) == 524);
 static_assert(offsetof(FrameConstants, ssaoEnabled) == 528);
 static_assert(offsetof(FrameConstants, wetRoad) == 532);
 static_assert(offsetof(InstanceData, worldInvTranspose) == 64);
@@ -436,7 +436,7 @@ private:
     bool shadowPcf_ = true;
     float shadowDeltaTime_ = 1.f / 144.f;
     uint64_t temporalFrame_ = 0;
-    bool experimentalTaa_ = false;
+    bool taaEnabled_ = true;
     bool temporalMaskDebug_ = false;
     int temporalCameraMode_ = -1;
     DirectX::XMFLOAT3 temporalCameraPosition_ {};

@@ -141,6 +141,22 @@ float3 WetReflection(int2 pixel, float2 uv, float3 base)
     return lerp(base, reflected, weight);
 }
 
+// CAS в HDR: ограничиваем усиление по локальному контрасту до тонмаппинга.
+float3 ApplyCas(float2 uv, float3 c)
+{
+    uint width, height;
+    hdrScene.GetDimensions(width, height);
+    const float2 dx = float2(1.0 / width, 0), dy = float2(0, 1.0 / height);
+    const float3 n = hdrScene.SampleLevel(postSampler, uv - dy, 0).rgb;
+    const float3 s = hdrScene.SampleLevel(postSampler, uv + dy, 0).rgb;
+    const float3 e = hdrScene.SampleLevel(postSampler, uv + dx, 0).rgb;
+    const float3 w = hdrScene.SampleLevel(postSampler, uv - dx, 0).rgb;
+    const float3 lo = min(c, min(min(n, s), min(e, w)));
+    const float3 hi = max(c, max(max(n, s), max(e, w)));
+    const float weight = -0.10 * sqrt(saturate(Luma(lo) / max(Luma(hi), 1e-5)));
+    return clamp((c + weight * (n + s + e + w)) / (1 + 4 * weight), lo, hi);
+}
+
 float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
 {
     const float4 scene = hdrScene.Load(int3(uint2(position.xy), 0));
@@ -148,11 +164,12 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     if (debugMode > 0.5f) {
         return scene;
     }
-    const float3 color = ToDisplay(scene.rgb, uv);
-    float3 result = fxaaEnabled > 0.5f ? ApplyFxaa(uv, color) : color;
+    const float3 resolved = aaMode == 2 ? ApplyCas(uv, scene.rgb) : scene.rgb;
+    const float3 color = ToDisplay(resolved, uv);
+    float3 result = aaMode == 1 ? ApplyFxaa(uv, color) : color;
     // Один луч на пиксель лужи. Пробы соседей FXAA повторно его не запускают.
     if (wetRoad > 0) {
-        const float3 reflected = WetReflection(int2(position.xy), uv, scene.rgb);
+        const float3 reflected = WetReflection(int2(position.xy), uv, resolved);
         result += ToDisplay(reflected, uv) - color;
     }
     return float4(result, scene.a);

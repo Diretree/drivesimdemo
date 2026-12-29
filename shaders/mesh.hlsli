@@ -26,7 +26,7 @@ cbuffer PerFrame : register(b0)
     float cloudsEnabled;
     float useAces;
     float bloomEnabled;
-    float fxaaEnabled;
+    float aaMode; // 0 — выкл., 1 — FXAA, 2 — TAA с CAS
     float ssaoEnabled;
     float wetRoad;
     float rain;

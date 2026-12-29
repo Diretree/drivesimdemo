@@ -2,18 +2,25 @@
 
 #include <Engine/Core/HrCheck.h>
 namespace game {
+namespace {
+struct TemporalConstants {
+    DirectX::XMMATRIX currentToPrevious;
+    DirectX::XMVECTOR inverseW;
+    float offsetX, offsetY, weight, debugMask;
+};
+}
 
 bool TemporalHistory::Init(dsim::gfx::Device& device, const std::wstring& shaderDir)
 {
     if (!shader_.LoadFromFile(device.D3DDevice(), shaderDir + L"\\temporal.frag.cso") ||
-        !constants_.Create(device.D3DDevice(), device.Context(), 80)) return false;
+        !constants_.Create(device.D3DDevice(), device.Context(), sizeof(TemporalConstants))) return false;
     Resize(device);
     return true;
 }
 
 void TemporalHistory::Resize(dsim::gfx::Device& device)
 {
-    valid_ = false;
+    Invalidate();
     D3D11_TEXTURE2D_DESC desc {};
     desc.Width = device.Width();
     desc.Height = device.Height();
@@ -61,24 +68,22 @@ ID3D11ShaderResourceView* TemporalHistory::Resolve(dsim::gfx::Device& device,
 {
     DirectX::XMFLOAT4X4 current;
     DirectX::XMStoreFloat4x4(&current, viewProjection);
-    struct Constants {
-        DirectX::XMMATRIX currentToPrevious;
-        float offsetX, offsetY, weight, debugMask;
-    };
     // Clip текущего кадра -> мир -> стабильный clip предыдущего кадра.
     const auto previousMatrix = DirectX::XMLoadFloat4x4(&previous_);
+    const auto inverse = DirectX::XMMatrixInverse(nullptr, viewProjection);
     const auto transform = valid_
-        ? DirectX::XMMatrixInverse(nullptr, viewProjection) * previousMatrix
+        ? inverse * previousMatrix
         : DirectX::XMMatrixIdentity();
-    const Constants data {transform, jitter.x / device.Width(), jitter.y / device.Height(),
+    const TemporalConstants data {transform, DirectX::XMMatrixTranspose(inverse).r[3],
+                          jitter.x / device.Width(), jitter.y / device.Height(),
                           valid_ ? 0.85f : 0.0f, debugMask ? 1.f : 0.f};
     constants_.Update(&data, sizeof(data));
     const unsigned int next = 1 - previousIndex_;
     auto* context = device.Context();
     // Сначала отвязываем потенциальное чтение прошлого кадра, затем RTV.
-    ID3D11ShaderResourceView* empty[] = {nullptr, nullptr};
+    ID3D11ShaderResourceView* empty[3] {};
     context->PSSetShaderResources(2, 2, empty);
-    context->PSSetShaderResources(8, 1, empty);
+    context->PSSetShaderResources(8, 3, empty);
     ID3D11RenderTargetView* targets[] = {targets_[next].Get(), depthTargets_[next].Get()};
     context->OMSetRenderTargets(2, targets, nullptr);
     const D3D11_VIEWPORT viewport {0, 0, static_cast<float>(device.Width()),
@@ -87,11 +92,10 @@ ID3D11ShaderResourceView* TemporalHistory::Resolve(dsim::gfx::Device& device,
     ID3D11ShaderResourceView* sources[] = {device.HdrSceneView(), views_[previousIndex_].Get()};
     context->PSSetShaderResources(2, 2, sources);
     auto* currentDepth = device.GeometryDepthView();
-    auto* previousDepth = depthViews_[previousIndex_].Get();
-    auto* reactiveMask = device.TemporalMaskView();
+    ID3D11ShaderResourceView* inputs[] = {depthViews_[previousIndex_].Get(),
+                                         device.TemporalMaskView(), device.VelocityView()};
     context->PSSetShaderResources(5, 1, &currentDepth);
-    context->PSSetShaderResources(8, 1, &previousDepth);
-    context->PSSetShaderResources(9, 1, &reactiveMask);
+    context->PSSetShaderResources(8, 3, inputs);
     auto* sampler = device.PostSampler();
     context->PSSetSamplers(2, 1, &sampler);
     auto* buffer = constants_.Get();
@@ -105,8 +109,7 @@ ID3D11ShaderResourceView* TemporalHistory::Resolve(dsim::gfx::Device& device,
     context->Draw(3, 0);
     context->PSSetShaderResources(2, 2, empty);
     context->PSSetShaderResources(5, 1, empty);
-    context->PSSetShaderResources(8, 1, empty);
-    context->PSSetShaderResources(9, 1, empty);
+    context->PSSetShaderResources(8, 3, empty);
     previousIndex_ = next;
     previous_ = current;
     valid_ = true;

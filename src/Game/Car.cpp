@@ -84,6 +84,9 @@ void Game::UpdateCar(float deltaTime)
             input.throttleScale = 0.08f;
         if (car.reset != 0 && input_.IsKeyJustPressed(car.reset)) {
             simulation_->Reset();
+            temporalHistory_.Invalidate();
+            temporalFrame_ = 0;
+            motionHistoryValid_ = false;
             marking_.fill(false);
             for (auto* mark : tireMarks_) mark->maxDistance = -1;
             lookAround_ = 0;

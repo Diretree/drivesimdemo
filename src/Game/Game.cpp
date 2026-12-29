@@ -127,11 +127,11 @@ bool Game::OnInit()
     profileTrees_ = commandLine.find(L"--profile-trees") != std::wstring::npos;
     profileSchool_ = commandLine.find(L"--profile-school") != std::wstring::npos;
     fullShadowGeometry_ = commandLine.find(L"--full-shadow-geometry") != std::wstring::npos;
-    experimentalTaa_ = commandLine.find(L"--experimental-taa") != std::wstring::npos;
+    taaEnabled_ = commandLine.find(L"--no-taa") == std::wstring::npos;
     stableShadows_ = commandLine.find(L"--no-stabilize-shadows") == std::wstring::npos;
     contactShadows_ = commandLine.find(L"--no-contact-shadows") == std::wstring::npos;
     shadowPcf_ = commandLine.find(L"--no-shadow-pcf") == std::wstring::npos;
-    temporalMaskDebug_ = experimentalTaa_ && commandLine.find(L"--temporal-mask-debug") != std::wstring::npos;
+    temporalMaskDebug_ = commandLine.find(L"--temporal-mask-debug") != std::wstring::npos;
     profiling_ = profileTrees_ || profileSchool_ || commandLine.find(L"--profile-city") != std::wstring::npos;
     profileDrive_ = !profiling_ && commandLine.find(L"--profile-drive") != std::wstring::npos;
     profile1440_ = profileTrees_ || profileSchool_ ||
@@ -275,7 +275,7 @@ bool Game::InitGraphics()
     // --- 2. Шейдеры (компилируются fxc-ом на этапе сборки, см. CMakeLists) ---
     const std::wstring shaderDir = ExeDirectory() + L"shaders";
     if (!InitExposure(shaderDir)) return false;
-    if (experimentalTaa_ && !temporalHistory_.Init(device_, shaderDir)) return false;
+    if (!temporalHistory_.Init(device_, shaderDir)) return false;
     if (!vertexShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\mesh.vert.cso")) {
         return false;
     }
@@ -1135,7 +1135,8 @@ void Game::HandleCameraInput(float deltaTime)
         bloomEnabled_ = !bloomEnabled_;
     }
     if (input_.IsKeyJustPressed(VK_F11)) {
-        fxaaEnabled_ = !fxaaEnabled_;
+        taaEnabled_ = !taaEnabled_;
+        fxaaEnabled_ = !taaEnabled_;
     }
     if (input_.IsKeyJustPressed(VK_F12)) {
         debugGeometry_ = !debugGeometry_;
@@ -1309,10 +1310,7 @@ void Game::OnRender()
     }
     const DirectX::XMMATRIX projection = camera->GetProjectionMatrix(aspect);
     const DirectX::XMMATRIX stableViewProjection = view * projection;
-    const bool temporalActive = experimentalTaa_ && !debugShadow_ && !debugNormals_ && !debugGeometry_;
-    const auto jitter = temporalActive ? dsim::TemporalJitter(temporalFrame_++) : DirectX::XMFLOAT2 {};
-    const auto sceneProjection = temporalActive
-        ? dsim::ApplyTemporalJitter(projection, jitter, device_.Width(), device_.Height()) : projection;
+    const bool temporalActive = taaEnabled_ && !debugShadow_ && !debugNormals_ && !debugGeometry_;
     if (temporalActive) {
         const auto position = camera->GetPosition();
         const DirectX::XMFLOAT2 scale {DirectX::XMVectorGetX(projection.r[0]), DirectX::XMVectorGetY(projection.r[1])};
@@ -1324,13 +1322,22 @@ void Game::OnRender()
         if (temporalCameraMode_ != static_cast<int>(cameraMode_) ||
             dx*dx + dy*dy + dz*dz > kCutDistance*kCutDistance ||
             std::abs(scale.x - temporalProjectionScale_.x) > 0.0001f ||
-            std::abs(scale.y - temporalProjectionScale_.y) > 0.0001f)
+            std::abs(scale.y - temporalProjectionScale_.y) > 0.0001f) {
             temporalHistory_.Invalidate();
+            temporalFrame_ = 0;
+            motionHistoryValid_ = false;
+        }
         temporalCameraPosition_ = position;
         temporalProjectionScale_ = scale;
         temporalCameraMode_ = static_cast<int>(cameraMode_);
     }
-    if (!temporalActive && experimentalTaa_) temporalHistory_.Invalidate();
+    if (!temporalActive) {
+        temporalHistory_.Invalidate();
+        temporalFrame_ = 0;
+    }
+    const auto jitter = temporalActive ? dsim::TemporalJitter(temporalFrame_++) : DirectX::XMFLOAT2 {};
+    const auto sceneProjection = temporalActive
+        ? dsim::ApplyTemporalJitter(projection, jitter, device_.Width(), device_.Height()) : projection;
 
     FrameConstants frameConstants {};
     // Строковая конвенция DirectXMath: v * V * P -> объединённая матрица
@@ -1370,7 +1377,7 @@ void Game::OnRender()
     frameConstants.cloudsEnabled = cloudsEnabled_ ? 1.0f : 0.0f;
     frameConstants.useAces = useAces_ ? 1.0f : 0.0f;
     frameConstants.bloomEnabled = bloomEnabled_ ? 1.0f : 0.0f;
-    frameConstants.fxaaEnabled = fxaaEnabled_ && !temporalActive ? 1.0f : 0.0f;
+    frameConstants.aaMode = temporalActive ? (temporalMaskDebug_ ? 0.f : 2.f) : (fxaaEnabled_ ? 1.f : 0.f);
     frameConstants.ssaoEnabled = ssaoEnabled_ && !debugNormals_ ? 1.0f : 0.0f;
     UpdateStreetLights(frameConstants);
     const bool lightShadows = shadowsEnabled_ && light.intensity > 0;
@@ -1459,7 +1466,7 @@ void Game::OnRender()
 
     // Снимок до Present. Только --screenshot-ui включает интерфейс в кадр.
     if (captureUi_) DrawDebugUI();
-    // Для экспериментальной истории дождёмся заполнения, а не первого кадра.
+    // Для TAA дождёмся заполнения истории.
     if (shadowSeries_) {
         // Детерминированная серия: неподвижная камера и шаг солнца 0,0025 часа
         // (примерно 75 мс при стандартной длительности суток).
@@ -1847,7 +1854,11 @@ void Game::DrawDebugUI()
 
             ImGui::SeparatorText("Post-processing");
             ImGui::Checkbox("Bloom (F10)", &bloomEnabled_);
-            ImGui::Checkbox("FXAA (F11)", &fxaaEnabled_);
+            int aa = taaEnabled_ ? 2 : (fxaaEnabled_ ? 1 : 0);
+            if (ImGui::Combo("AA (F11)", &aa, "Off\0FXAA\0TAA + CAS\0")) {
+                taaEnabled_ = aa == 2;
+                fxaaEnabled_ = aa == 1;
+            }
             ImGui::Checkbox("SSAO (O)", &ssaoEnabled_);
 
             ImGui::SeparatorText("Debug views");
@@ -1960,9 +1971,9 @@ void Game::OnResize(uint32_t width, uint32_t height)
     // Device пересоздаёт и backbuffer, и depth buffer под новый размер.
     const auto oldWidth = device_.Width(), oldHeight = device_.Height();
     device_.Resize(width, height);
-    if (experimentalTaa_ && (oldWidth != device_.Width() || oldHeight != device_.Height()))
-        temporalHistory_.Resize(device_);
     if (oldWidth != device_.Width() || oldHeight != device_.Height()) {
+        temporalHistory_.Resize(device_);
+        temporalFrame_ = 0;
         motionHistoryValid_ = false;
         shadowHistory_.Resize(device_);
     }

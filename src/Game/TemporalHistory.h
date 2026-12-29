@@ -8,13 +8,13 @@
 
 namespace game {
 
-// Эксперимент: репроекция статичной сцены по глубине и движению камеры.
+// Две пары цвета и линейной глубины для репроекции по Velocity.
 class TemporalHistory
 {
 public:
     bool Init(dsim::gfx::Device& device, const std::wstring& shaderDir);
     void Resize(dsim::gfx::Device& device);
-    void Invalidate() { valid_ = false; }
+    void Invalidate() { valid_ = false; previousIndex_ = 0; }
     ID3D11ShaderResourceView* Resolve(dsim::gfx::Device& device,
         ID3D11VertexShader* fullscreen, ID3D11RasterizerState* rasterizer,
         ID3D11DepthStencilState* depth, const DirectX::XMMATRIX& viewProjection,
