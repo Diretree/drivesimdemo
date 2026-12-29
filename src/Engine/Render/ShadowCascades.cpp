@@ -33,6 +33,9 @@ ShadowMatrices BuildShadowMatrices(const DirectX::XMMATRIX& view,
         constexpr float kFirstCascadeLimit = 24.0f; // метры вокруг машины
         if (i == 0 && nearZ < kFirstCascadeLimit)
             end = (std::min)(end, kFirstCascadeLimit);
+        constexpr float kCitySecondCascadeLimit = 120.0f;
+        if (i == 1 && range == kCityShadowRange && layout.ends[0] < kCitySecondCascadeLimit)
+            end = (std::min)(end, kCitySecondCascadeLimit);
         layout.ends[i] = end;
         layout.blendStarts[i] = std::lerp(end, i ? layout.ends[i - 1] : nearZ, kBlend);
         const float start = i ? layout.blendStarts[i - 1] : nearZ;

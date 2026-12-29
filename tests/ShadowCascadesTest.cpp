@@ -40,8 +40,9 @@ bool CheckCascades(float aspect, float fov, float yaw, const DirectX::XMFLOAT3& 
         const double t = (i + 1) / 4.0;
         const double split = 0.25 * (nearZ + t * (range - nearZ)) +
                              0.75 * nearZ * std::pow(range / nearZ, t);
-        // В городе ближний каскад ограничен 24 м вокруг машины.
-        const double expected = i == 0 && nearZ < 24 && split > 24 ? 24 : split;
+        // Для городских камер у земли полная геометрия занимает первые два каскада.
+        double expected = i == 0 && nearZ < 24 && split > 24 ? 24 : split;
+        if (i == 1 && range == kCityShadowRange && nearZ < 24) expected = 120;
         const float previous = i ? layout.ends[i-1] : nearZ;
         if (std::abs(layout.ends[i] - expected) > 0.001 ||
             std::abs(layout.blendStarts[i] - (0.9 * expected + 0.1 * previous)) > 0.001 ||

@@ -584,7 +584,9 @@ void Game::RenderShadowMap(const FrameConstants& frameConstants)
         context->ClearDepthStencilView(depth, D3D11_CLEAR_DEPTH, 1.0f, 0);
         lightFrame.viewProj = frameConstants.lightViewProj[i];
         frameConstants_.Update(&lightFrame, sizeof(lightFrame));
-        DrawInstances(lightFrame.viewProj, true, shadowStats_, false, i > 0 && !fullShadowGeometry_);
+        constexpr std::size_t kFirstCoarseCascade = 2;
+        DrawInstances(lightFrame.viewProj, true, shadowStats_, false,
+                      i >= kFirstCoarseCascade && !fullShadowGeometry_);
         constexpr std::array kCascades {Pass::kNear, Pass::kMiddle, Pass::kDistant, Pass::kFar};
         static_assert(kCascades.size() == dsim::kCascadeCount);
         if (measureFrame_) profiler_.Mark(kCascades[i]);

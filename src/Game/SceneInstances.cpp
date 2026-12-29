@@ -230,6 +230,7 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawSta
     visible_.clear();
     for (const auto* object : nearby_) {
         if (capture && object->carNode >= 0) continue;
+        if (coarseShadow && object->facadeDepthRatio > 0) continue;
         const auto type = object->material.surface;
         // Тонкие травинки меньше текселя карты теней, тень даёт основной слой.
         if (shadow && type == dsim::Surface::kBlade &&
