@@ -347,6 +347,74 @@ bool BlockPassage(const Assembly& wall, dsim::DriveSimulation* simulation, XMFLO
     return simulation->AddObstacle(center, size, std::atan2(XMVectorGetX(m.r[2]), XMVectorGetZ(m.r[2])));
 }
 
+// Кулибина, 2А: цвета и рисунок фасада по предоставленным фотографиям.
+// Задний фасад и точные размеры отдельных секций остаются приближением.
+void Kulibina2AWall(const Assembly& wall, size_t edge, float length, float height)
+{
+    constexpr XMFLOAT4 kTile {0.72f, 0.73f, 0.69f, 1};
+    constexpr XMFLOAT4 kYellow {0.72f, 0.73f, 0.43f, 1};
+    constexpr XMFLOAT4 kBrown {0.39f, 0.28f, 0.23f, 1};
+    constexpr XMFLOAT4 kJoint {0.55f, 0.56f, 0.53f, 1};
+    constexpr XMFLOAT4 kGlass {0.19f, 0.27f, 0.30f, 1};
+    const bool longWall = length > 25;
+    wall.Part({length, height, 0.12f}, {0, height/2, -0.08f}, kTile, kFacadeRange);
+    wall.Part({length, 5.8f, 0.06f}, {0, 2.9f, -0.17f}, kBrown, kFacadeRange);
+
+    if (!longWall) {
+        // На глухом торце две широкие жёлтые вертикальные полосы.
+        for (float x : {-length * 0.22f, length * 0.22f})
+            wall.Part({length * 0.17f, height - 8, 0.045f}, {x, height/2 + 1, -0.17f},
+                      kYellow, kFacadeRange);
+    } else {
+        const int bays = (std::max)(2, int(std::round(length / 3.2f)));
+        const float bay = length / bays;
+        for (int column = 0; column < bays; ++column) {
+            const float x = (column + 0.5f) * bay - length/2;
+            // Два оконных пролёта чередуются с широкими остеклёнными лоджиями.
+            const bool loggia = column % 5 == 1 || column % 5 == 2;
+            if (column % 5 == 4)
+                wall.Part({bay * 0.92f, height - 6, 0.05f}, {x, (height + 6)/2, -0.17f},
+                          kYellow, kFacadeRange);
+            if (column % 5 == 0)
+                wall.Part({bay * 0.92f, height - 6, 0.05f}, {x, (height + 6)/2, -0.17f},
+                          kBrown, kFacadeRange);
+            for (int floor = 0; floor < int(height / 3); ++floor) {
+                const float y = floor * 3.f;
+                const bool entrance = edge == 3 && floor == 0 &&
+                    (std::abs(x - length * 0.25f) < bay || std::abs(x + length * 0.25f) < bay);
+                if (entrance) continue;
+                if (loggia) {
+                    wall.Part({bay * 0.94f, 1.65f, 0.08f}, {x, y + 1.75f, -0.25f},
+                              kGlass, kFacadeRange, Surface::kRibbonGlass);
+                    wall.Part({bay * 0.94f, 0.68f, 0.09f}, {x, y + 0.58f, -0.26f},
+                              floor < 2 ? kBrown : kYellow, kFacadeRange);
+                    for (int bar = -1; bar <= 1; ++bar)
+                        wall.Part({0.055f, 1.7f, 0.1f}, {x + bar * bay * 0.24f, y + 1.75f, -0.31f},
+                                  kTile, kBalconyRange);
+                } else {
+                    wall.Part({bay * 0.55f, 1.35f, 0.08f}, {x, y + 1.75f, -0.25f},
+                              kGlass, kFacadeRange, Surface::kRibbonGlass);
+                }
+            }
+        }
+        if (edge == 3) {
+            for (float x : {-length * 0.25f, length * 0.25f}) {
+                wall.Part({3.6f, 2.5f, 0.12f}, {x, 1.25f, -0.24f}, kBrown, kFacadeRange);
+                wall.Part({1.35f, 2.1f, 0.10f}, {x - 0.65f, 1.17f, -0.34f}, kSteel, kFacadeRange);
+                wall.Part({3.9f, 0.28f, 1.6f}, {x, 2.55f, -0.9f}, kSteel, kFacadeRange);
+                for (int step = 0; step < 3; ++step) {
+                    const float depth = 2.4f - step * 0.4f;
+                    const float h = 0.1f + step * 0.1f;
+                    wall.Part({3.3f, h, depth}, {x, h/2, -depth/2}, kConcrete, kFacadeRange);
+                }
+            }
+        }
+    }
+    for (float y = 3; y < height; y += 3)
+        wall.Part({length, 0.07f, 0.06f}, {0, y, -0.20f}, kJoint, kFacadeRange);
+    wall.Part({length, 0.22f, 0.22f}, {0, height, 0}, kJoint, kFacadeRange);
+}
+
 void AddForecourt(const Assembly& wall, float width, float depth, std::vector<Forecourt>& areas,
                   bool school = false)
 {
@@ -560,6 +628,10 @@ bool Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
         const bool mall = building.id == kMall15 && ring.size() == 8;
         const Assembly wall { renderObjects_, box, XMMatrixRotationY(yaw) *
             XMMatrixTranslation((a.x + b.x) / 2, 0, (a.y + b.y) / 2), bounds, !school && !mall };
+        if (building.id == 412277092) {
+            Kulibina2AWall(wall, i, length, height);
+            continue;
+        }
         if ((school && i == 9) || (mall && (i == 4 || i == 2)) ||
             (building.id == 125747319 && i == mainWall)) {
             const size_t index = school ? 0 : !mall ? 1 : i == 4 ? 2 : 3;
