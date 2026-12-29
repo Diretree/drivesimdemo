@@ -101,15 +101,15 @@ float3 LocalLight(float3 position, float3 normal, float3 ray, float gloss, out f
     return illumination * float3(1, 0.68f, 0.36f);
 }
 
-// Диск Пуассона в пределах единичного радиуса.
+// Фиксированный диск Фогеля: радиус sqrt((i + 0.5) / 16), шаг 137,508°.
 static const float2 kDisk[16] = {
-    float2(-0.15, 0.06), float2(0.27,-0.13), float2(-0.39,-0.29), float2(0.13, 0.35),
-    float2(-0.41, 0.46), float2(0.53, 0.20), float2(0.00,-0.54), float2(-0.71, 0.09),
-    float2(0.41,-0.58), float2(0.50, 0.66), float2(-0.15, 0.85), float2(-0.51,-0.76),
-    float2(0.87,-0.29), float2(-0.84,-0.36), float2(0.89, 0.34), float2(0.12,-0.95)
+    float2(0.17678,0), float2(-0.22577,0.20683), float2(0.03456,-0.39377), float2(0.28457,0.37117),
+    float2(-0.52222,-0.09237), float2(0.49470,-0.31468), float2(-0.16547,0.61553), float2(-0.31556,-0.60759),
+    float2(0.68464,0.25003), float2(-0.71226,0.29401), float2(0.34335,-0.73373), float2(0.25373,0.80893),
+    float2(-0.76475,-0.44319), float2(0.89713,-0.19723), float2(-0.54751,0.77877), float2(-0.12649,-0.97609)
 };
 
-float SampleCascade(float3 worldPosition, float3 offset, float2 rotation, uint cascade)
+float SampleCascade(float3 worldPosition, float3 offset, uint cascade)
 {
     worldPosition += offset * worldTexels[cascade];
     const float4 clip = mul(float4(worldPosition, 1.0f), lightViewProj[cascade]);
@@ -123,32 +123,44 @@ float SampleCascade(float3 worldPosition, float3 offset, float2 rotation, uint c
     [branch]
     if (pcfRadius <= 0)
         return shadowMap.SampleCmpLevelZero(shadowSampler, float3(uv, cascade), ndc.z);
-    // У дальних слоёв крупнее тексели, поэтому сужаем ядро.
+    // В ортографической проекции сдвиг на метр к солнцу даёт постоянную разницу Z.
+    const float depthPerMeter = abs(mul(float4(toSun, 0), lightViewProj[cascade]).z);
+    const float2 texel = uv / shadowTexel - 0.5f;
+    const int2 base = int2(floor(texel));
+    const int last = int(round(1.0f / shadowTexel)) - 1;
+    // Смешиваем оценки по четырём соседям, чтобы радиус не прыгал на границе текселя.
+    float softness = 0;
+    [unroll]
+    for (int j = 0; j < 4; ++j) {
+        const int2 delta = int2(j & 1, j >> 1);
+        const int2 coord = clamp(base + delta, 0, last);
+        const float depth = shadowMap.Load(int4(coord, cascade, 0));
+        const float gap = (ndc.z - depth) / depthPerMeter;
+        const float2 weight = 1 - abs(frac(texel) - delta);
+        softness += weight.x * weight.y * smoothstep(0.05f, 1.0f, gap);
+    }
     const float4 scales = float4(1, 0.85, 0.7, 0.55);
-    const float2 axis = rotation * (min(pcfRadius, 2) * scales[cascade] * shadowTexel);
+    const float maxRadius = min(pcfRadius, 2) * scales[cascade];
+    const float radius = lerp(min(1.0f, maxRadius), maxRadius, softness) * shadowTexel;
     float visibility = 0.0f;
     [unroll]
     for (int i = 0; i < 16; ++i) {
-        const float2 sampleUv = uv + kDisk[i].x * axis + kDisk[i].y * float2(-axis.y, axis.x);
+        const float2 sampleUv = uv + kDisk[i] * radius;
         visibility += shadowMap.SampleCmpLevelZero(shadowSampler, float3(sampleUv, cascade), ndc.z);
     }
     return visibility / 16;
 }
 
-float SunVisibility(float3 worldPosition, float viewDepth, float3 normal, float2 pixel)
+float SunVisibility(float3 worldPosition, float viewDepth, float3 normal)
 {
     if (shadowTexel == 0.0f || viewDepth >= cascadeEnds.w) {
         return 1.0f;
     }
     const uint cascade = viewDepth < cascadeEnds.x ? 0 : (viewDepth < cascadeEnds.y ? 1 :
                          (viewDepth < cascadeEnds.z ? 2 : 3));
-    // Interleaved gradient noise: поворот закреплён за пикселем, без смены фазы в кадре.
-    const float noise = frac(52.9829189f * frac(dot(pixel, float2(0.06711056f, 0.00583715f))));
-    float2 rotation;
-    sincos(6.2831853f * noise, rotation.y, rotation.x);
     const float cosine = dot(normal, toSun);
     const float3 offset = normal * (sign(cosine) * 0.65f * sqrt(saturate(1 - cosine*cosine)));
-    const float visibility = SampleCascade(worldPosition, offset, rotation, cascade);
+    const float visibility = SampleCascade(worldPosition, offset, cascade);
     // Последние 10% глубины каждого каскада отводим под плавный переход.
     // За последним каскадом прямой свет постепенно становится полным.
     const float endDepth = cascadeEnds[cascade];
@@ -158,7 +170,7 @@ float SunVisibility(float3 worldPosition, float viewDepth, float3 normal, float2
         float next = 1.0f;
         [branch]
         if (cascade + 1 < kCascadeCount) {
-            next = SampleCascade(worldPosition, offset, rotation, cascade + 1);
+            next = SampleCascade(worldPosition, offset, cascade + 1);
         }
         return lerp(visibility, next, blend);
     }
@@ -317,7 +329,7 @@ FragmentOutput main(float4 position : SV_Position)
     // камеры. Из матрицы viewProj для неё нужен только четвёртый столбец.
     const float viewDepth = mul(float4(worldPosition, 1.0f), viewProj).w;
     const bool leaf = material.w == 0;
-    float visibility = nDotL > 0.0f || leaf ? SunVisibility(worldPosition, viewDepth, normal, position.xy) : 1.0f;
+    float visibility = nDotL > 0.0f || leaf ? SunVisibility(worldPosition, viewDepth, normal) : 1.0f;
     [branch]
     if (shadowTexel > 0 && contactLength > 0 && viewDepth < 16 && visibility > 0 && nDotL > 0)
         visibility = min(visibility, ContactVisibility(clipPosition * viewDepth, worldPosition, normal, float2(width, height)));

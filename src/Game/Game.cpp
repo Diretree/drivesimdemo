@@ -55,9 +55,8 @@ bool CreateRasterizerState(ID3D11Device* device, D3D11_FILL_MODE fillMode,
     desc.FrontCounterClockwise = FALSE;
     desc.DepthClipEnable = TRUE;
     if (shadowPass) {
-        // Запас в 64 шага точности D32 для почти плоских участков. На склонах
-        // учитываем соседние тексели PCF и ограничиваем отрыв тени у силуэта.
-        desc.DepthBias = 64;
+        // Один шаг D32 на округление; основной сдвиг приёмника — по нормали.
+        desc.DepthBias = 1;
         // Часть запаса на склоне теперь даёт смещение приёмника по нормали.
         desc.SlopeScaledDepthBias = 2.5f;
         desc.DepthBiasClamp = 0.006f; // максимум 0,6% диапазона глубины
