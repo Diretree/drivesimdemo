@@ -90,6 +90,7 @@ bool Game::OnInit()
     debugShadow_ = commandLine.find(L"--shadow-map") != std::wstring::npos;
     debugGeometry_ = commandLine.find(L"--geometry-buffer") != std::wstring::npos;
     ssaoEnabled_ = commandLine.find(L"--no-ssao") == std::wstring::npos;
+    volumeEnabled_ = commandLine.find(L"--no-volumetrics") == std::wstring::npos;
     shadowsEnabled_ = commandLine.find(L"--no-shadows") == std::wstring::npos;
     fxaaEnabled_ = commandLine.find(L"--no-fxaa") == std::wstring::npos;
     debugUiVisible_ = commandLine.find(L"--no-ui") == std::wstring::npos;
@@ -315,6 +316,15 @@ bool Game::InitGraphics()
     ID3D11BlendState* rawBlend = nullptr;
     DSIM_REQUIRE(device_.D3DDevice()->CreateBlendState(&blend, &rawBlend));
     rainBlend_.Attach(rawBlend);
+    if (!volumeShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\volume.frag.cso") ||
+        !volumeResolveShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\volume-resolve.frag.cso"))
+        return false;
+    // Одинаковое смешивание для HDR и ambient: RGB источника + RGB цели × T.
+    // Альфа цели сохраняется, для ambient шейдер отдаёт нулевой RGB.
+    target.SrcBlend = D3D11_BLEND_ONE;
+    target.DestBlend = D3D11_BLEND_SRC_ALPHA;
+    DSIM_REQUIRE(device_.D3DDevice()->CreateBlendState(&blend, &rawBlend));
+    volumeBlend_.Attach(rawBlend);
     if (!shadowVertexShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\shadow.vert.cso") ||
         !foliageShadow_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\foliage-shadow.frag.cso") ||
         !shadowDebugVertexShader_.LoadFromFile(device_.D3DDevice(), shaderDir + L"\\shadow-debug.vert.cso") ||
@@ -1291,7 +1301,7 @@ void Game::OnRender()
     frameConstants.skyAmbient = environment_.skyAmbient;
     frameConstants.ambientScale = environment_.ambientScale;
     frameConstants.fogColor = environment_.fogColor;
-    frameConstants.fogDensity = environment_.fogDensity;
+    frameConstants.fogDensity = volumeEnabled_ ? environment_.fogDensity : 0.f;
     frameConstants.lampPower = environment_.lampPower;
     frameConstants.shadowStrength = environment_.shadowStrength;
     frameConstants.lunar = environment_.lunar ? 1.f : 0.f;
@@ -1360,6 +1370,10 @@ void Game::OnRender()
             }
             DrawLighting(frameConstants, lightShadows && !debugNormals_);
             if (measureFrame_) profiler_.Mark(Pass::kLighting);
+            if (volumeEnabled_ && !debugNormals_) {
+                DrawVolume();
+                if (measureFrame_) profiler_.Mark(Pass::kVolume);
+            }
             if (bloomEnabled_ && !debugNormals_) {
                 DrawBloom();
                 if (measureFrame_) profiler_.Mark(Pass::kBloom);
@@ -1503,6 +1517,27 @@ void Game::DrawGeometryDebug()
     context->RSSetState(rasterizerSolid_.Get());
     context->OMSetDepthStencilState(debugDepthState_.Get(), 0);
     context->Draw(3, 0);
+}
+
+void Game::DrawVolume()
+{
+    // Сразу после DrawLighting: DSV снят, глубина t5, CSM t1/s1, b0
+    // и полноэкранный треугольник уже привязаны. До Bloom его первая
+    // текстура RGBA16F свободна даже при выключенном размытии.
+    auto* context = device_.Context();
+    device_.BeginBloomPass(0);
+    context->PSSetShader(volumeShader_.Get(), nullptr, 0);
+    context->Draw(3, 0);
+
+    device_.BeginLighting();
+    auto* volume = device_.BloomView(0);
+    context->PSSetShaderResources(3, 1, &volume);
+    context->PSSetShader(volumeResolveShader_.Get(), nullptr, 0);
+    context->OMSetBlendState(volumeBlend_.Get(), nullptr, UINT_MAX);
+    context->Draw(3, 0);
+    context->OMSetBlendState(nullptr, nullptr, UINT_MAX);
+    ID3D11ShaderResourceView* empty = nullptr;
+    context->PSSetShaderResources(3, 1, &empty);
 }
 
 void Game::DrawBloom()

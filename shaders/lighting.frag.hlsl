@@ -1,6 +1,7 @@
 // Deferred-проход: освещение видимых пикселей по данным геометрии.
 #include "mesh.hlsli"
 #include "sky.hlsli"
+#include "volume.hlsli"
 
 Texture2DArray<float> shadowMap : register(t1);
 SamplerComparisonState shadowSampler : register(s1);
@@ -392,16 +393,13 @@ FragmentOutput main(float4 position : SV_Position)
         color *= contact;
         ambient *= contact;
     }
-    // Воздушная перспектива в метрах. SSAO затемняет только дошедший до
-    // камеры свет поверхности, поэтому ослабляем и отдельный канал ambient.
-    const float path = max(0, length(toCamera) - 25);
-    // Условный приземный слой: плотность в середине луча вдвое меньше
-    // на высоте 55 м. С обзорной камеры квартал остаётся различимым.
-    const float density = exp2(-max(0, cameraPosition.y + worldPosition.y) / 110);
-    const float transmission = exp2(-path * density * fogDensity);
+    // Здесь остаётся только дымка дальше границы объёмного прохода.
+    const float path = max(0, length(toCamera) - kVolumeRange);
+    float transmission = 1;
     if (path > 0) {
-        const float3 air = lerp(SkyRadiance(-viewDirection, daylight, toSun), OvercastSky(daylight), rain);
-        color = lerp(lerp(air, fogColor, 0.18f), color, transmission);
+        float density = RelativeDensity(worldPosition.y + viewDirection.y * path * 0.5);
+        transmission = exp2(-path * density * fogDensity);
+        color = lerp(FogBackground(-viewDirection), color, transmission);
     }
     output.color = float4(color, 1.0f);
     output.ambient = float4(ambient * transmission, 1.0f);

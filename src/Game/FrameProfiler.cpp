@@ -130,12 +130,12 @@ void FrameProfiler::Report()
         const auto mean = [&](Pass p) { return totals_.gpu[static_cast<size_t>(p)] / totals_.samples; };
         dsim::LogWrite(dsim::LogLevel::Info, std::format(
             "GPU mean ms: total {:.3f}, CSM {:.3f}/{:.3f}/{:.3f}/{:.3f}, reflections {:.3f}, sky {:.3f}, "
-            "G-buffer {:.3f}, SSAO {:.3f}, light {:.3f}, bloom {:.3f}, post {:.3f}, UI {:.3f} "
+            "G-buffer {:.3f}, SSAO {:.3f}, light {:.3f}, volume {:.3f}, bloom {:.3f}, post {:.3f}, UI {:.3f} "
             "({} samples, {} busy, {} invalid)",
             std::accumulate(totals_.gpu.begin(), totals_.gpu.end(), 0.0)/totals_.samples,
             mean(Pass::kNear), mean(Pass::kMiddle), mean(Pass::kDistant), mean(Pass::kFar), mean(Pass::kReflections),
             mean(Pass::kSky), mean(Pass::kGeometry), mean(Pass::kSsao), mean(Pass::kLighting),
-            mean(Pass::kBloom), mean(Pass::kPost), mean(Pass::kEnd),
+            mean(Pass::kVolume), mean(Pass::kBloom), mean(Pass::kPost), mean(Pass::kEnd),
             totals_.samples, totals_.busy, totals_.invalid));
     } else dsim::LogWrite(dsim::LogLevel::Warn, "No valid GPU timestamp samples");
     ++phase_;

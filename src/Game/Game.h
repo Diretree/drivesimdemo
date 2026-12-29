@@ -212,6 +212,7 @@ private:
     void DrawSky();
     void DrawPostProcess(ID3D11ShaderResourceView* scene);
     void DrawRain();
+    void DrawVolume();
     void DrawBloom();
     void DrawSsao();
     void DrawShadowDebug();
@@ -269,6 +270,8 @@ private:
     dsim::gfx::VertexShader rainVertexShader_;
     dsim::gfx::PixelShader rainPixelShader_;
     dsim::ComPtr<ID3D11BlendState> rainBlend_;
+    dsim::gfx::PixelShader volumeShader_, volumeResolveShader_;
+    dsim::ComPtr<ID3D11BlendState> volumeBlend_;
     dsim::gfx::PixelShader bloomExtractShader_;
     dsim::gfx::PixelShader bloomBlurShader_;
     dsim::gfx::VertexShader shadowVertexShader_;
@@ -376,6 +379,7 @@ private:
     float windPhase_ = 0;
     double cloudTravel_ = 0; // перенос облаков в метрах, без сброса фазы ветра
     bool useAces_ = true;
+    bool volumeEnabled_ = true;
     bool bloomEnabled_ = true;
     bool fxaaEnabled_ = true;
     bool shadowsEnabled_ = true;
