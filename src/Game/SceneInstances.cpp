@@ -189,7 +189,7 @@ bool Game::InitInstances()
             return std::less<>{}(a.material.albedoTexture, b.material.albedoTexture);
         return detailKey(a) < detailKey(b);
     });
-    // После сортировки экземпляры одного меша идут подряд. Границы Tevy
+    // После сортировки экземпляры одного меша идут подряд. Границы деревьев
     // по тысячам вершин достаточно вычислить один раз для каждого меша.
     const dsim::Mesh* previousMesh = nullptr;
     BoundingBox local;
@@ -210,6 +210,7 @@ bool Game::InitInstances()
             object.material.surface == dsim::Surface::kBirch || object.material.surface == dsim::Surface::kBlade) {
             // Запас на отклонение вершины при порывах.
             object.bounds.Extents.x += 0.65f;
+            object.bounds.Extents.y += 0.05f;
             object.bounds.Extents.z += 0.35f;
         }
         // После сортировки вектор сцены больше не меняет размер. У машины
@@ -446,7 +447,7 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawSta
     for (const auto* tree : impostors_) {
         auto data = tree->instance;
         data.baseColor.w = data.surface.w;
-        data.surface = treeFrames_[tree->material.albedoTexture == &birchMaps_.leaves ? 1 : 0];
+        data.surface = treeFrames_[tree->treeFrame];
         std::memcpy(dest, &data, sizeof(data));
         dest += sizeof(data);
     }
@@ -457,6 +458,10 @@ void Game::DrawInstances(const DirectX::XMMATRIX& viewProj, bool shadow, DrawSta
     const auto passMesh = [coarseShadow](const RenderObject* o) {
         return coarseShadow && o->shadowLod ? o->shadowLod : o->mesh;
     };
+    if (!shadow) {
+        auto* detail = sprigDetail_.View();
+        context->PSSetShaderResources(102, 1, &detail);
+    }
     for (UINT first = 0; first < visible_.size();) {
         const auto* mesh = passMesh(visible_[first]);
         const auto* texture = visible_[first]->material.albedoTexture;

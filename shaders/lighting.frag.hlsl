@@ -344,18 +344,19 @@ FragmentOutput main(float4 position : SV_Position)
     float gloss = 0;
     if (leaf) {
         // Тёплый отскок от травы и мягкий переход света на обратную сторону листа.
-        ambient = ambientLight * albedo.rgb * float3(1.03f, 1.08f, 0.80f);
+        ambient = ambientLight * albedo.rgb * float3(1.03f, 1.08f, 0.80f) * saturate(material.z);
         float wrap = saturate((dot(normal, toLight) + 0.4f) / 1.4f);
         const float kTranslucencyStrength = 0.17f;
-        float through = pow(saturate(dot(-viewDirection, toLight)), 3.0f);
+        float through = pow(saturate(dot(-viewDirection, toLight)), 3.0f)
+                      * smoothstep(-.35f, .85f, dot(-normal, toLight));
         lighting = ambient + albedo.rgb * lightColor * lightIntensity * visibility
-                 * (wrap / kPi + through * kTranslucencyStrength);
+                 * (wrap / kPi + through * kTranslucencyStrength * float3(1.15f, 1, .62f));
         if (usePbr > 0.5f) {
             // Слабое отражение неба даже при скользящем взгляде.
             float rough = material.y;
             float grazing = pow(1 - saturate(dot(normal, viewDirection)), 5);
             float f = lerp(0.04f, max(1 - rough, 0.04f), grazing);
-            lighting += GlossySky(ray, rough) * f * (1 - 0.45f * rough) * 0.15f;
+            lighting += GlossySky(ray, rough) * f * .045f * saturate(material.z);
         }
     } else if (usePbr > 0.5f) {
         lighting = ShadePbr(albedo.rgb, nDotL, saturate(dot(normal, viewDirection)),

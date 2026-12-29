@@ -933,21 +933,26 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
         return false;
     };
     struct TreeMeshes { const dsim::Mesh *trunk, *canopy, *farTrunk, *farCanopy; };
-    TreeMeshes poplar {}, birch {};
-    const auto loadTree = [&](const wchar_t* name, TreeMeshes& tree, TreeTextures& maps) {
-        const auto prefix = ExeDirectory() + L"assets\\city\\vegetation\\" + name;
-        tree.trunk = AddMesh(dsim::MeshIO::Load(prefix + L"-wood.dsmesh"));
-        tree.canopy = AddMesh(dsim::MeshIO::Load(prefix + L"-leaves.dsmesh"));
+    std::array<TreeMeshes, 2*kTreeVariants> models {};
+    const auto folder = ExeDirectory() + L"assets\\city\\vegetation\\";
+    for (uint32_t i = 0; i < models.size(); ++i) {
+        auto& tree = models[i];
+        const auto prefix = folder + (i < kTreeVariants ? L"poplar-" : L"birch-") +
+                            std::to_wstring(i % kTreeVariants);
+        tree.trunk = AddMesh(dsim::MeshIO::Load(prefix + L"-lod1-wood.dsmesh"));
+        tree.canopy = AddMesh(dsim::MeshIO::Load(prefix + L"-lod1-leaves.dsmesh"));
         tree.farTrunk = AddMesh(dsim::MeshIO::Load(prefix + L"-lod2-wood.dsmesh"));
         tree.farCanopy = AddMesh(dsim::MeshIO::Load(prefix + L"-lod2-leaves.dsmesh"));
-        return tree.trunk && tree.canopy && tree.farTrunk && tree.farCanopy &&
-            maps.wood.LoadFromFile(device_.D3DDevice(), device_.Context(), prefix + L"-wood.png",
+        if (!tree.trunk || !tree.canopy || !tree.farTrunk || !tree.farCanopy) return false;
+    }
+    const auto loadTree = [&](const wchar_t* name, TreeTextures& maps) {
+        return maps.wood.LoadFromFile(device_.D3DDevice(), device_.Context(), folder + name + L"-wood.png",
                                    dsim::gfx::TextureColorSpace::kSrgb) &&
-            maps.leaves.LoadFromFile(device_.D3DDevice(), device_.Context(), prefix + L"-leaves.png",
-                                     dsim::gfx::TextureColorSpace::kSrgb);
+            maps.leaves.LoadFromFile(device_.D3DDevice(), device_.Context(), folder + L"sprig.png",
+                                     dsim::gfx::TextureColorSpace::kLinear);
     };
-    if (!loadTree(L"lombardy-poplar", poplar, poplarMaps_) ||
-        !loadTree(L"silver-birch", birch, birchMaps_)) return false;
+    if (!loadTree(L"lombardy-poplar", poplarMaps_) ||
+        !loadTree(L"silver-birch", birchMaps_)) return false;
     const auto leafy = [&](XMFLOAT4 color) {
         dsim::Material material(Surface::kSprig, color);
         material.albedoTexture = &sprig_;
@@ -994,7 +999,9 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
         ++planted;
         if (roadside) ++poplars;
         else ++birches;
-        const auto& tree = roadside ? poplar : birch;
+        const uint32_t frame = (roadside ? 0 : kTreeVariants) +
+            static_cast<uint32_t>(tone * kTreeVariants) % kTreeVariants;
+        const auto& tree = models[frame];
         const float width = 1.f + 0.19f * std::sin(p.x * 1.73f);
         const float depth = 1.f + 0.16f * std::cos(p.y * 2.51f);
         auto shape = XMMatrixScaling(width, 1, depth);
@@ -1003,11 +1010,12 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
         const auto world = shape * XMMatrixScaling(0.8f, 0.72f, 0.8f) * placement;
         const auto& maps = roadside ? poplarMaps_ : birchMaps_;
         const float light = 0.85f + 0.3f * tone;
-        dsim::Material green(Surface::kSprig, {light, light, light, 1});
+        dsim::Material green(Surface::kSprig, {(roadside ? .12f : .19f)*light,
+            (roadside ? .32f : .39f)*light, .055f*light, 1});
         green.albedoTexture = &maps.leaves;
         dsim::Material bark(roadside ? Surface::kBark : Surface::kBirch, {1, 1, 1, 1});
         bark.albedoTexture = &maps.wood;
-        // Сечение Tevy на уровне бампера, с учётом наклона и смещения берёзы.
+        // Сечение ствола на уровне бампера совпадает с основанием в generate_trees.py.
         const auto axis = XMVector3TransformNormal(roadside ? XMVectorSet(0, 0.8f, -0.02f, 0)
             : XMVectorSet(0.05f, 0.8f, 0.06f, 0), world);
         const float radius = (roadside ? 0.45f : 0.17f) * size * 0.8f * std::sqrt(width * depth);
@@ -1019,8 +1027,10 @@ bool Game::AddStreetDetails(const dsim::CityBlock& block, const dsim::Mesh* box,
         renderObjects_.push_back({tree.farCanopy, world, green, 2000});
         renderObjects_[first].shadowLod = tree.farTrunk;
         renderObjects_[first+1].shadowLod = tree.farCanopy;
-        for (size_t i = first; i < first+4; ++i)
+        for (size_t i = first; i < first+4; ++i) {
+            renderObjects_[i].treeFrame = frame;
             renderObjects_[i].treeLevel = i < first+2 ? RenderObject::TreeLevel::kNear : RenderObject::TreeLevel::kFar;
+        }
         if (roadside) roadsideTrees.push_back({trees.size() - 1, first, renderObjects_.size()});
     };
 

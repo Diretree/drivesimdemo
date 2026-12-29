@@ -10,11 +10,13 @@ void main(TreeVertex input, float treeBaseY : TEXCOORD15, out float4 albedo : SV
     float3 tint = input.tintFade.rgb * LeafBrightness(input.worldY);
     float crown = smoothstep(2.0f, 9.0f, input.worldY - treeBaseY);
     tint *= lerp(0.65f, 1.0f, crown);
+    float ao = saturate(color.b / color.a);
+    color.b = lerp(color.b, color.g, leaves);
     albedo = float4(lerp(1, tint, leaves) * color.rgb / color.a, 0);
     float3 n = packed.xyz * 2 - 1;
     normal = float4(normalize(mul(n, float3x3(input.n0, input.n1, input.n2))), 1);
     // Нулевой w отмечает только листья, а не кору в том же атласе.
-    material = leaves >= 0.5f ? float4(0, 0.88f, input.material.z, 0)
+    material = leaves >= 0.5f ? float4(0, 0.84f, ao, 0)
                               : float4(input.material.xyz, max(input.material.w, 1));
     reactive = 1;
     velocity = input.previous.z > 0 ? (input.current.xy/input.current.z -

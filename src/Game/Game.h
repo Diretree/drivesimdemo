@@ -150,6 +150,7 @@ struct RenderObject
     TreeLevel treeLevel = TreeLevel::kNone;
     const dsim::Mesh* shadowLod = nullptr; // упрощённый силуэт для дальних каскадов
     uint32_t detailGroup = 0;
+    uint32_t treeFrame = 0;
 };
 
 // Ось от входа к улице и размеры подхода в метрах.
@@ -313,10 +314,11 @@ private:
     dsim::gfx::PixelShader impostorPixel_, impostorShadow_, impostorBake_;
     dsim::ComPtr<ID3D11ShaderResourceView> treeColor_, treeNormal_;
     dsim::ComPtr<ID3D11SamplerState> treeSampler_;
-    std::array<DirectX::XMFLOAT4, 2> treeFrames_ {};
+    static constexpr uint32_t kTreeVariants = 3;
+    std::array<DirectX::XMFLOAT4, 2*kTreeVariants> treeFrames_ {};
     std::vector<const RenderObject*> impostors_;
     bool treeImpostors_ = true;
-    dsim::gfx::Texture sprig_;
+    dsim::gfx::Texture sprig_, sprigDetail_;
     struct TreeTextures { dsim::gfx::Texture wood, leaves; };
     TreeTextures poplarMaps_, birchMaps_;
     dsim::gfx::VertexShader shadowDebugVertexShader_;

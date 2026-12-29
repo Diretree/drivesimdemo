@@ -659,6 +659,8 @@ bool Game::BuildCityScene(dsim::CityBlock& block)
     using dsim::gfx::TextureColorSpace;
     if (!sprig_.LoadFromFile(device_.D3DDevice(), device_.Context(),
             ExeDirectory() + L"assets\\city\\vegetation\\sprig.png", TextureColorSpace::kLinear)) return false;
+    if (!sprigDetail_.LoadFromFile(device_.D3DDevice(), device_.Context(),
+            ExeDirectory() + L"assets\\city\\vegetation\\sprig-detail.png", TextureColorSpace::kLinear)) return false;
     constexpr const wchar_t* kGround[] = {L"clean_asphalt", L"rough_concrete",
                                          L"sparse_grass", L"brown_mud_dry"};
     constexpr const wchar_t* kMaps[] = {L"_diff", L"_nor_dx", L"_arm"};

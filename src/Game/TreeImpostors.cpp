@@ -19,7 +19,7 @@ bool Game::BakeTreeImpostors()
     D3D11_TEXTURE2D_DESC desc {};
     desc.Width = desc.Height = kSize;
     desc.SampleDesc.Count = 1;
-    desc.ArraySize = 2 * kViews;
+    desc.ArraySize = 2 * kTreeVariants * kViews;
     desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
     desc.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
     dsim::ComPtr<ID3D11Texture2D> arrays[2];
@@ -65,14 +65,15 @@ bool Game::BakeTreeImpostors()
     ctx->PSSetShader(impostorBake_.Get(), nullptr, 0);
     auto* frameBuffer = frameConstants_.Get();
     ctx->VSSetConstantBuffers(0, 1, &frameBuffer);
-    for (UINT species = 0; species < 2; ++species) {
-        const auto& maps = species ? birchMaps_ : poplarMaps_;
+    for (UINT species = 0; species < treeFrames_.size(); ++species) {
+        const auto& maps = species >= kTreeVariants ? birchMaps_ : poplarMaps_;
         const RenderObject* parts[2] {};
         for (const auto& o : renderObjects_) {
-            if (o.treeLevel != RenderObject::TreeLevel::kFar) continue;
+            if (o.treeLevel != RenderObject::TreeLevel::kFar || o.treeFrame != species) continue;
             if (o.material.albedoTexture == &maps.wood) parts[0] = &o;
             if (o.material.albedoTexture == &maps.leaves) parts[1] = &o;
         }
+        if (!parts[0] && !parts[1]) continue;
         if (!parts[0] || !parts[1]) return false;
         float radius = 0, bottom = 0, top = 0;
         InstanceData instances[2] {};

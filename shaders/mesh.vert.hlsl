@@ -31,11 +31,13 @@ VertexOutput main(VertexInput input, InstanceInput instance, out float treeBaseY
     // matrix), слева направо (поз * world * viewProj). Благодаря
     // pack_matrix(row_major) матрицы из cbuffer читаются корректно —
     // транспонировать их на CPU не нужно.
-    const float4 worldPosition = TransformPosition(input, instance);
+    float4 weights = DecodeTree(input, instance.surface.x);
+    output.canopy = weights.a >= 0 ? weights.br : float2(1, .5f);
+    const float4 worldPosition = TransformPosition(input, instance, weights);
     output.position = mul(worldPosition, viewProj);
     const float4x4 prevWorld = float4x4(instance.prevRow0, instance.prevRow1,
                                        instance.prevRow2, instance.prevRow3);
-    const float4 prevPos = TransformPosition(input, prevWorld, instance.surface.x, prevWind.xy);
+    const float4 prevPos = TransformPosition(input, prevWorld, instance.surface.x, prevWind.xy, weights);
     output.currClipXYW = mul(worldPosition, currViewProjNoJitter).xyw;
     output.prevClipXYW = mul(prevPos, prevViewProjNoJitter).xyw;
     output.worldPosition = worldPosition.xyz;

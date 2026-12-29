@@ -1,5 +1,6 @@
 // Геометрический проход сохраняет материал и нормаль без вычисления света.
 #include "surface.hlsli"
+Texture2D sprigDetail : register(t102);
 
 SurfaceData main(VertexOutput input, float treeBaseY : TEXCOORD15, out float2 velocity : SV_Target4)
 {
@@ -17,7 +18,18 @@ SurfaceData main(VertexOutput input, float treeBaseY : TEXCOORD15, out float2 ve
         // Высота над основанием в метрах; тот же градиент у импосторов.
         float crown = smoothstep(2.0f, 9.0f, input.worldPosition.y - treeBaseY);
         surface.albedo.rgb *= lerp(0.65f, 1.0f, crown);
-        surface.material.xy = float2(0, 0.88f);
+        float4 detail = sprigDetail.Sample(albedoSampler, input.uv);
+        float3 dx = ddx(input.worldPosition), dy = ddy(input.worldPosition);
+        float2 du = ddx(input.uv), dv = ddy(input.uv);
+        float det = du.x*dv.y-du.y*dv.x;
+        float3 tangent = dx*dv.y-dy*du.y;
+        float3 bitangent = dy*du.x-dx*dv.x;
+        float2 slope = detail.xy*2-1;
+        float scale = sign(det)*rsqrt(max(1e-18f, max(dot(tangent,tangent), dot(bitangent,bitangent))));
+        surface.normal.xyz = normalize(surface.normal.xyz*detail.z +
+            scale*(slope.x*tangent+slope.y*bitangent));
+        surface.albedo.rgb *= BranchTint(input.canopy.y);
+        surface.material.xyz = float3(0, clamp(detail.a, .80f, .88f), input.canopy.x);
     }
     return surface;
 }

@@ -23,8 +23,9 @@ TreeVertex main(VertexInput unused, InstanceInput tree, uint id : SV_VertexID, o
     v.normal = 0;
     v.uv = uv;
     float4x4 world = float4x4(1,0,0,0, 0,1,0,0, 0,0,1,0, origin,1);
-    float4 p = TransformPosition(v, world, 22, wind.xy);
-    float4 prev = TransformPosition(v, world, 22, prevWind.xy);
+    float4 weights = float4(-1, 0, 1, overhead ? .4f : 1-uv.y);
+    float4 p = TransformPosition(v, world, 22, wind.xy, weights);
+    float4 prev = TransformPosition(v, world, 22, prevWind.xy, weights);
     o.position = mul(p, viewProj);
     o.worldY = p.y;
     o.current = mul(p, currViewProjNoJitter).xyw;
