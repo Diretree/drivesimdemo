@@ -417,7 +417,8 @@ void Kulibina2AWall(const Assembly& wall, size_t edge, float length, float heigh
     constexpr XMFLOAT4 kBrown {0.39f, 0.28f, 0.23f, 1};
     constexpr XMFLOAT4 kJoint {0.55f, 0.56f, 0.53f, 1};
     constexpr XMFLOAT4 kGlass {0.19f, 0.27f, 0.30f, 1};
-    const bool longWall = length > 25;
+    // Ребро 2 — короткий участок того же продольного фасада, не торец.
+    const bool longWall = length > 25 || edge == 2;
     wall.Part({length, height, 0.12f}, {0, height/2, -0.08f}, kTile, kFacadeRange);
     wall.Part({length, 5.8f, 0.06f}, {0, 2.9f, -0.17f}, kBrown, kFacadeRange);
 
@@ -441,7 +442,7 @@ void Kulibina2AWall(const Assembly& wall, size_t edge, float length, float heigh
                           kBrown, kFacadeRange);
             for (int floor = 0; floor < int(height / 3); ++floor) {
                 const float y = floor * 3.f;
-                const bool entrance = edge == 3 && floor == 0 &&
+                const bool entrance = edge == 5 && floor == 0 &&
                     (std::abs(x - length * 0.25f) < bay || std::abs(x + length * 0.25f) < bay);
                 if (entrance) continue;
                 if (loggia) {
@@ -458,7 +459,7 @@ void Kulibina2AWall(const Assembly& wall, size_t edge, float length, float heigh
                 }
             }
         }
-        if (edge == 3) {
+        if (edge == 5) {
             for (float x : {-length * 0.25f, length * 0.25f}) {
                 wall.Part({3.6f, 2.5f, 0.12f}, {x, 1.25f, -0.24f}, kBrown, kFacadeRange);
                 wall.Part({1.35f, 2.1f, 0.10f}, {x - 0.65f, 1.17f, -0.34f}, kSteel, kFacadeRange);
@@ -474,6 +475,67 @@ void Kulibina2AWall(const Assembly& wall, size_t edge, float length, float heigh
     for (float y = 3; y < height; y += 3)
         wall.Part({length, 0.07f, 0.06f}, {0, y, -0.20f}, kJoint, kFacadeRange);
     wall.Part({length, 0.22f, 0.22f}, {0, height, 0}, kJoint, kFacadeRange);
+}
+
+// Цветные непрозрачные кассеты «Восхода» по фотографиям 2019–2021 гг.
+void VoskhodWall(const Assembly& wall, size_t edge, size_t mainWall, float length, float height)
+{
+    constexpr XMFLOAT4 kPanels[] = {
+        {0.72f, 0.73f, 0.71f, 1}, {0.26f, 0.29f, 0.30f, 1},
+        {0.85f, 0.35f, 0.09f, 1}, {0.90f, 0.90f, 0.85f, 1},
+        {0.53f, 0.55f, 0.54f, 1}, {0.89f, 0.89f, 0.85f, 1},
+        {0.80f, 0.31f, 0.07f, 1}, {0.36f, 0.38f, 0.38f, 1}
+    };
+    const int count = (std::max)(1, static_cast<int>(std::round(length / 1.35f)));
+    const float width = length / count;
+    for (int j = 0; j < count; ++j) {
+        const float x = (j + 0.5f) * width - length / 2;
+        wall.Part({width + 0.01f, height, 0.08f}, {x, height / 2, -0.07f},
+                  kPanels[(j + edge * 3) % std::size(kPanels)], kFacadeRange);
+    }
+    wall.Part({length, 0.32f, 0.24f}, {0, height, -0.06f}, kSteel, kFacadeRange);
+    if (edge == mainWall && length > 12) {
+        const float entrance = -length * 0.32f;
+        wall.Part({8.2f, height * 0.76f, 0.13f}, {entrance, height * 0.38f, -0.15f},
+                  {0.70f, 0.71f, 0.68f, 1}, kFacadeRange);
+        AddEntrance(Offset(wall, entrance, 0, -0.18f), 0, true);
+        AddSign(Offset(wall, entrance, 0, -0.20f), L"ВОСХОД", 8.5f, height + 0.35f,
+                {0.26f, 0.27f, 0.27f, 1}, false, {0.91f, 0.39f, 0.10f, 1});
+    }
+}
+
+// Округлый фасад банка повторяет короткие рёбра OSM, без изменения контура.
+void BankWall(const Assembly& wall, size_t edge, float length, float height)
+{
+    constexpr XMFLOAT4 kSilver {0.55f, 0.58f, 0.58f, 1};
+    constexpr XMFLOAT4 kGlass {0.15f, 0.25f, 0.23f, 1};
+    constexpr XMFLOAT4 kGreen {0.06f, 0.37f, 0.21f, 1};
+    wall.Part({length, 0.85f, 0.35f}, {0, height - 0.25f, -0.08f}, kSilver, kFacadeRange);
+    wall.Part({length, 0.09f, 0.40f}, {0, height + 0.20f, -0.08f}, kSteel, kFacadeRange);
+    if (edge <= 8 && length > 1.2f) {
+        wall.Part({length * 0.78f, 1.8f, 0.10f}, {0, 2.45f, -0.16f},
+                  kGlass, kFacadeRange, Surface::kRibbonGlass);
+        wall.Part({length * 0.83f, 0.09f, 0.14f}, {0, 1.50f, -0.18f}, kSilver, kFacadeRange);
+    }
+    if (edge == 3) {
+        AddEntrance(Offset(wall, 0, 0, -0.16f), 0, true);
+        AddSign(Offset(wall, 0, 0, -0.27f), L"СБЕРБАНК", (std::max)(2.5f, length * 1.15f),
+                height - 0.22f, {0.86f, 0.88f, 0.84f, 1}, false, kGreen);
+    }
+}
+
+void MagnitWall(const Assembly& wall, size_t edge, float length, float height)
+{
+    constexpr XMFLOAT4 kWhite {0.84f, 0.84f, 0.81f, 1};
+    constexpr XMFLOAT4 kRed {0.71f, 0.035f, 0.025f, 1};
+    wall.Part({length, height, 0.08f}, {0, height / 2, -0.06f}, kWhite, kFacadeRange);
+    wall.Part({length, 0.42f, 0.20f}, {0, height - 0.45f, -0.12f}, kRed, kFacadeRange);
+    wall.Part({length, 0.28f, 0.15f}, {0, 0.18f, -0.12f}, kRed, kFacadeRange);
+    if (edge == 4 && length > 6) {
+        AddEntrance(Offset(wall, 0, 0, -0.18f), 0, true);
+        AddSign(Offset(wall, 0, 0, -0.25f), L"МАГНИТ", (std::min)(8.f, length * 0.7f),
+                height + 0.18f, kWhite, false, kRed);
+    }
 }
 
 void AddForecourt(const Assembly& wall, float width, float depth, std::vector<Forecourt>& areas,
@@ -704,6 +766,19 @@ bool Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
                 {(a.x+b.x)/2, (a.y+b.y)/2, length/2, school ? 1.86f : mall ? 2.28f : 1.5f},
                 {(b.y-a.y)/length, (a.x-b.x)/length, school ? .17f : mall ? .24f : 0.f, height}
             };
+        }
+        if (building.id == 125747319) {
+            VoskhodWall(wall, i, mainWall, length, height);
+            continue;
+        }
+        if (building.id == 168318222) {
+            BankWall(wall, i, length, height);
+            if (i == 3 && !AddBankFence(wall, simulation_.get())) return false;
+            continue;
+        }
+        if (building.id == 412281240) {
+            MagnitWall(wall, i, length, height);
+            continue;
         }
         // Торцы крыльев выходят в арки. Глухая кирпичная кладка до
         // перекрытия, толщина со стороны проезда как у стены PhysX.

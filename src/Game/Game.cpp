@@ -195,6 +195,12 @@ bool Game::OnInit()
         if (commandLine.find(L"--voskhod") != std::wstring::npos) {
             SetCityView({457, 5, -419}, -1.44f, 0);
         }
+        if (commandLine.find(L"--bank-review") != std::wstring::npos)
+            SetCityView({-114, 3, 5}, 0, 0.04f);
+        if (commandLine.find(L"--tower-review") != std::wstring::npos)
+            SetCityView({220, 16, 55}, -1.57f, 0.20f);
+        if (commandLine.find(L"--magnit-review") != std::wstring::npos)
+            SetCityView({220, 3, 70}, -1.57f, 0.02f);
         if (commandLine.find(L"--fasol") != std::wstring::npos) {
             SetCityView({-178, 2.2f, -194}, -1.18f, 0.02f);
         }
@@ -910,6 +916,8 @@ bool Game::BuildCityScene(dsim::CityBlock& block)
         const bool mall = building.id == kMall15 && ring.size() == 8;
         if (school) height = kSchoolFront;
         if (mall) height = kMallHeight;
+        // Высота центрального объёма банка по фотографиям выше указанной в OSM.
+        if (building.id == 168318222) height = 4.5f;
         const dsim::Mesh* prism = nullptr;
         auto world = DirectX::XMMatrixIdentity();
         if (ring.size() == 4) {
@@ -969,8 +977,13 @@ bool Game::BuildCityScene(dsim::CityBlock& block)
         if (building.series == "II-60") color = {0.64f, 0.64f, 0.60f, 1};
         if (building.id == 125747318 || building.id == 125747337) color = {0.60f, 0.61f, 0.63f, 1};
         if (building.id == 125747319) {
-            surface = Surface::kDepartmentStore;
-            color = {0.65f, 0.63f, 0.58f, 1};
+            surface = Surface::kUtility;
+            color = {0.71f, 0.72f, 0.70f, 0};
+        }
+        if (building.id == 168318222 || building.id == 412281240 || building.id == 412277092) {
+            surface = Surface::kUtility;
+            color = building.id == 412281240 ? DirectX::XMFLOAT4{0.83f, 0.83f, 0.80f, 0}
+                                              : DirectX::XMFLOAT4{0.65f, 0.67f, 0.66f, 0};
         }
         if (building.id == 1764948 || pavilion || (!utility && !shop && building.material == "brick")) {
             surface = pavilion ? Surface::kBrickShop : Surface::kBrick;
@@ -978,9 +991,9 @@ bool Game::BuildCityScene(dsim::CityBlock& block)
         }
         if (building.id == 1764948)
             color = {0.42f, 0.16f, 0.08f, 1}; // отдельная красная кирпичная палитра 6А
-        if (building.id == 412277092) {
-            surface = Surface::kTower;
-            color = {0.76f, 0.75f, 0.69f, 1};
+        if (building.id == 125759484) {
+            surface = Surface::kBrick;
+            color = {0.56f, 0.28f, 0.19f, 1};
         }
         if (school || mall) {
             // Ленты остекления имеют свой шаг, поэтому базовая стена без окон.
@@ -1601,7 +1614,11 @@ void Game::OnRender()
     } else if (screenshotRequested_ && (!profileDrive_ || phaseTime_ >= 7.f) &&
         (!temporalActive || temporalFrame_ >= 16)) {
         screenshotRequested_ = false;
-        const std::wstring path = ExeDirectory() + L"frame.raw";
+        wchar_t capturePath[32768] {};
+        const DWORD captureLength = GetEnvironmentVariableW(L"DSIM_SCREENSHOT_PATH", capturePath,
+                                                             static_cast<DWORD>(std::size(capturePath)));
+        const std::wstring path = captureLength > 0 && captureLength < std::size(capturePath)
+            ? std::wstring(capturePath, captureLength) : ExeDirectory() + L"frame.raw";
         const bool ok = device_.CaptureFrameRaw(path);
         dsim::LogWrite(dsim::LogLevel::Info, std::format(
             "Scene: {} draws, {} vertices, occluded {} groups / {} instances",
