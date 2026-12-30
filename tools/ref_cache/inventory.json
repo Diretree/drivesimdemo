@@ -1,0 +1,681 @@
+{
+  "note": "Кандидаты по адресу, не подтверждение первой линии. ID может соответствовать нескольким контурам.",
+  "addresses": [
+    {
+      "street": "Московский проспект",
+      "number": "1",
+      "osm_ids": [
+        125759486
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Московский проспект",
+      "number": "11",
+      "osm_ids": [
+        125946725
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Московский проспект",
+      "number": "13",
+      "osm_ids": [
+        126024988
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Московский проспект",
+      "number": "15",
+      "osm_ids": [
+        126028776
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Московский проспект",
+      "number": "17",
+      "osm_ids": [
+        126024991
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Московский проспект",
+      "number": "17Б",
+      "osm_ids": [
+        167756258
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Московский проспект",
+      "number": "19",
+      "osm_ids": [
+        125785858
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Московский проспект",
+      "number": "3",
+      "osm_ids": [
+        125946726
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Московский проспект",
+      "number": "3А",
+      "osm_ids": [
+        417111563
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Московский проспект",
+      "number": "3Б",
+      "osm_ids": [
+        417138901
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Московский проспект",
+      "number": "5",
+      "osm_ids": [
+        126028783
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Московский проспект",
+      "number": "7",
+      "osm_ids": [
+        417111557
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Московский проспект",
+      "number": "9",
+      "osm_ids": [
+        412279322
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Московский проспект",
+      "number": "9А",
+      "osm_ids": [
+        260251403
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Революционная улица",
+      "number": "10",
+      "osm_ids": [
+        73899559
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Революционная улица",
+      "number": "10А",
+      "osm_ids": [
+        417133718
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Революционная улица",
+      "number": "10Б",
+      "osm_ids": [
+        1574056834
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Революционная улица",
+      "number": "12",
+      "osm_ids": [
+        73899571
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Революционная улица",
+      "number": "14",
+      "osm_ids": [
+        126109770
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Революционная улица",
+      "number": "16",
+      "osm_ids": [
+        125747323
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Революционная улица",
+      "number": "18",
+      "osm_ids": [
+        125747337
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Революционная улица",
+      "number": "18А",
+      "osm_ids": [
+        125747321
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Революционная улица",
+      "number": "18Б",
+      "osm_ids": [
+        1497243679
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Революционная улица",
+      "number": "2",
+      "osm_ids": [
+        125747318
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Революционная улица",
+      "number": "20",
+      "osm_ids": [
+        125747319
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Революционная улица",
+      "number": "4",
+      "osm_ids": [
+        73899566
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Революционная улица",
+      "number": "6",
+      "osm_ids": [
+        125748914
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Революционная улица",
+      "number": "62А",
+      "osm_ids": [
+        167771943
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Революционная улица",
+      "number": "8",
+      "osm_ids": [
+        125747333
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "Революционная улица",
+      "number": "8В",
+      "osm_ids": [
+        243138242
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "бульвар Кулибина",
+      "number": "1",
+      "osm_ids": [
+        125759502
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "бульвар Кулибина",
+      "number": "10",
+      "osm_ids": [
+        93603059
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "бульвар Кулибина",
+      "number": "11",
+      "osm_ids": [
+        73899554
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "бульвар Кулибина",
+      "number": "12",
+      "osm_ids": [
+        93603063
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "бульвар Кулибина",
+      "number": "12А",
+      "osm_ids": [
+        412535270
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "бульвар Кулибина",
+      "number": "13",
+      "osm_ids": [
+        125748911
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "бульвар Кулибина",
+      "number": "13А",
+      "osm_ids": [
+        1301693620
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "бульвар Кулибина",
+      "number": "15",
+      "osm_ids": [
+        412535275
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "бульвар Кулибина",
+      "number": "15А",
+      "osm_ids": [
+        412535271
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "бульвар Кулибина",
+      "number": "15Б",
+      "osm_ids": [
+        412535272
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "бульвар Кулибина",
+      "number": "17",
+      "osm_ids": [
+        93603068
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "бульвар Кулибина",
+      "number": "19",
+      "osm_ids": [
+        125748908
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "бульвар Кулибина",
+      "number": "19А",
+      "osm_ids": [
+        412535273
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "бульвар Кулибина",
+      "number": "19А с1",
+      "osm_ids": [
+        412535274
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "бульвар Кулибина",
+      "number": "2",
+      "osm_ids": [
+        125759484
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "бульвар Кулибина",
+      "number": "2А",
+      "osm_ids": [
+        412277092
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "бульвар Кулибина",
+      "number": "2Б",
+      "osm_ids": [
+        412281240
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "бульвар Кулибина",
+      "number": "3",
+      "osm_ids": [
+        73899547
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "бульвар Кулибина",
+      "number": "4",
+      "osm_ids": [
+        93603058
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "бульвар Кулибина",
+      "number": "5",
+      "osm_ids": [
+        73899557
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "бульвар Кулибина",
+      "number": "6",
+      "osm_ids": [
+        168318225
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "бульвар Кулибина",
+      "number": "6А",
+      "osm_ids": [
+        1764948
+      ],
+      "contour_count": 2
+    },
+    {
+      "street": "бульвар Кулибина",
+      "number": "6Б",
+      "osm_ids": [
+        168318222
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "бульвар Кулибина",
+      "number": "7",
+      "osm_ids": [
+        125748910
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "бульвар Кулибина",
+      "number": "8",
+      "osm_ids": [
+        93603094
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "бульвар Кулибина",
+      "number": "9",
+      "osm_ids": [
+        73899563
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "улица Дзержинского",
+      "number": "63",
+      "osm_ids": [
+        125747324
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "улица Дзержинского",
+      "number": "63А",
+      "osm_ids": [
+        962938482
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "улица Дзержинского",
+      "number": "65",
+      "osm_ids": [
+        125759485
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "улица Дзержинского",
+      "number": "67",
+      "osm_ids": [
+        126028782
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "улица Дзержинского",
+      "number": "69",
+      "osm_ids": [
+        125759487
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "улица Дзержинского",
+      "number": "69А",
+      "osm_ids": [
+        168639061
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "улица Дзержинского",
+      "number": "71",
+      "osm_ids": [
+        125759493
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "улица Дзержинского",
+      "number": "71А",
+      "osm_ids": [
+        412391440
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "улица Дзержинского",
+      "number": "73",
+      "osm_ids": [
+        126028784
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "улица Дзержинского",
+      "number": "75",
+      "osm_ids": [
+        93603097
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "улица Дзержинского",
+      "number": "75А",
+      "osm_ids": [
+        412391439
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "улица Дзержинского",
+      "number": "77",
+      "osm_ids": [
+        125759498
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "улица Дзержинского",
+      "number": "77А",
+      "osm_ids": [
+        126028773
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "улица Дзержинского",
+      "number": "79",
+      "osm_ids": [
+        125759506
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "улица Дзержинского",
+      "number": "86",
+      "osm_ids": [
+        425719658
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "улица Свердлова",
+      "number": "53",
+      "osm_ids": [
+        134233107
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "улица Свердлова",
+      "number": "62",
+      "osm_ids": [
+        125747327
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "улица Свердлова",
+      "number": "66",
+      "osm_ids": [
+        125747331
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "улица Свердлова",
+      "number": "68",
+      "osm_ids": [
+        125747334
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "улица Свердлова",
+      "number": "70",
+      "osm_ids": [
+        125748913
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "улица Свердлова",
+      "number": "72",
+      "osm_ids": [
+        125747322
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "улица Свердлова",
+      "number": "74",
+      "osm_ids": [
+        125747329
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "улица Свердлова",
+      "number": "76",
+      "osm_ids": [
+        125747335
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "улица Свердлова",
+      "number": "78",
+      "osm_ids": [
+        125747328
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "улица Свердлова",
+      "number": "80",
+      "osm_ids": [
+        125748909
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "улица Свердлова",
+      "number": "82",
+      "osm_ids": [
+        445566122
+      ],
+      "contour_count": 1
+    },
+    {
+      "street": "улица Свердлова",
+      "number": "86А",
+      "osm_ids": [
+        126024986
+      ],
+      "contour_count": 1
+    }
+  ],
+  "all_buildings_by_levels": {
+    "1": 21,
+    "12": 4,
+    "16": 3,
+    "18": 1,
+    "2": 13,
+    "4": 2,
+    "5": 13,
+    "8": 1,
+    "9": 13,
+    "unknown": 44
+  }
+}
