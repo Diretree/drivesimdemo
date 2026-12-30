@@ -1,6 +1,6 @@
 {
-  "status": "draft_incomplete_not_for_generation",
-  "note": "Неизвестные параметры обозначены null; серия и организация не доказывают цвет или вывеску.",
+  "status": "draft_for_review",
+  "note": "Цвета приблизительные. Типовые параметры являются предположением, а не данными фото конкретного дома; null означает неизвестно.",
   "buildings": {
     "73899547": {
       "archetype": null,
@@ -21,8 +21,18 @@
         {
           "source": "https://www.domreestr.ru/samarskaya-oblast/tolyatti/kulibina-b-r/",
           "claim": "Адрес в перечне жилых домов; этажность сверять отдельно."
+        },
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/1826",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1826_19_480.webp",
+          "preview_cache": "tools/ref_cache/vsedomarossii_1826.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "photo_year": 2021,
+          "claim": "Адресный обзор здания; цвета приблизительные."
         }
-      ]
+      ],
+      "template": "series_panel_5fl",
+      "treatment": "assumed_typical"
     },
     "73899554": {
       "archetype": null,
@@ -47,8 +57,18 @@
         {
           "material": "панельные",
           "source": "https://openaddress.ru/houses/d9559296-5140-4e7e-b8dc-a33be8fde477"
+        },
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/1832",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1832_15_480.webp",
+          "preview_cache": "tools/ref_cache/vsedomarossii_1832.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "photo_year": 2021,
+          "claim": "Адресный обзор здания; цвета приблизительные."
         }
-      ]
+      ],
+      "template": "series_II_60_9fl",
+      "treatment": "assumed_typical"
     },
     "73899557": {
       "archetype": null,
@@ -74,8 +94,18 @@
           "series": "II 57-05/Ю",
           "material": "панельные",
           "source": "https://openaddress.ru/houses/d96d2615-a188-46ad-b8e3-89b18a24584f"
+        },
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/1827",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1827_27_480.webp",
+          "preview_cache": "tools/ref_cache/vsedomarossii_1827.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "photo_year": 2021,
+          "claim": "Адресный обзор здания; цвета приблизительные."
         }
-      ]
+      ],
+      "template": "series_II_60_9fl",
+      "treatment": "assumed_typical"
     },
     "73899559": {
       "archetype": null,
@@ -92,7 +122,9 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "series_II_60_9fl",
+      "treatment": "assumed_typical"
     },
     "73899563": {
       "archetype": null,
@@ -118,8 +150,18 @@
           "series": "1-464-Д",
           "material": "панельные",
           "source": "https://dompassport.ru/dom/tolyatti/kulibina-9/"
+        },
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/1830",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1830_14_480.webp",
+          "preview_cache": "tools/ref_cache/vsedomarossii_1830.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "photo_year": 2021,
+          "claim": "Адресный обзор здания; цвета приблизительные."
         }
-      ]
+      ],
+      "template": "series_panel_5fl",
+      "treatment": "assumed_typical"
     },
     "73899566": {
       "archetype": null,
@@ -136,7 +178,9 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "series_II_60_9fl",
+      "treatment": "assumed_typical"
     },
     "73899571": {
       "archetype": null,
@@ -153,7 +197,9 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "series_II_60_9fl",
+      "treatment": "assumed_typical"
     },
     "93603058": {
       "archetype": null,
@@ -170,15 +216,25 @@
       "osm_kind": "school",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "93603059": {
-      "archetype": null,
-      "wall_primary_rgb": null,
-      "wall_accent_rgb": null,
+      "archetype": "brick_tower_12",
+      "wall_primary_rgb": [
+        190,
+        160,
+        117
+      ],
+      "wall_accent_rgb": [
+        220,
+        218,
+        202
+      ],
       "plinth_color": null,
-      "roof_style": null,
-      "balcony_pattern": null,
+      "roof_style": "flat_technical_roof_green",
+      "balcony_pattern": "stacked_mixed_glazing",
       "ground_floor": null,
       "signs": null,
       "street": "бульвар Кулибина",
@@ -196,16 +252,34 @@
           "series": "Э-93",
           "material": "кирпич",
           "source": "https://jkhdom.com/dom/samarskaya-oblast/tolyatti/7155874"
+        },
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/1831",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1831_21_480.webp",
+          "preview_cache": "tools/ref_cache/vsedomarossii_1831.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "photo_year": 2021,
+          "claim": "Адресный обзор здания; цвета приблизительные."
         }
-      ]
+      ],
+      "template": null,
+      "treatment": "photo_informed_approximation"
     },
     "93603063": {
-      "archetype": null,
-      "wall_primary_rgb": null,
-      "wall_accent_rgb": null,
+      "archetype": "brick_tower_12",
+      "wall_primary_rgb": [
+        190,
+        160,
+        117
+      ],
+      "wall_accent_rgb": [
+        220,
+        218,
+        202
+      ],
       "plinth_color": null,
-      "roof_style": null,
-      "balcony_pattern": null,
+      "roof_style": "flat",
+      "balcony_pattern": "stacked_mixed_glazing",
       "ground_floor": null,
       "signs": null,
       "street": "бульвар Кулибина",
@@ -224,7 +298,9 @@
           "material": "кирпич",
           "source": "https://mkdbase.ru/mkd/63-samarskaya/g-tolyatti/b-r-kulibina/445032-obl-samarskaya-g-tolyatti-b-r-kulibina-d-12/"
         }
-      ]
+      ],
+      "template": null,
+      "treatment": "assumed_similar_to_kulibina_10"
     },
     "93603068": {
       "archetype": null,
@@ -241,7 +317,9 @@
       "osm_kind": "school",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "93603094": {
       "archetype": null,
@@ -258,7 +336,9 @@
       "osm_kind": "school",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "93603097": {
       "archetype": null,
@@ -275,7 +355,9 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "series_II_60_9fl",
+      "treatment": "assumed_typical"
     },
     "125747318": {
       "archetype": null,
@@ -292,7 +374,9 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "series_II_60_9fl",
+      "treatment": "assumed_typical"
     },
     "125747319": {
       "archetype": null,
@@ -309,7 +393,9 @@
       "osm_kind": "retail",
       "osm_name": "Восход",
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "retail_pavilion",
+      "treatment": "assumed_typical"
     },
     "125747321": {
       "archetype": null,
@@ -326,7 +412,9 @@
       "osm_kind": "retail",
       "osm_name": "Галерея у \"Восхода\"",
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "retail_pavilion",
+      "treatment": "assumed_typical"
     },
     "125747322": {
       "archetype": null,
@@ -343,7 +431,9 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "series_II_60_9fl",
+      "treatment": "assumed_typical"
     },
     "125747323": {
       "archetype": null,
@@ -360,7 +450,9 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "125747324": {
       "archetype": null,
@@ -377,7 +469,9 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "series_II_60_9fl",
+      "treatment": "assumed_typical"
     },
     "125747327": {
       "archetype": null,
@@ -394,7 +488,9 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "series_II_60_9fl",
+      "treatment": "assumed_typical"
     },
     "125747328": {
       "archetype": null,
@@ -411,7 +507,9 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "series_II_60_9fl",
+      "treatment": "assumed_typical"
     },
     "125747329": {
       "archetype": null,
@@ -428,7 +526,9 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "series_panel_5fl",
+      "treatment": "assumed_typical"
     },
     "125747331": {
       "archetype": null,
@@ -445,7 +545,9 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "series_panel_5fl",
+      "treatment": "assumed_typical"
     },
     "125747333": {
       "archetype": null,
@@ -462,7 +564,9 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "125747334": {
       "archetype": null,
@@ -479,7 +583,9 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "series_II_60_9fl",
+      "treatment": "assumed_typical"
     },
     "125747335": {
       "archetype": null,
@@ -496,7 +602,9 @@
       "osm_kind": "kindergarten",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "125747337": {
       "archetype": null,
@@ -513,7 +621,9 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "series_II_60_9fl",
+      "treatment": "assumed_typical"
     },
     "125748908": {
       "archetype": null,
@@ -535,7 +645,9 @@
           "source": "https://www.domreestr.ru/samarskaya-oblast/tolyatti/kulibina-b-r/",
           "claim": "Адрес в перечне жилых домов; этажность сверять отдельно."
         }
-      ]
+      ],
+      "template": "series_panel_5fl",
+      "treatment": "assumed_typical"
     },
     "125748909": {
       "archetype": null,
@@ -552,7 +664,9 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "series_panel_5fl",
+      "treatment": "assumed_typical"
     },
     "125748910": {
       "archetype": null,
@@ -569,7 +683,9 @@
       "osm_kind": "kindergarten",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "125748911": {
       "archetype": null,
@@ -586,7 +702,9 @@
       "osm_kind": "school",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "125748913": {
       "archetype": null,
@@ -603,7 +721,9 @@
       "osm_kind": "kindergarten",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "125748914": {
       "archetype": null,
@@ -620,15 +740,25 @@
       "osm_kind": "commercial",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "125759484": {
-      "archetype": null,
-      "wall_primary_rgb": null,
-      "wall_accent_rgb": null,
+      "archetype": "brick_5",
+      "wall_primary_rgb": [
+        144,
+        71,
+        48
+      ],
+      "wall_accent_rgb": [
+        190,
+        163,
+        140
+      ],
       "plinth_color": null,
-      "roof_style": null,
-      "balcony_pattern": null,
+      "roof_style": "flat",
+      "balcony_pattern": "regular_mixed_glazing",
       "ground_floor": null,
       "signs": null,
       "street": "бульвар Кулибина",
@@ -641,8 +771,18 @@
         {
           "source": "https://www.domreestr.ru/samarskaya-oblast/tolyatti/kulibina-b-r/",
           "claim": "Адрес в перечне жилых домов; этажность сверять отдельно."
+        },
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/1825",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1825_24_480.webp",
+          "preview_cache": "tools/ref_cache/vsedomarossii_1825.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "photo_year": 2019,
+          "claim": "Адресный обзор здания; цвета приблизительные."
         }
-      ]
+      ],
+      "template": null,
+      "treatment": "photo_informed_approximation_material_unconfirmed"
     },
     "125759485": {
       "archetype": null,
@@ -659,7 +799,9 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "series_panel_5fl",
+      "treatment": "assumed_typical"
     },
     "125759486": {
       "archetype": null,
@@ -676,7 +818,9 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "125759487": {
       "archetype": null,
@@ -693,7 +837,9 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "125759493": {
       "archetype": null,
@@ -710,7 +856,9 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "series_panel_5fl",
+      "treatment": "assumed_typical"
     },
     "125759498": {
       "archetype": null,
@@ -727,7 +875,9 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "125759502": {
       "archetype": null,
@@ -744,7 +894,9 @@
       "osm_kind": "kindergarten",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "125759506": {
       "archetype": null,
@@ -761,7 +913,9 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "series_panel_5fl",
+      "treatment": "assumed_typical"
     },
     "125785857": {
       "archetype": null,
@@ -778,7 +932,9 @@
       "osm_kind": "yes",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "125785858": {
       "archetype": null,
@@ -795,7 +951,9 @@
       "osm_kind": "yes",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "125946725": {
       "archetype": null,
@@ -812,7 +970,9 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "series_panel_5fl",
+      "treatment": "assumed_typical"
     },
     "125946726": {
       "archetype": null,
@@ -829,7 +989,9 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "series_panel_5fl",
+      "treatment": "assumed_typical"
     },
     "126024986": {
       "archetype": null,
@@ -846,7 +1008,9 @@
       "osm_kind": "garages",
       "osm_name": "ГСК «Пожарный»",
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "126024988": {
       "archetype": null,
@@ -863,7 +1027,9 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "series_panel_5fl",
+      "treatment": "assumed_typical"
     },
     "126024990": {
       "archetype": null,
@@ -880,7 +1046,9 @@
       "osm_kind": "yes",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "126024991": {
       "archetype": null,
@@ -897,7 +1065,9 @@
       "osm_kind": "yes",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "126024994": {
       "archetype": null,
@@ -914,7 +1084,9 @@
       "osm_kind": "yes",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "126028773": {
       "archetype": null,
@@ -931,7 +1103,9 @@
       "osm_kind": "retail",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "retail_pavilion",
+      "treatment": "assumed_typical"
     },
     "126028776": {
       "archetype": null,
@@ -948,7 +1122,9 @@
       "osm_kind": "commercial",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "126028782": {
       "archetype": null,
@@ -965,7 +1141,9 @@
       "osm_kind": "school",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "126028783": {
       "archetype": null,
@@ -982,7 +1160,9 @@
       "osm_kind": "kindergarten",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "126028784": {
       "archetype": null,
@@ -999,7 +1179,9 @@
       "osm_kind": "hospital",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "126109770": {
       "archetype": null,
@@ -1016,7 +1198,9 @@
       "osm_kind": "retail",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "retail_pavilion",
+      "treatment": "assumed_typical"
     },
     "134233107": {
       "archetype": null,
@@ -1033,7 +1217,9 @@
       "osm_kind": "yes",
       "osm_name": "Навигатор",
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "165167529": {
       "archetype": null,
@@ -1050,7 +1236,9 @@
       "osm_kind": "yes",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "167756258": {
       "archetype": null,
@@ -1067,7 +1255,9 @@
       "osm_kind": "yes",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "167756937": {
       "archetype": null,
@@ -1084,7 +1274,9 @@
       "osm_kind": "service",
       "osm_name": "ТП-208 н.г.",
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "167771173": {
       "archetype": null,
@@ -1101,7 +1293,9 @@
       "osm_kind": "service",
       "osm_name": "ТП-206 н.г.",
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "167771933": {
       "archetype": null,
@@ -1118,7 +1312,9 @@
       "osm_kind": "service",
       "osm_name": "ТП-207 н.г.",
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "167771943": {
       "archetype": null,
@@ -1135,7 +1331,9 @@
       "osm_kind": "service",
       "osm_name": "ТП-205 н.г.",
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "168318222": {
       "archetype": null,
@@ -1152,7 +1350,9 @@
       "osm_kind": "yes",
       "osm_name": "Сбербанк",
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "168318225": {
       "archetype": null,
@@ -1169,7 +1369,9 @@
       "osm_kind": "commercial",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "168318433": {
       "archetype": null,
@@ -1186,7 +1388,9 @@
       "osm_kind": "yes",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "168318434": {
       "archetype": null,
@@ -1203,7 +1407,9 @@
       "osm_kind": "yes",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "168638222": {
       "archetype": null,
@@ -1220,7 +1426,9 @@
       "osm_kind": "retail",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "retail_pavilion",
+      "treatment": "assumed_typical"
     },
     "168639061": {
       "archetype": null,
@@ -1237,7 +1445,9 @@
       "osm_kind": "service",
       "osm_name": "ТП-213 н.г.",
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "168639063": {
       "archetype": null,
@@ -1254,7 +1464,9 @@
       "osm_kind": "service",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "243138242": {
       "archetype": null,
@@ -1271,7 +1483,9 @@
       "osm_kind": "commercial",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "243658509": {
       "archetype": null,
@@ -1288,7 +1502,9 @@
       "osm_kind": "service",
       "osm_name": "ТП-202 н.г.",
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "260251403": {
       "archetype": null,
@@ -1305,15 +1521,25 @@
       "osm_kind": "yes",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "412277092": {
-      "archetype": null,
-      "wall_primary_rgb": null,
-      "wall_accent_rgb": null,
+      "archetype": "panel_tower_18",
+      "wall_primary_rgb": [
+        187,
+        184,
+        168
+      ],
+      "wall_accent_rgb": [
+        208,
+        211,
+        183
+      ],
       "plinth_color": null,
-      "roof_style": null,
-      "balcony_pattern": null,
+      "roof_style": "flat_technical_roof",
+      "balcony_pattern": "stacked_mixed_glazing",
       "ground_floor": null,
       "signs": null,
       "street": "бульвар Кулибина",
@@ -1331,8 +1557,18 @@
           "series": "индивидуальный",
           "material": "панельные",
           "source": "https://dom.gogov.ru/houses/9006743"
+        },
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/86605",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/86605_18_480.webp",
+          "preview_cache": "tools/ref_cache/vsedomarossii_86605.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "photo_year": 2021,
+          "claim": "Адресный обзор здания; цвета приблизительные."
         }
-      ]
+      ],
+      "template": null,
+      "treatment": "photo_informed_approximation"
     },
     "412279322": {
       "archetype": null,
@@ -1349,7 +1585,9 @@
       "osm_kind": "yes",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "412279323": {
       "archetype": null,
@@ -1366,7 +1604,9 @@
       "osm_kind": "yes",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "412279324": {
       "archetype": null,
@@ -1383,7 +1623,9 @@
       "osm_kind": "yes",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "412281240": {
       "archetype": null,
@@ -1400,7 +1642,9 @@
       "osm_kind": "yes",
       "osm_name": "Магнит",
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "412391437": {
       "archetype": null,
@@ -1417,7 +1661,9 @@
       "osm_kind": "service",
       "osm_name": "ТП-215 н.г.",
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "412391439": {
       "archetype": null,
@@ -1434,7 +1680,9 @@
       "osm_kind": "service",
       "osm_name": "ТП-214 н.г.",
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "412391440": {
       "archetype": null,
@@ -1451,7 +1699,9 @@
       "osm_kind": "retail",
       "osm_name": "Пеликан",
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "retail_pavilion",
+      "treatment": "assumed_typical"
     },
     "412535270": {
       "archetype": null,
@@ -1468,7 +1718,9 @@
       "osm_kind": "retail",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "retail_pavilion",
+      "treatment": "assumed_typical"
     },
     "412535271": {
       "archetype": null,
@@ -1485,7 +1737,9 @@
       "osm_kind": "retail",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "retail_pavilion",
+      "treatment": "assumed_typical"
     },
     "412535272": {
       "archetype": null,
@@ -1502,7 +1756,9 @@
       "osm_kind": "retail",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "retail_pavilion",
+      "treatment": "assumed_typical"
     },
     "412535273": {
       "archetype": null,
@@ -1519,7 +1775,9 @@
       "osm_kind": "retail",
       "osm_name": "Фасоль",
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "retail_pavilion",
+      "treatment": "assumed_typical"
     },
     "412535274": {
       "archetype": null,
@@ -1536,7 +1794,9 @@
       "osm_kind": "retail",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "retail_pavilion",
+      "treatment": "assumed_typical"
     },
     "412535275": {
       "archetype": null,
@@ -1553,7 +1813,9 @@
       "osm_kind": "commercial",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "416803425": {
       "archetype": null,
@@ -1570,7 +1832,9 @@
       "osm_kind": "public",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "417111557": {
       "archetype": null,
@@ -1587,7 +1851,9 @@
       "osm_kind": "commercial",
       "osm_name": "Новый День",
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "417111563": {
       "archetype": null,
@@ -1604,7 +1870,9 @@
       "osm_kind": "service",
       "osm_name": "ТП-211 н.г.",
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "417133718": {
       "archetype": null,
@@ -1621,7 +1889,9 @@
       "osm_kind": "commercial",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "417138901": {
       "archetype": null,
@@ -1638,7 +1908,9 @@
       "osm_kind": "yes",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "417139417": {
       "archetype": null,
@@ -1655,7 +1927,9 @@
       "osm_kind": "retail",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "retail_pavilion",
+      "treatment": "assumed_typical"
     },
     "425719658": {
       "archetype": null,
@@ -1672,7 +1946,9 @@
       "osm_kind": "commercial",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "445566122": {
       "archetype": null,
@@ -1689,7 +1965,9 @@
       "osm_kind": "yes",
       "osm_name": "Амбулаторно-поликлинический комплекс №2 - Городская клиническая поликлиника №3",
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "529095811": {
       "archetype": null,
@@ -1706,7 +1984,9 @@
       "osm_kind": "service",
       "osm_name": "ТП-212 н.г.",
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "699800196": {
       "archetype": null,
@@ -1723,7 +2003,9 @@
       "osm_kind": "service",
       "osm_name": "ТП-210 н.г.",
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "700432719": {
       "archetype": null,
@@ -1740,7 +2022,9 @@
       "osm_kind": "retail",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "retail_pavilion",
+      "treatment": "assumed_typical"
     },
     "700675546": {
       "archetype": null,
@@ -1757,7 +2041,9 @@
       "osm_kind": "yes",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "720574974": {
       "archetype": null,
@@ -1774,7 +2060,9 @@
       "osm_kind": "service",
       "osm_name": "ТП-204 н.г.",
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "720594674": {
       "archetype": null,
@@ -1791,7 +2079,9 @@
       "osm_kind": "service",
       "osm_name": "ТП-203 н.г.",
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "729981406": {
       "archetype": null,
@@ -1808,7 +2098,9 @@
       "osm_kind": "yes",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "783429163": {
       "archetype": null,
@@ -1825,7 +2117,9 @@
       "osm_kind": "service",
       "osm_name": "ТП-209 н.г.",
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "783429164": {
       "archetype": null,
@@ -1842,7 +2136,9 @@
       "osm_kind": "service",
       "osm_name": "РП-2 н.г.",
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "903128173": {
       "archetype": null,
@@ -1859,7 +2155,9 @@
       "osm_kind": "yes",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "962938482": {
       "archetype": null,
@@ -1876,7 +2174,9 @@
       "osm_kind": "retail",
       "osm_name": "Фабрика качества",
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "retail_pavilion",
+      "treatment": "assumed_typical"
     },
     "1301693620": {
       "archetype": null,
@@ -1893,7 +2193,9 @@
       "osm_kind": "yes",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "1386132593": {
       "archetype": null,
@@ -1910,7 +2212,9 @@
       "osm_kind": "yes",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "1386133444": {
       "archetype": null,
@@ -1927,7 +2231,9 @@
       "osm_kind": "yes",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "1419336926": {
       "archetype": null,
@@ -1944,7 +2250,9 @@
       "osm_kind": "yes",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "1419336927": {
       "archetype": null,
@@ -1961,7 +2269,9 @@
       "osm_kind": "yes",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "1497243679": {
       "archetype": null,
@@ -1978,7 +2288,9 @@
       "osm_kind": "retail",
       "osm_name": "Галерея у \"Восхода\"",
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": "retail_pavilion",
+      "treatment": "assumed_typical"
     },
     "1574056834": {
       "archetype": null,
@@ -1995,7 +2307,9 @@
       "osm_kind": "yes",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": []
+      "evidence": [],
+      "template": null,
+      "treatment": "unclassified"
     },
     "1764948": {
       "archetype": null,
@@ -2020,50 +2334,112 @@
         {
           "source": "https://yandex.ru/maps/org/vash_dom/21539083999/",
           "claim": "Организация «Ваш дом» по адресу; вывеска не подтверждена."
+        },
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/1828",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1828_15_480.webp",
+          "preview_cache": "tools/ref_cache/vsedomarossii_1828.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "photo_year": 2021,
+          "claim": "Адресный обзор здания; цвета приблизительные."
         }
-      ]
+      ],
+      "template": null,
+      "treatment": "preserve_existing_facade"
     }
   },
   "series_defaults": {
     "series_II_60_9fl": {
-      "archetype": null,
-      "wall_primary_rgb": null,
-      "wall_accent_rgb": null,
-      "plinth_color": null,
-      "roof_style": null,
-      "balcony_pattern": null,
-      "ground_floor": null,
-      "signs": null
-    },
-    "series_brick_5fl": {
-      "archetype": null,
-      "wall_primary_rgb": null,
-      "wall_accent_rgb": null,
-      "plinth_color": null,
-      "roof_style": null,
-      "balcony_pattern": null,
-      "ground_floor": null,
-      "signs": null
+      "archetype": "panel_9",
+      "wall_primary_rgb": [
+        190,
+        190,
+        183
+      ],
+      "wall_accent_rgb": [
+        160,
+        163,
+        156
+      ],
+      "plinth_color": [
+        103,
+        105,
+        101
+      ],
+      "roof_style": "flat_parapet",
+      "balcony_pattern": "regular_mixed_glazing",
+      "ground_floor": "residential_entrances_canopies",
+      "signs": null,
+      "provenance": "типовое предположение; название шаблона не подтверждает серию дома"
     },
     "series_panel_5fl": {
-      "archetype": null,
-      "wall_primary_rgb": null,
-      "wall_accent_rgb": null,
-      "plinth_color": null,
-      "roof_style": null,
-      "balcony_pattern": null,
-      "ground_floor": null,
-      "signs": null
+      "archetype": "panel_5",
+      "wall_primary_rgb": [
+        193,
+        194,
+        187
+      ],
+      "wall_accent_rgb": [
+        166,
+        168,
+        160
+      ],
+      "plinth_color": [
+        104,
+        106,
+        101
+      ],
+      "roof_style": "flat_parapet",
+      "balcony_pattern": "regular_mixed_glazing",
+      "ground_floor": "residential_entrances_canopies",
+      "signs": null,
+      "provenance": "типовое предположение"
+    },
+    "series_brick_5fl": {
+      "archetype": "brick_5",
+      "wall_primary_rgb": [
+        197,
+        181,
+        151
+      ],
+      "wall_accent_rgb": [
+        170,
+        143,
+        111
+      ],
+      "plinth_color": [
+        103,
+        99,
+        90
+      ],
+      "roof_style": "flat_parapet",
+      "balcony_pattern": "regular_mixed_glazing",
+      "ground_floor": "residential_entrances_canopies",
+      "signs": null,
+      "provenance": "типовое предположение, только для зданий с подтверждённым кирпичом"
     },
     "retail_pavilion": {
-      "archetype": null,
-      "wall_primary_rgb": null,
-      "wall_accent_rgb": null,
-      "plinth_color": null,
-      "roof_style": null,
-      "balcony_pattern": null,
-      "ground_floor": null,
-      "signs": null
+      "archetype": "pavilion",
+      "wall_primary_rgb": [
+        202,
+        200,
+        190
+      ],
+      "wall_accent_rgb": [
+        137,
+        140,
+        136
+      ],
+      "plinth_color": [
+        92,
+        94,
+        91
+      ],
+      "roof_style": "flat_or_low_pitch",
+      "balcony_pattern": "none",
+      "ground_floor": "storefront_canopy",
+      "signs": null,
+      "provenance": "типовое предположение"
     }
   }
 }

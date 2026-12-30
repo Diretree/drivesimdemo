@@ -67,11 +67,35 @@ def write_catalog(buildings):
                 "ground_floor": None, "signs": None}
 
     catalog = {
-        "status": "draft_incomplete_not_for_generation",
-        "note": "Неизвестные параметры обозначены null; серия и организация не доказывают цвет или вывеску.",
+        "status": "draft_for_review",
+        "note": "Цвета приблизительные. Типовые параметры являются предположением, а не данными фото конкретного дома; null означает неизвестно.",
         "buildings": {},
-        "series_defaults": {name: unknown_fields() for name in (
-            "series_II_60_9fl", "series_brick_5fl", "series_panel_5fl", "retail_pavilion")},
+        "series_defaults": {
+            "series_II_60_9fl": {
+                "archetype": "panel_9", "wall_primary_rgb": [190, 190, 183],
+                "wall_accent_rgb": [160, 163, 156], "plinth_color": [103, 105, 101],
+                "roof_style": "flat_parapet", "balcony_pattern": "regular_mixed_glazing",
+                "ground_floor": "residential_entrances_canopies", "signs": None,
+                "provenance": "типовое предположение; название шаблона не подтверждает серию дома"},
+            "series_panel_5fl": {
+                "archetype": "panel_5", "wall_primary_rgb": [193, 194, 187],
+                "wall_accent_rgb": [166, 168, 160], "plinth_color": [104, 106, 101],
+                "roof_style": "flat_parapet", "balcony_pattern": "regular_mixed_glazing",
+                "ground_floor": "residential_entrances_canopies", "signs": None,
+                "provenance": "типовое предположение"},
+            "series_brick_5fl": {
+                "archetype": "brick_5", "wall_primary_rgb": [197, 181, 151],
+                "wall_accent_rgb": [170, 143, 111], "plinth_color": [103, 99, 90],
+                "roof_style": "flat_parapet", "balcony_pattern": "regular_mixed_glazing",
+                "ground_floor": "residential_entrances_canopies", "signs": None,
+                "provenance": "типовое предположение, только для зданий с подтверждённым кирпичом"},
+            "retail_pavilion": {
+                "archetype": "pavilion", "wall_primary_rgb": [202, 200, 190],
+                "wall_accent_rgb": [137, 140, 136], "plinth_color": [92, 94, 91],
+                "roof_style": "flat_or_low_pitch", "balcony_pattern": "none",
+                "ground_floor": "storefront_canopy", "signs": None,
+                "provenance": "типовое предположение"},
+        },
     }
     for building in buildings:
         key = str(building["id"])
@@ -81,7 +105,18 @@ def write_catalog(buildings):
         entry = unknown_fields()
         entry.update({"street": building.get("street"), "number": building.get("number"),
                       "osm_levels": building.get("levels"), "osm_kind": building.get("kind"),
-                      "osm_name": building.get("name"), "contour_count": 1, "evidence": []})
+                      "osm_name": building.get("name"), "contour_count": 1, "evidence": [],
+                      "template": None, "treatment": "unclassified"})
+        levels, kind = building.get("levels"), building.get("kind")
+        if kind == "apartments" and levels in (5, 9) and not (
+                building.get("material") == "brick" and levels == 9):
+            brick = building.get("material") == "brick"
+            entry["template"] = "series_brick_5fl" if brick and levels == 5 else (
+                "series_panel_5fl" if levels == 5 else "series_II_60_9fl")
+            entry["treatment"] = "assumed_typical"
+        elif kind == "retail" and (levels is None or levels <= 2):
+            entry["template"] = "retail_pavilion"
+            entry["treatment"] = "assumed_typical"
         if building.get("street") == "бульвар Кулибина":
             number = building.get("number")
             if number in {"2", "2А", "3", "5", "6А", "9", "10", "11", "12", "19"}:
@@ -89,8 +124,52 @@ def write_catalog(buildings):
             if number in evidence:
                 entry["evidence"].append(evidence[number])
             if number == "6А":
+                entry["template"] = None
+                entry["treatment"] = "preserve_existing_facade"
                 entry["evidence"].append({"source": "https://yandex.ru/maps/org/vash_dom/21539083999/",
                                           "claim": "Организация «Ваш дом» по адресу; вывеска не подтверждена."})
+            photos = {
+                "2": ("1825", "1825_24_480.webp", 2019),
+                "2А": ("86605", "86605_18_480.webp", 2021),
+                "3": ("1826", "1826_19_480.webp", 2021),
+                "5": ("1827", "1827_27_480.webp", 2021),
+                "6А": ("1828", "1828_15_480.webp", 2021),
+                "9": ("1830", "1830_14_480.webp", 2021),
+                "10": ("1831", "1831_21_480.webp", 2021),
+                "11": ("1832", "1832_15_480.webp", 2021),
+            }
+            if number in photos:
+                house, image, year = photos[number]
+                entry["evidence"].append({
+                    "source": f"https://samara.vsedomarossii.ru/en/house/{house}",
+                    "preview_url": f"https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/{image}",
+                    "preview_cache": f"tools/ref_cache/vsedomarossii_{house}.webp",
+                    "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+                    "photo_year": year,
+                    "claim": "Адресный обзор здания; цвета приблизительные."})
+            if number == "2":
+                entry.update({"template": None, "archetype": "brick_5",
+                              "wall_primary_rgb": [144, 71, 48], "wall_accent_rgb": [190, 163, 140],
+                              "plinth_color": None, "roof_style": "flat",
+                              "balcony_pattern": "regular_mixed_glazing", "ground_floor": None,
+                              "treatment": "photo_informed_approximation_material_unconfirmed"})
+            if number == "10":
+                entry.update({"archetype": "brick_tower_12", "wall_primary_rgb": [190, 160, 117],
+                              "wall_accent_rgb": [220, 218, 202], "plinth_color": None,
+                              "roof_style": "flat_technical_roof_green",
+                              "balcony_pattern": "stacked_mixed_glazing",
+                              "ground_floor": None, "treatment": "photo_informed_approximation"})
+            if number == "12":
+                entry.update({"archetype": "brick_tower_12", "wall_primary_rgb": [190, 160, 117],
+                              "wall_accent_rgb": [220, 218, 202], "plinth_color": None,
+                              "roof_style": "flat", "balcony_pattern": "stacked_mixed_glazing",
+                              "ground_floor": None, "treatment": "assumed_similar_to_kulibina_10"})
+            if number == "2А":
+                entry.update({"archetype": "panel_tower_18", "wall_primary_rgb": [187, 184, 168],
+                              "wall_accent_rgb": [208, 211, 183], "plinth_color": None,
+                              "roof_style": "flat_technical_roof",
+                              "balcony_pattern": "stacked_mixed_glazing", "ground_floor": None,
+                              "treatment": "photo_informed_approximation"})
         catalog["buildings"][key] = entry
     target = ROOT / "assets/city/facades_catalog.json"
     target.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
