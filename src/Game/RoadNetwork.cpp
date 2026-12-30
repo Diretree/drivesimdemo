@@ -40,7 +40,7 @@ std::vector<dsim::RoadAccess> BoulevardAccesses(const std::vector<XMFLOAT2>& rou
 {
     std::vector<dsim::RoadAccess> result(std::begin(kAccesses), std::end(kAccesses));
     for (const auto& road : roads) {
-        if (road.lanes) continue;
+        if (road.lanes || road.points.size() < 2) continue;
         // По соседнему узлу определяем сторону въезда. У скруглённых углов
         // точка OSM может отстоять от новой оси на несколько метров.
         for (size_t end : {size_t(0), road.points.size() - 1}) {
@@ -61,7 +61,9 @@ std::vector<dsim::RoadAccess> BoulevardAccesses(const std::vector<XMFLOAT2>& rou
                 along += len;
             }
             if (nearest >= 5 || station < 1 || station > along-1) continue;
-            const float half = road.width / 2 + 0.8f;
+            // Дополнительные полтора метра с каждой стороны оставляют
+            // место для поворота у пониженного бордюра.
+            const float half = road.width / 2 + 1.5f;
             result.push_back({station-half, station+half, right, false});
         }
     }
