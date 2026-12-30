@@ -8,6 +8,8 @@
 #include <Engine/Audio/SoundFrame.h>
 #include <Engine/Core/Log.h>
 
+#include <Windows.h>
+
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -95,7 +97,6 @@ void AddSign(const Assembly& wall, std::wstring_view text, float width, float y,
     const float unit = width * lettering / (advance * static_cast<float>(text.size()) + 3);
     wall.Part({width, 12 * unit / lettering, 0.24f}, {0, y, -0.12f}, background, kFacadeRange);
     float origin = -width * lettering / 2 + (3 + (advance-9)/2) * unit;
-    if (rooftop) ink = {0.56f, 0.035f, 0.025f, 1};
     for (wchar_t c : text) {
         auto path = Letter(c);
         while (path.size() >= 4) {
@@ -115,6 +116,23 @@ void AddSign(const Assembly& wall, std::wstring_view text, float width, float y,
         }
         origin += advance * unit;
     }
+}
+
+// Строки каталога хранятся в UTF-8, а рисунок букв использует wchar_t.
+std::wstring SignText(const std::string& text)
+{
+    const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(),
+                                          static_cast<int>(text.size()), nullptr, 0);
+    if (!count) return {};
+    std::wstring result(count, L'\0');
+    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), static_cast<int>(text.size()),
+                        result.data(), count);
+    return result;
+}
+
+XMFLOAT4 FacadeColor(const XMFLOAT3& color)
+{
+    return {color.x, color.y, color.z, 1};
 }
 
 // Индекс ребра относится к исходному порядку точек в block.json. Положение
@@ -760,12 +778,56 @@ bool Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
                 }
             }
         }
+        // Галерея: приблизительный ритм витрин по адресным снимкам 2019 года.
+        // Контур и коллизия здания остаются исходными; входы не прорезаются.
+        const bool gallery = building.id == 125747321 || building.id == 1497243679;
+        if (gallery && i == mainWall && length >= 8) {
+            const int bays = (std::max)(1, static_cast<int>(length / 5.f));
+            const float bay = length / bays;
+            const auto glass = XMFLOAT4 {0.19f, 0.29f, 0.30f, 1};
+            const auto trim = building.facade.hasWallAccent
+                ? FacadeColor(building.facade.wallAccent) : kSteel;
+            for (int j = 0; j < bays; ++j) {
+                const float x = (j + 0.5f) * bay - length / 2;
+                wall.Part({bay * 0.82f, 1.65f, 0.10f}, {x, 1.45f, -0.22f},
+                          glass, kFacadeRange, Surface::kRibbonGlass);
+                wall.Part({bay * 0.86f, 0.12f, 0.17f}, {x, 0.59f, -0.25f}, trim, kFacadeRange);
+                wall.Part({bay * 0.86f, 0.12f, 0.17f}, {x, 2.31f, -0.25f}, trim, kFacadeRange);
+            }
+            AddEntrance(wall, 0, true);
+            const size_t count = building.facade.signs.size();
+            for (size_t j = 0; j < count; ++j) {
+                const auto& sign = building.facade.signs[j];
+                if (sign.side != "street_facing") continue;
+                const auto text = SignText(sign.text);
+                if (text.empty()) continue;
+                const float width = (std::min)(length / static_cast<float>(count) * 0.85f, 12.f);
+                const float x = (static_cast<float>(j) + 0.5f) * length / count - length / 2;
+                const auto background = sign.hasBackground ? FacadeColor(sign.background) : kConcrete;
+                const auto ink = sign.hasLetters ? FacadeColor(sign.letters) : kSteel;
+                AddSign(Offset(wall, x, 0, -0.28f), text, width, height - 0.3f, background, false, ink);
+            }
+            continue;
+        }
         if (i == mainWall && named) {
             const bool rooftop = building.id == 125747319;
             const float halfSign = 6 * landmark->width / ((rooftop ? 31.f : 9.f) * landmark->label.size() + 3);
             const float signY = rooftop ? height + 1.1f + halfSign : height < 4
                 ? height + halfSign : 2.75f + halfSign;
-            AddSign(wall, landmark->label, landmark->width, signY, landmark->color, rooftop);
+            std::wstring text(landmark->label);
+            XMFLOAT4 background = landmark->color;
+            XMFLOAT4 ink = rooftop ? XMFLOAT4 {0.56f, 0.035f, 0.025f, 1}
+                                  : XMFLOAT4 {1, 0.96f, 0.84f, 1};
+            if (!building.facade.signs.empty()) {
+                const auto& sign = building.facade.signs.front();
+                const auto catalogText = SignText(sign.text);
+                if (sign.side == "street_facing" && !catalogText.empty()) {
+                    text = catalogText;
+                    if (sign.hasBackground) background = FacadeColor(sign.background);
+                    if (sign.hasLetters) ink = FacadeColor(sign.letters);
+                }
+            }
+            AddSign(wall, text, landmark->width, signY, background, rooftop, ink);
             AddEntrance(wall, 0, true);
             if (building.id == 168318222 && !AddBankFence(wall, simulation_.get())) return false;
             // Площадка перед входом; ниже покрытия бульвара и дорожек.
@@ -775,6 +837,10 @@ bool Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
         }
         // Секция жилого дома — подъезд и две вертикальные группы балконов.
         const int sections = residential ? (std::max)(1, static_cast<int>(length / (highRise ? 25 : 21))) : 1;
+        if (residential && building.facade.hasPlinthColor && building.id != 1764948) {
+            wall.Part({length, 0.36f, 0.10f}, {0, 0.18f, -0.05f},
+                      FacadeColor(building.facade.plinthColor), kFacadeRange);
+        }
         if (!shop && length >= 5)
             AddWindowDetails(wall, length, height, sections, building.id == 1764948, landmarkHouse);
         if (residential && !building.entrances.empty()) {
@@ -806,7 +872,7 @@ bool Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
                     AddApproach(XMMatrixTranslation(x, 0, 0)*wall.placement, box);
                 }
             }
-            if (!residential || span < 14) continue;
+            if (!residential || span < 14 || building.facade.balconyPattern == "none") continue;
             for (float side : {-1.0f, 1.0f}) {
                 // Сдвигаем плиту к центру ближайшего оконного модуля.
                 const float bay = length / static_cast<float>(FacadeBays(length));
@@ -814,7 +880,8 @@ bool Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
                 const float center = (std::floor((target + length / 2) / bay) + 0.5f) * bay - length / 2;
                 for (float floor = 3; floor + 2.8f <= height; floor += 3) {
                     wall.Part({3.3f, 0.16f, 1.1f}, {center, floor, -0.5f}, kConcrete, kBalconyRange);
-                    const XMFLOAT4 panel = highRise ? XMFLOAT4{0.49f, 0.31f, 0.20f, 1} :
+                    const XMFLOAT4 panel = building.facade.hasWallAccent
+                        ? FacadeColor(building.facade.wallAccent) : highRise ? XMFLOAT4{0.49f, 0.31f, 0.20f, 1} :
                         ((building.id + section + int(floor/3)) % 3 == 0 ? kConcrete : XMFLOAT4{0.27f, 0.39f, 0.46f, 1});
                     wall.Part({3.3f, 0.92f, 0.11f}, {center, floor + 0.53f, -1.02f}, panel, kBalconyRange);
                     wall.Part({3.35f, 0.065f, 0.16f}, {center, floor + 1.015f, -1.02f},

@@ -31,9 +31,16 @@ struct CityBuilding
 {
     struct Facade
     {
+        struct Sign
+        {
+            std::string text, side;
+            DirectX::XMFLOAT3 background {}, letters {};
+            bool hasBackground = false, hasLetters = false;
+        };
         std::string archetype, roofStyle, balconyPattern, groundFloor, treatment;
         DirectX::XMFLOAT3 wallPrimary {}, wallAccent {}, plinthColor {};
         bool hasWallPrimary = false, hasWallAccent = false, hasPlinthColor = false;
+        std::vector<Sign> signs;
     };
     std::uint64_t id = 0;
     std::string name;

@@ -73,9 +73,9 @@ void ReadFacade(const nlohmann::json& source, CityBuilding::Facade& facade)
     auto string = [&](const char* key, std::string& value) {
         if (source.contains(key) && source[key].is_string()) value = source[key].get<std::string>();
     };
-    auto color = [&](const char* key, DirectX::XMFLOAT3& value, bool& present) {
-        if (!source.contains(key) || !source[key].is_array() || source[key].size() != 3) return;
-        const auto& rgb = source[key];
+    auto color = [](const nlohmann::json& object, const char* key, DirectX::XMFLOAT3& value, bool& present) {
+        if (!object.contains(key) || !object[key].is_array() || object[key].size() != 3) return;
+        const auto& rgb = object[key];
         if (!rgb[0].is_number() || !rgb[1].is_number() || !rgb[2].is_number()) return;
         const float r = rgb[0].get<float>(), g = rgb[1].get<float>(), b = rgb[2].get<float>();
         if (!std::isfinite(r) || !std::isfinite(g) || !std::isfinite(b) ||
@@ -88,9 +88,23 @@ void ReadFacade(const nlohmann::json& source, CityBuilding::Facade& facade)
     string("balcony_pattern", facade.balconyPattern);
     string("ground_floor", facade.groundFloor);
     string("treatment", facade.treatment);
-    color("wall_primary_rgb", facade.wallPrimary, facade.hasWallPrimary);
-    color("wall_accent_rgb", facade.wallAccent, facade.hasWallAccent);
-    color("plinth_color", facade.plinthColor, facade.hasPlinthColor);
+    color(source, "wall_primary_rgb", facade.wallPrimary, facade.hasWallPrimary);
+    color(source, "wall_accent_rgb", facade.wallAccent, facade.hasWallAccent);
+    color(source, "plinth_color", facade.plinthColor, facade.hasPlinthColor);
+    if (source.contains("signs") && source["signs"].is_array()) {
+        facade.signs.clear();
+        for (const auto& item : source["signs"]) {
+            if (!item.is_object() || !item.contains("text") || !item["text"].is_string()) continue;
+            CityBuilding::Facade::Sign sign;
+            sign.text = item["text"].get<std::string>();
+            if (sign.text.empty() || sign.text.size() > 128) continue;
+            if (item.contains("side") && item["side"].is_string()) sign.side = item["side"].get<std::string>();
+            color(item, "background_rgb", sign.background, sign.hasBackground);
+            color(item, "letter_rgb", sign.letters, sign.hasLetters);
+            facade.signs.push_back(std::move(sign));
+            if (facade.signs.size() == 8) break;
+        }
+    }
 }
 
 nlohmann::json LoadFacadeCatalog(const std::wstring& blockPath)
