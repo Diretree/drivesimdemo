@@ -587,24 +587,24 @@ std::unique_ptr<Mesh> MeshFactory::CreateRibbon(
     return mesh;
 }
 
-std::vector<DirectX::XMFLOAT2> MeshFactory::RoundCorners(const std::vector<DirectX::XMFLOAT2>& points)
+std::vector<DirectX::XMFLOAT2> MeshFactory::RoundCorners(const std::vector<DirectX::XMFLOAT2>& points,
+                                                       float radius)
 {
     if (points.size() < 3) return points;
     std::vector<DirectX::XMFLOAT2> result {points.front()};
-    constexpr float kRadius = 12; // м по оси, внутренний край тротуара остаётся на радиусе 5 м
     for (size_t i = 1; i + 1 < points.size(); ++i) {
         const auto a = points[i - 1], p = points[i], b = points[i + 1];
         const float incoming = std::atan2(p.y - a.y, p.x - a.x);
         const float outgoing = std::atan2(b.y - p.y, b.x - p.x);
         const float angle = std::remainder(outgoing - incoming, DirectX::XM_2PI);
-        const float trim = kRadius * std::tan(std::abs(angle) / 2);
+        const float trim = radius * std::tan(std::abs(angle) / 2);
         // Мелкие отклонения OSM оставляем, соседние дуги не должны пересекаться.
         if (std::abs(angle) < 0.3f || trim > 0.49f * std::hypot(p.x - a.x, p.y - a.y) ||
             trim > 0.49f * std::hypot(b.x - p.x, b.y - p.y)) {
             result.push_back(p);
             continue;
         }
-        const float r = std::copysign(kRadius, angle);
+        const float r = std::copysign(radius, angle);
         const float cx = p.x - trim * std::cos(incoming) - r * std::sin(incoming);
         const float cz = p.y - trim * std::sin(incoming) + r * std::cos(incoming);
         // Шаг до 3°: отклонение хорды от внешней дуги меньше сантиметра.
@@ -668,6 +668,16 @@ std::unique_ptr<Mesh> MeshFactory::CreateBoulevard(const std::vector<DirectX::XM
             const float offset = std::abs(point.x);
             // Оставляем 1 см камня: вертикальные грани не вырождаются в линии.
             if (offset <= 4.1f) point.y *= 1 - 0.875f * t;
+            if (access.driveway) {
+                // В проёме камень не должен выступать над раструбом.
+                // Под ним сохраняем непрерывную поверхность бульвара.
+                if (offset >= 3.9f && offset <= 4.1f && point.y > 0)
+                    point.y = std::lerp(point.y, 0.001f, t);
+                if (offset > 4.1f && offset <= 6.6f) {
+                    const float target = 0.001f - 0.022f * (offset - 4.1f) / 3.f;
+                    point.y = std::lerp(point.y, target, t);
+                }
+            }
             if (access.parking && offset >= 6.5f) {
                 // Глубина места 5,4 м, за ним полоса для прохода 1,6 м.
                 const float target = offset == 6.5f ? 9.5f : (offset == 6.6f ? 11.1f : 11.5f);

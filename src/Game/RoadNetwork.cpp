@@ -33,6 +33,118 @@ bool NearOtherLine(XMFLOAT2 p, const std::vector<dsim::CityPolyline>& lines,
     }
     return false;
 }
+
+float DistanceToRoute(XMFLOAT2 p, const std::vector<XMFLOAT2>& route)
+{
+    float distance = 1e6f;
+    for (size_t i = 1; i < route.size(); ++i)
+        distance = (std::min)(distance, DistanceToSegment(p, route[i-1], route[i]));
+    return distance;
+}
+
+std::unique_ptr<dsim::Mesh> DrivewayProfile(const dsim::CityPolyline& road,
+    const std::vector<dsim::CityPolyline>& roads, const dsim::CityBlock& block,
+    const std::vector<XMFLOAT2>& route)
+{
+    constexpr float kStep = 0.5f, kEdge = 4.1f, kRamp = 3.f, kWidth = 5.5f;
+    const auto rounded = dsim::MeshFactory::RoundCorners(road.points, 5.f);
+    std::vector<XMFLOAT2> samples;
+    if (rounded.size() < 2) return nullptr;
+    const bool joinsBoulevard = DistanceToRoute(road.points.front(), route) < 5.f ||
+                                DistanceToRoute(road.points.back(), route) < 5.f;
+    samples.push_back(rounded.front());
+    for (size_t i = 1; i < rounded.size(); ++i) {
+        const auto a = rounded[i-1], b = rounded[i];
+        const float length = std::hypot(b.x-a.x, b.y-a.y);
+        const int count = (std::max)(1, static_cast<int>(std::ceil(length/kStep)));
+        for (int j = 1; j <= count; ++j) {
+            const float t = float(j)/count;
+            samples.push_back({std::lerp(a.x,b.x,t), std::lerp(a.y,b.y,t)});
+        }
+    }
+    auto mesh = std::make_unique<dsim::Mesh>();
+    auto& vertices = mesh->GetVertices();
+    auto& indices = mesh->GetIndices();
+    const auto perpendicular = [&](size_t n) {
+        const auto side = [&](size_t a, size_t b) {
+            const float dx = samples[b].x-samples[a].x, dz = samples[b].y-samples[a].y;
+            const float length = std::hypot(dx, dz);
+            return length > 0.001f ? XMFLOAT2 {dz/length, -dx/length} : XMFLOAT2 {0, 0};
+        };
+        const auto a = side(n == 0 ? 0 : n-1, n == 0 ? 1 : n);
+        const auto b = side(n+1 < samples.size() ? n : n-1, n+1 < samples.size() ? n+1 : n);
+        const float divisor = 1 + a.x*b.x + a.y*b.y;
+        return divisor < 0.5f ? a : XMFLOAT2 {(a.x+b.x)/divisor, (a.y+b.y)/divisor};
+    };
+    float station = 0;
+    for (size_t i = 1; i < samples.size(); ++i) {
+        auto a = samples[i-1], b = samples[i];
+        const float length = std::hypot(b.x-a.x, b.y-a.y);
+        if (length < 0.001f) continue;
+        const float da = joinsBoulevard ? DistanceToRoute(a, route) : 1e6f;
+        const float db = joinsBoulevard ? DistanceToRoute(b, route) : 1e6f;
+        if (da < kEdge && db < kEdge) { station += length; continue; }
+        float start = 0, end = 1;
+        if (da < kEdge) start = std::clamp((kEdge-da)/(db-da), 0.f, 1.f);
+        if (db < kEdge) end = std::clamp((da-kEdge)/(da-db), 0.f, 1.f);
+        const auto sideA = perpendicular(i-1), sideB = perpendicular(i);
+        bool openings[2][2] {};
+        const float ends[] = {start, end};
+        for (int row = 0; row < 2; ++row) {
+            const float t = ends[row];
+            const XMFLOAT2 p {std::lerp(a.x,b.x,t), std::lerp(a.y,b.y,t)};
+            const XMFLOAT2 side {std::lerp(sideA.x,sideB.x,t), std::lerp(sideA.y,sideB.y,t)};
+            for (int s = 0; s < 2; ++s) {
+                const float offset = s ? kWidth/2 : -kWidth/2;
+                const XMFLOAT2 edge {p.x+side.x*offset, p.y+side.y*offset};
+                openings[row][s] = std::lerp(da,db,t) < kEdge+kRamp ||
+                    NearOtherLine(edge, roads, &road, 1.5f) ||
+                    NearOtherLine(edge, block.paths, nullptr, 1.f);
+            }
+        }
+        // Асфальт и две фаски камня образуют одно поперечное сечение.
+        for (int strip = 0; strip < 7; ++strip) {
+            const float offsets[] = {-2.95f,-2.77f,-2.75f,-2.75f,2.75f,2.75f,2.77f,2.95f};
+            const float heights[] = {0.08f,0.08f,0.06f,0,0,0.06f,0.08f,0.08f};
+            const auto base = static_cast<uint32_t>(vertices.size());
+            for (int row = 0; row < 2; ++row) {
+                const float t = ends[row];
+                const XMFLOAT2 p {std::lerp(a.x,b.x,t), std::lerp(a.y,b.y,t)};
+                const float sideX = std::lerp(sideA.x, sideB.x, t);
+                const float sideZ = std::lerp(sideA.y, sideB.y, t);
+                const float distance = std::lerp(da,db,t);
+                const float ramp = std::clamp((kEdge+kRamp-distance)/kRamp, 0.f, 1.f);
+                for (int edge : {strip, strip+1}) {
+                    float offset = offsets[edge];
+                    const bool opening = openings[row][offset > 0 ? 1 : 0];
+                    constexpr float kFlareRadius = 4.5f;
+                    const float run = ramp * kRamp;
+                    const float flare = kFlareRadius - std::sqrt(kFlareRadius*kFlareRadius - run*run);
+                    offset += std::copysign(flare, offset);
+                    const float y = kDrivewayY + 0.022f*ramp + (opening ? 0.f : heights[edge]);
+                    dsim::MeshVertex v {};
+                    v.position = {p.x+sideX*offset, y, p.y+sideZ*offset};
+                    v.uv = {(station+t*length)/8, 0.5f+offset/(kWidth+2*flare)};
+                    vertices.push_back(v);
+                }
+            }
+            const auto diagonal = [&](uint32_t j, uint32_t k) {
+                return XMVectorSubtract(XMLoadFloat3(&vertices[base+j].position),
+                                        XMLoadFloat3(&vertices[base+k].position));
+            };
+            const auto cross = XMVector3Cross(diagonal(3,0), diagonal(1,2));
+            if (XMVectorGetX(XMVector3LengthSq(cross)) < 1e-10f) {
+                vertices.resize(base);
+                continue;
+            }
+            const auto normal = XMVector3Normalize(cross);
+            for (uint32_t j = 0; j < 4; ++j) XMStoreFloat3(&vertices[base+j].normal, normal);
+            indices.insert(indices.end(), {base,base+3,base+1,base,base+2,base+3});
+        }
+        station += length;
+    }
+    return mesh;
+}
 } // namespace
 
 std::vector<dsim::RoadAccess> BoulevardAccesses(const std::vector<XMFLOAT2>& route,
@@ -63,8 +175,8 @@ std::vector<dsim::RoadAccess> BoulevardAccesses(const std::vector<XMFLOAT2>& rou
             if (nearest >= 5 || station < 1 || station > along-1) continue;
             // Дополнительные полтора метра с каждой стороны оставляют
             // место для поворота у пониженного бордюра.
-            const float half = road.width / 2 + 1.5f;
-            result.push_back({station-half, station+half, right, false});
+            const float half = 5.5f / 2 + 1.5f;
+            result.push_back({station-half, station+half, right, false, true});
         }
     }
     return result;
@@ -85,9 +197,11 @@ bool Game::BuildRoadNetwork(const dsim::CityBlock& block, const dsim::Mesh* box)
             renderObjects_.push_back({box, world, {Surface::kBrick, {0.52f, 0.085f, 0.038f, 1}}});
             if (simulation_ && !simulation_->AddObstacle(center, size, yaw)) return false;
         }
-        auto ribbon = dsim::MeshFactory::CreateRibbon(road.points, road.width, road.lanes ? kStreetY : kDrivewayY);
+        auto ribbon = road.lanes ? dsim::MeshFactory::CreateRibbon(road.points, road.width, kStreetY) :
+            DrivewayProfile(road, streets_, block, route_);
         if (!ribbon) return false;
-        auto& mesh = groups[{road.lanes, road.oneWay, road.width}];
+        if (ribbon->GetIndexCount() == 0) continue;
+        auto& mesh = groups[{road.lanes, road.oneWay, road.lanes ? road.width : 5.5f}];
         if (!mesh) mesh = std::make_unique<dsim::Mesh>();
         auto& vertices = mesh->GetVertices();
         const auto base = mesh->GetVertexCount();
@@ -106,48 +220,6 @@ bool Game::BuildRoadNetwork(const dsim::CityBlock& block, const dsim::Mesh* box)
             positions.reserve(street->GetVertexCount());
             for (const auto& v : street->GetVertices()) positions.push_back(v.position);
             if (!simulation_->AddRoad(positions, street->GetIndices())) return false;
-        }
-    }
-
-    // У дворовых проездов край ленты ограничен низким бордюром.
-    // Разрывы определяются по пересечениям с другими дорогами и дорожками.
-    constexpr float kCurbWidth = 0.18f, kCurbHeight = 0.12f, kSample = 1.5f;
-    constexpr XMFLOAT4 kCurbColor {0.52f, 0.51f, 0.47f, 1};
-    for (const auto& road : streets_) {
-        if (road.lanes || road.passageWidth > 0) continue;
-        for (size_t i = 1; i < road.points.size(); ++i) {
-            const auto a = road.points[i-1], b = road.points[i];
-            const float dx = b.x-a.x, dz = b.y-a.y, length = std::hypot(dx, dz);
-            if (length < 0.1f) continue;
-            const float tx = dx/length, tz = dz/length, yaw = std::atan2(tx, tz);
-            const int count = (std::max)(1, int(std::ceil(length/kSample)));
-            const float step = length/count;
-            for (float side : {-1.f, 1.f}) {
-                const float offset = side * (road.width/2 + kCurbWidth/2);
-                const auto point = [&](float t) {
-                    return XMFLOAT2 {a.x+tx*t+tz*offset, a.y+tz*t-tx*offset};
-                };
-                const auto open = [&](XMFLOAT2 p) {
-                    return NearOtherLine(p, streets_, &road, 0.9f) ||
-                           NearOtherLine(p, block.paths, nullptr, 1.8f) ||
-                           NearOtherLine(p, block.boulevards, nullptr, 5.2f);
-                };
-                float begin = -1;
-                for (int j = 0; j <= count; ++j) {
-                    const bool clear = j < count && !open(point((j+0.5f)*step));
-                    if (clear && begin < 0) begin = j*step;
-                    if (clear || begin < 0) continue;
-                    const float end = j*step, span = end-begin;
-                    const auto center = point((begin+end)/2);
-                    const XMFLOAT3 position {center.x, kDrivewayY+kCurbHeight/2, center.y};
-                    const XMFLOAT3 size {kCurbWidth, kCurbHeight, span};
-                    const auto world = XMMatrixScaling(size.x, size.y, size.z) *
-                        XMMatrixRotationY(yaw) * XMMatrixTranslationFromVector(XMLoadFloat3(&position));
-                    renderObjects_.push_back({box, world, {Surface::kSolid, kCurbColor}, 350});
-                    if (simulation_ && !simulation_->AddObstacle(position, size, yaw)) return false;
-                    begin = -1;
-                }
-            }
         }
     }
 

@@ -37,6 +37,7 @@ struct RoadAccess
     float begin, end;
     bool right;
     bool parking;
+    bool driveway = false;
     static constexpr float kRamp = 2; // длина понижения бордюра с каждого конца
 };
 
@@ -79,7 +80,8 @@ public:
         const std::vector<DirectX::XMFLOAT2>& points, float width, float y);
 
     // Ось бульвара со скруглёнными поворотами и поперечник с бордюрами.
-    static std::vector<DirectX::XMFLOAT2> RoundCorners(const std::vector<DirectX::XMFLOAT2>& points);
+    static std::vector<DirectX::XMFLOAT2> RoundCorners(const std::vector<DirectX::XMFLOAT2>& points,
+                                                      float radius = 12.f);
     static std::unique_ptr<Mesh> CreateBoulevard(const std::vector<DirectX::XMFLOAT2>& route, float y,
                                                 std::span<const RoadAccess> accesses = {});
 

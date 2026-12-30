@@ -189,7 +189,9 @@ SurfaceData ReadSurface(VertexOutput input)
     const float centralDistance = min(metres.x - 426.1f, 772.5f - metres.x);
     const bool passage = kind == 4 && input.uv.y >= 4;
     const bool parking = kind == 4 && input.uv.y >= 2 && !passage;
-    const float roadU = (input.uv.y - 0.5f) * 14;
+    const bool driveway = kind == 26 && input.color.x == 0;
+    const float halfRoad = driveway ? input.color.z * 0.5f : 3.9f;
+    const float roadU = (input.uv.y - 0.5f) * (driveway ? input.color.z : 14);
     const float roadV = metres.x;
     const bool verge = kind == 4 && input.uv.y < 2 && roadU > 4.1f && centralDistance > 10;
     // У лент дорожек в цвете записаны общая ширина и ширина земляной кромки.
@@ -199,7 +201,7 @@ SurfaceData ReadSurface(VertexOutput input)
         (verge && abs(dot(xz, input.color.xy) - input.color.z) < input.color.w);
     if (kind == 0) {
         color *= albedoTexture.Sample(albedoSampler, input.uv).rgb;
-    } else if (kind == 26) {
+    } else if (kind == 26 && !driveway) {
         // Профиль улицы: число полос (0 у проезда), односторонность, ширина.
         const Ground asphalt = SampleGround(0, xz, 2.1f);
         float grain = cityDetail.Sample(detailSampler, xz / 8).g - 0.5f;
@@ -284,9 +286,9 @@ SurfaceData ReadSurface(VertexOutput input)
         output.normal.xyz = normalize(normal + float3(slope.x, 0, slope.y) * 0.72f);
         output.material.y = lerp(lerp(grass.roughness, soil.roughness, dry), 0.56f, wetRoad);
         color *= 1 - wetRoad * (0.12f + 0.19f * dry);
-    } else if (kind == 3 || kind == 4) {
+    } else if (kind == 3 || kind == 4 || driveway) {
         const float4 tex = cityDetail.Sample(detailSampler, xz / 8) - 0.5f;
-        const float2 surface = kind == 4 && !passage ? float2(roadV, roadU) : xz;
+        const float2 surface = (kind == 4 && !passage) || driveway ? float2(roadV, roadU) : xz;
         const float2 span = fwidth(surface);
         const float2 tile = abs(frac(surface / 0.5f) - 0.5f) * 0.5f;
         const float2 joint = saturate(0.5f + (tile - 0.243f) / max(span, 0.001f));
@@ -306,7 +308,7 @@ SurfaceData ReadSurface(VertexOutput input)
             float central = smoothstep(-8, -4, centralDistance);
             const float across = abs(surface.y);
             const float aa = span.y;
-            const float edge = normal.y < 0.95f ? 1 : Coverage(3.9f - across, aa);
+            const float edge = normal.y < 0.95f ? 1 : Coverage(halfRoad - across, aa);
             const float dash = Coverage(abs(frac(metres.x / 9) - 0.5f) * 9 - 1.5f, footprint.x);
             float paint = max(Coverage(across - 0.075f, aa) * dash,
                               Coverage(abs(across - 3.5f) - 0.07f, aa));
@@ -315,6 +317,7 @@ SurfaceData ReadSurface(VertexOutput input)
             float crosswalk = Coverage(abs(metres.x - input.surface.z) - 2, footprint.x);
             float bar = abs(frac(across / 0.9f + 0.5f) - 0.5f) * 0.9f;
             paint = max(paint, crosswalk * Coverage(bar - 0.23f, aa) * Coverage(across - 3.48f, aa));
+            if (driveway) paint = 0;
             // Неровный стык двух проходов асфальтоукладчика и поперечные трещины.
             float seamOffset = (Noise(float2(surface.x * 0.24f, 1)) - 0.5f) * 0.19f
                              + tex.g * 0.06f + tex.r * 0.025f;
@@ -325,7 +328,7 @@ SurfaceData ReadSurface(VertexOutput input)
                                    - 0.009f, span.x) * smoothstep(0.28f, 0.58f, Noise(xz * 0.7f));
             float damage = max(seam, crack) * (1 - smoothstep(0.05f, 0.38f, span.x));
             const float tracks = 1 - smoothstep(0.06f, 0.46f, abs(abs(across - 1.75f) - 0.75f));
-            float curbDistance = 3.9f - across;
+            float curbDistance = halfRoad - across;
             float dust = 1 - smoothstep(0.04f, 0.55f + 0.28f * tex.g, curbDistance + tex.r * 0.09f);
             float width = max(span.x, span.y);
             // Один кандидат на ремонт на 19 м. Расстояние до скруглённого прямоугольника.
@@ -354,10 +357,10 @@ SurfaceData ReadSurface(VertexOutput input)
             // Отдельные метровые секции бордюра с тёмным швом у асфальта.
             const float gap = Coverage(abs(frac(metres.x) - 0.5f) - 0.012f, span.x);
             const float3 curb = concrete.color * (0.62f + 0.19f * tex.g - 0.35f * gap * saturate(1 - span.x * 2));
-            color *= 1 - 0.42f * Coverage(abs(across - 3.89f) - 0.03f, aa);
+            color *= 1 - 0.42f * Coverage(abs(curbDistance - 0.01f) - 0.03f, aa);
             color = lerp(color, curb, edge);
-            color = lerp(color, paving, Coverage(4.1f - across, aa));
-            if (wetRoad > 0 && across < 3.86f) {
+            if (!driveway) color = lerp(color, paving, Coverage(4.1f - across, aa));
+            if (wetRoad > 0 && curbDistance > 0.04f) {
                 // Вода задерживается в колеях и у обочины. В луже рельеф
                 // асфальта скрыт под тонкой плёнкой, остаётся слабая рябь.
                 const float fill = 0.68f * Noise(xz * 0.81f) + 0.24f * Noise(xz * 2.4f)
@@ -398,7 +401,7 @@ SurfaceData ReadSurface(VertexOutput input)
             // Переводим направление от центра из дорожных координат в XZ даже на поворотах.
             float2 ds = ddx(surface), dt = ddy(surface);
             float2 radial = dx * (dt.y * lid.x - dt.x * lid.y) + dy * (ds.x * lid.y - ds.y * lid.x);
-            [branch] if (cover > 0 && abs(station - input.surface.z) > 2.42f) {
+            [branch] if (!driveway && cover > 0 && abs(station - input.surface.z) > 2.42f) {
                 radial *= sign(ds.x * dt.y - ds.y * dt.x) * rsqrt(max(dot(radial, radial), 1e-18f));
                 float groove = Coverage(abs(radius - 0.326f) - 0.009f, width);
                 float2 ribs = sin(xz * 104.72f) * (1 - smoothstep(0.012f, 0.055f, width));
