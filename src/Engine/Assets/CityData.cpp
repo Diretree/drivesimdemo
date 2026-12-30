@@ -66,6 +66,52 @@ float OptionalNumber(const nlohmann::json& object, const char* key,
     return defaultValue;
 }
 
+// null в индивидуальной записи не затирает заданное значение шаблона.
+void ReadFacade(const nlohmann::json& source, CityBuilding::Facade& facade)
+{
+    if (!source.is_object()) return;
+    auto string = [&](const char* key, std::string& value) {
+        if (source.contains(key) && source[key].is_string()) value = source[key].get<std::string>();
+    };
+    auto color = [&](const char* key, DirectX::XMFLOAT3& value, bool& present) {
+        if (!source.contains(key) || !source[key].is_array() || source[key].size() != 3) return;
+        const auto& rgb = source[key];
+        if (!rgb[0].is_number() || !rgb[1].is_number() || !rgb[2].is_number()) return;
+        const float r = rgb[0].get<float>(), g = rgb[1].get<float>(), b = rgb[2].get<float>();
+        if (!std::isfinite(r) || !std::isfinite(g) || !std::isfinite(b) ||
+            r < 0 || r > 255 || g < 0 || g > 255 || b < 0 || b > 255) return;
+        value = {r / 255.f, g / 255.f, b / 255.f};
+        present = true;
+    };
+    string("archetype", facade.archetype);
+    string("roof_style", facade.roofStyle);
+    string("balcony_pattern", facade.balconyPattern);
+    string("ground_floor", facade.groundFloor);
+    string("treatment", facade.treatment);
+    color("wall_primary_rgb", facade.wallPrimary, facade.hasWallPrimary);
+    color("wall_accent_rgb", facade.wallAccent, facade.hasWallAccent);
+    color("plinth_color", facade.plinthColor, facade.hasPlinthColor);
+}
+
+nlohmann::json LoadFacadeCatalog(const std::wstring& blockPath)
+{
+    const auto separator = blockPath.find_last_of(L"/\\");
+    const std::wstring path = (separator == std::wstring::npos ? L"" : blockPath.substr(0, separator + 1))
+        + std::wstring(L"facades_catalog.json");
+    std::ifstream file(path, std::ios::binary);
+    if (!file) {
+        LogWrite(LogLevel::Warn, "City: facade catalog not found: " + ToUtf8(path));
+        return {};
+    }
+    try {
+        auto catalog = nlohmann::json::parse(file);
+        if (catalog.is_object()) return catalog;
+    } catch (const nlohmann::json::exception& error) {
+        LogWrite(LogLevel::Warn, std::format("City: invalid facade catalog: {}", error.what()));
+    }
+    return {};
+}
+
 } // namespace
 
 bool LoadCityBlock(const std::wstring& path, CityBlock& out)
@@ -118,6 +164,7 @@ bool LoadCityBlock(const std::wstring& path, CityBlock& out)
             LogWrite(LogLevel::Error, "City: missing 'buildings' array");
             return false;
         }
+        const auto catalog = LoadFacadeCatalog(path);
         for (const auto& item : root["buildings"]) {
             CityBuilding building;
             building.id = item.value("id", std::uint64_t{});
@@ -126,6 +173,20 @@ bool LoadCityBlock(const std::wstring& path, CityBlock& out)
             building.material = OptionalString(item, "material");
             building.series = OptionalString(item, "series");
             building.height = OptionalNumber(item, "height", 0.0f);
+            if (catalog.is_object() && catalog.contains("buildings") && catalog["buildings"].is_object()) {
+                const auto& entries = catalog["buildings"];
+                const auto key = std::to_string(building.id);
+                if (entries.contains(key) && entries[key].is_object()) {
+                    const auto& entry = entries[key];
+                    const auto templateName = OptionalString(entry, "template");
+                    if (!templateName.empty() && catalog.contains("series_defaults") &&
+                        catalog["series_defaults"].is_object() &&
+                        catalog["series_defaults"].contains(templateName)) {
+                        ReadFacade(catalog["series_defaults"][templateName], building.facade);
+                    }
+                    ReadFacade(entry, building.facade);
+                }
+            }
             if (!ReadPolyline(item.contains("footprint")
                                   ? item["footprint"]
                                   : nlohmann::json::array(),

@@ -1,0 +1,696 @@
+{
+  "source": "https://samara.vsedomarossii.ru",
+  "license": "https://vsedomarossii.ru/terms",
+  "note": "Сопоставление по улице и номеру; визуальная проверка не выполнена автоматически.",
+  "streets": {
+    "бульвар Кулибина": {
+      "street_url": "https://samara.vsedomarossii.ru/en/street/1849",
+      "pages": 2,
+      "addresses": 26,
+      "matched_addresses": 25
+    },
+    "улица Дзержинского": {
+      "street_url": "https://samara.vsedomarossii.ru/en/street/1795",
+      "pages": 7,
+      "addresses": 15,
+      "matched_addresses": 13
+    },
+    "Московский проспект": {
+      "street_url": "https://samara.vsedomarossii.ru/en/street/1881",
+      "pages": 4,
+      "addresses": 14,
+      "matched_addresses": 10
+    },
+    "Революционная улица": {
+      "street_url": "https://samara.vsedomarossii.ru/en/street/1919",
+      "pages": 8,
+      "addresses": 16,
+      "matched_addresses": 15
+    },
+    "улица Свердлова": {
+      "street_url": "https://samara.vsedomarossii.ru/en/street/1931",
+      "pages": 7,
+      "addresses": 12,
+      "matched_addresses": 11
+    }
+  },
+  "matches": {
+    "73899547": {
+      "street": "бульвар Кулибина",
+      "number": "3",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/1826",
+      "title": "Togliatti, Kulibin blvd, 3",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1826_19_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1849?p=1"
+    },
+    "73899554": {
+      "street": "бульвар Кулибина",
+      "number": "11",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/1832",
+      "title": "Togliatti, Kulibin blvd, 11",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1832_15_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1849?p=1"
+    },
+    "73899557": {
+      "street": "бульвар Кулибина",
+      "number": "5",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/1827",
+      "title": "Togliatti, Kulibin blvd, 5",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1827_27_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1849?p=1"
+    },
+    "73899563": {
+      "street": "бульвар Кулибина",
+      "number": "9",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/1830",
+      "title": "Togliatti, Kulibin blvd, 9",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1830_14_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1849?p=1"
+    },
+    "93603058": {
+      "street": "бульвар Кулибина",
+      "number": "4",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/12405",
+      "title": "Togliatti, Kulibin blvd, 4",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/12405_10_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1849?p=1"
+    },
+    "93603059": {
+      "street": "бульвар Кулибина",
+      "number": "10",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/1831",
+      "title": "Togliatti, Kulibin blvd, 10",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1831_21_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1849?p=1"
+    },
+    "93603063": {
+      "street": "бульвар Кулибина",
+      "number": "12",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/1833",
+      "title": "Togliatti, Kulibin blvd, 12",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1833_16_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1849?p=2"
+    },
+    "93603068": {
+      "street": "бульвар Кулибина",
+      "number": "17",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/12415",
+      "title": "Togliatti, Kulibin blvd, 17",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/12415_8_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1849?p=2"
+    },
+    "93603094": {
+      "street": "бульвар Кулибина",
+      "number": "8",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/12407",
+      "title": "Togliatti, Kulibin blvd, 8",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/12407_8_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1849?p=1"
+    },
+    "125748908": {
+      "street": "бульвар Кулибина",
+      "number": "19",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/1835",
+      "title": "Togliatti, Kulibin blvd, 19",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1835_26_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1849?p=2"
+    },
+    "125748910": {
+      "street": "бульвар Кулибина",
+      "number": "7",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/37490",
+      "title": "Togliatti, Kulibin blvd, 7",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/37490_13_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1849?p=1"
+    },
+    "125748911": {
+      "street": "бульвар Кулибина",
+      "number": "13",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/12414",
+      "title": "Togliatti, Kulibin blvd, 13",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/12414_15_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1849?p=2"
+    },
+    "125759484": {
+      "street": "бульвар Кулибина",
+      "number": "2",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/1825",
+      "title": "Togliatti, Kulibin blvd, 2",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1825_24_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1849?p=1"
+    },
+    "125759502": {
+      "street": "бульвар Кулибина",
+      "number": "1",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/37489",
+      "title": "Togliatti, Kulibin blvd, 1",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/37489_11_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1849?p=1"
+    },
+    "168318222": {
+      "street": "бульвар Кулибина",
+      "number": "6Б",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/1829",
+      "title": "Togliatti, Kulibin blvd, 6Б",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1829_9_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1849?p=1"
+    },
+    "168318225": {
+      "street": "бульвар Кулибина",
+      "number": "6",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/12406",
+      "title": "Togliatti, Kulibin blvd, 6",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/12406_8_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1849?p=1"
+    },
+    "412277092": {
+      "street": "бульвар Кулибина",
+      "number": "2А",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/86605",
+      "title": "Togliatti, Kulibin blvd, 2А",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/86605_18_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1849?p=1"
+    },
+    "412281240": {
+      "street": "бульвар Кулибина",
+      "number": "2Б",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/136341",
+      "title": "Togliatti, Kulibin blvd, 2Б",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/136341_3_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1849?p=1"
+    },
+    "412535270": {
+      "street": "бульвар Кулибина",
+      "number": "12А",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/177418",
+      "title": "Togliatti, Kulibin blvd, 12А",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/177418_1_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1849?p=2"
+    },
+    "412535271": {
+      "street": "бульвар Кулибина",
+      "number": "15А",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/137708",
+      "title": "Togliatti, Kulibin blvd, 15А",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/137708_1_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1849?p=2"
+    },
+    "412535272": {
+      "street": "бульвар Кулибина",
+      "number": "15Б",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/137707",
+      "title": "Togliatti, Kulibin blvd, 15Б",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/137707_2_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1849?p=2"
+    },
+    "412535273": {
+      "street": "бульвар Кулибина",
+      "number": "19А",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/177419",
+      "title": "Togliatti, Kulibin blvd, 19А",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/177419_1_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1849?p=2"
+    },
+    "412535275": {
+      "street": "бульвар Кулибина",
+      "number": "15",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/1834",
+      "title": "Togliatti, Kulibin blvd, 15",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1834_10_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1849?p=2"
+    },
+    "1301693620": {
+      "street": "бульвар Кулибина",
+      "number": "13А",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/194803",
+      "title": "Togliatti, Kulibin blvd, 13А",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/194803_2_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1849?p=2"
+    },
+    "1764948": {
+      "street": "бульвар Кулибина",
+      "number": "6А",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/1828",
+      "title": "Togliatti, Kulibin blvd, 6А",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1828_15_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1849?p=1"
+    },
+    "93603097": {
+      "street": "улица Дзержинского",
+      "number": "75",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/1640",
+      "title": "Togliatti, Dzerzhinsky st, 75",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1795/1640_16_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1795?p=6"
+    },
+    "125747324": {
+      "street": "улица Дзержинского",
+      "number": "63",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/1631",
+      "title": "Togliatti, Dzerzhinsky st, 63",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1795/1631_16_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1795?p=5"
+    },
+    "125759485": {
+      "street": "улица Дзержинского",
+      "number": "65",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/1632",
+      "title": "Togliatti, Dzerzhinsky st, 65",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1795/1632_14_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1795?p=6"
+    },
+    "125759487": {
+      "street": "улица Дзержинского",
+      "number": "69",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/1635",
+      "title": "Togliatti, Dzerzhinsky st, 69",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1795/1635_10_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1795?p=6"
+    },
+    "125759493": {
+      "street": "улица Дзержинского",
+      "number": "71",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/1637",
+      "title": "Togliatti, Dzerzhinsky st, 71",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1795/1637_4_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1795?p=6"
+    },
+    "125759498": {
+      "street": "улица Дзержинского",
+      "number": "77",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/1643",
+      "title": "Togliatti, Dzerzhinsky st, 77",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1795/1643_10_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1795?p=6"
+    },
+    "125759506": {
+      "street": "улица Дзержинского",
+      "number": "79",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/1644",
+      "title": "Togliatti, Dzerzhinsky st, 79",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1795/1644_9_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1795?p=7"
+    },
+    "126028773": {
+      "street": "улица Дзержинского",
+      "number": "77А",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/37458",
+      "title": "Togliatti, Dzerzhinsky st, 77А",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1795/37458_6_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1795?p=7"
+    },
+    "126028782": {
+      "street": "улица Дзержинского",
+      "number": "67",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/142893",
+      "title": "Togliatti, Dzerzhinsky st, 67",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1795/142893_6_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1795?p=6"
+    },
+    "126028784": {
+      "street": "улица Дзержинского",
+      "number": "73",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/37457",
+      "title": "Togliatti, Dzerzhinsky st, 73",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1795/37457_3_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1795?p=6"
+    },
+    "412391440": {
+      "street": "улица Дзержинского",
+      "number": "71А",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/192375",
+      "title": "Togliatti, Dzerzhinsky st, 71А",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1795/192375_1_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1795?p=6"
+    },
+    "425719658": {
+      "street": "улица Дзержинского",
+      "number": "86",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/37461",
+      "title": "Togliatti, Dzerzhinsky st, 86",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1795/37461_5_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1795?p=7"
+    },
+    "962938482": {
+      "street": "улица Дзержинского",
+      "number": "63А",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/142878",
+      "title": "Togliatti, Dzerzhinsky st, 63А",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1795/142878_1_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1795?p=5"
+    },
+    "125759486": {
+      "street": "Московский проспект",
+      "number": "1",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/2265",
+      "title": "Togliatti, Moskovsky avenue, 1",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1881/2265_13_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1881?p=1"
+    },
+    "125785858": {
+      "street": "Московский проспект",
+      "number": "19",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/12417",
+      "title": "Togliatti, Moskovsky avenue, 19",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1881/12417_8_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1881?p=2"
+    },
+    "125946725": {
+      "street": "Московский проспект",
+      "number": "11",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/2268",
+      "title": "Togliatti, Moskovsky avenue, 11",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1881/2268_14_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1881?p=1"
+    },
+    "125946726": {
+      "street": "Московский проспект",
+      "number": "3",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/2266",
+      "title": "Togliatti, Moskovsky avenue, 3",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1881/2266_9_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1881?p=1"
+    },
+    "126024988": {
+      "street": "Московский проспект",
+      "number": "13",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/2269",
+      "title": "Togliatti, Moskovsky avenue, 13",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1881/2269_15_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1881?p=1"
+    },
+    "126024991": {
+      "street": "Московский проспект",
+      "number": "17",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/2270",
+      "title": "Togliatti, Moskovsky avenue, 17",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1881/2270_10_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1881?p=2"
+    },
+    "126028776": {
+      "street": "Московский проспект",
+      "number": "15",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/12413",
+      "title": "Togliatti, Moskovsky avenue, 15",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1881/12413_6_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1881?p=2"
+    },
+    "126028783": {
+      "street": "Московский проспект",
+      "number": "5",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/12409",
+      "title": "Togliatti, Moskovsky avenue, 5",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1881/12409_5_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1881?p=1"
+    },
+    "412279322": {
+      "street": "Московский проспект",
+      "number": "9",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/12412",
+      "title": "Togliatti, Moskovsky avenue, 9",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1881/12412_5_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1881?p=1"
+    },
+    "417111557": {
+      "street": "Московский проспект",
+      "number": "7",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/2267",
+      "title": "Togliatti, Moskovsky avenue, 7",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1881/2267_10_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1881?p=1"
+    },
+    "73899559": {
+      "street": "Революционная улица",
+      "number": "10",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/2438",
+      "title": "Togliatti, Revolyutsionnaya st, 10",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/2438_17_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1919?p=2"
+    },
+    "73899566": {
+      "street": "Революционная улица",
+      "number": "4",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/2435",
+      "title": "Togliatti, Revolyutsionnaya st, 4",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/2435_17_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1919?p=2"
+    },
+    "73899571": {
+      "street": "Революционная улица",
+      "number": "12",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/2440",
+      "title": "Togliatti, Revolyutsionnaya st, 12",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/2440_19_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1919?p=3"
+    },
+    "125747318": {
+      "street": "Революционная улица",
+      "number": "2",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/2433",
+      "title": "Togliatti, Revolyutsionnaya st, 2",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/2433_22_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1919?p=1"
+    },
+    "125747319": {
+      "street": "Революционная улица",
+      "number": "20",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/6153",
+      "title": "Togliatti, Revolyutsionnaya st, 20",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/6153_22_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1919?p=4"
+    },
+    "125747321": {
+      "street": "Революционная улица",
+      "number": "18А",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/2442",
+      "title": "Togliatti, Revolyutsionnaya st, 18А",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/2442_13_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1919?p=4"
+    },
+    "125747323": {
+      "street": "Революционная улица",
+      "number": "16",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/2441",
+      "title": "Togliatti, Revolyutsionnaya st, 16",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/2441_13_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1919?p=3"
+    },
+    "125747333": {
+      "street": "Революционная улица",
+      "number": "8",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/2437",
+      "title": "Togliatti, Revolyutsionnaya st, 8",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/2437_23_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1919?p=2"
+    },
+    "125747337": {
+      "street": "Революционная улица",
+      "number": "18",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/2443",
+      "title": "Togliatti, Revolyutsionnaya st, 18",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/2443_16_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1919?p=3"
+    },
+    "125748914": {
+      "street": "Революционная улица",
+      "number": "6",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/12411",
+      "title": "Togliatti, Revolyutsionnaya st, 6",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/12411_10_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1919?p=2"
+    },
+    "126109770": {
+      "street": "Революционная улица",
+      "number": "14",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/12416",
+      "title": "Togliatti, Revolyutsionnaya st, 14",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/12416_3_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1919?p=3"
+    },
+    "243138242": {
+      "street": "Революционная улица",
+      "number": "8В",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/12419",
+      "title": "Togliatti, Revolyutsionnaya st, 8В",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/12419_4_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1919?p=2"
+    },
+    "417133718": {
+      "street": "Революционная улица",
+      "number": "10А",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/46727",
+      "title": "Togliatti, Revolyutsionnaya st, 10А",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/46727_5_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1919?p=2"
+    },
+    "1497243679": {
+      "street": "Революционная улица",
+      "number": "18Б",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/179085",
+      "title": "Togliatti, Revolyutsionnaya st, 18Б",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/179085_2_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1919?p=4"
+    },
+    "1574056834": {
+      "street": "Революционная улица",
+      "number": "10Б",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/177417",
+      "title": "Togliatti, Revolyutsionnaya st, 10Б",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/177417_6_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1919?p=3"
+    },
+    "125747322": {
+      "street": "улица Свердлова",
+      "number": "72",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/2532",
+      "title": "Togliatti, Sverdlov st, 72",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1931/2532_16_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1931?p=7"
+    },
+    "125747327": {
+      "street": "улица Свердлова",
+      "number": "62",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/2529",
+      "title": "Togliatti, Sverdlov st, 62",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1931/2529_22_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1931?p=6"
+    },
+    "125747328": {
+      "street": "улица Свердлова",
+      "number": "78",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/2534",
+      "title": "Togliatti, Sverdlov st, 78",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1931/2534_16_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1931?p=7"
+    },
+    "125747329": {
+      "street": "улица Свердлова",
+      "number": "74",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/2533",
+      "title": "Togliatti, Sverdlov st, 74",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1931/2533_22_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1931?p=7"
+    },
+    "125747331": {
+      "street": "улица Свердлова",
+      "number": "66",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/2530",
+      "title": "Togliatti, Sverdlov st, 66",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1931/2530_18_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1931?p=6"
+    },
+    "125747334": {
+      "street": "улица Свердлова",
+      "number": "68",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/2531",
+      "title": "Togliatti, Sverdlov st, 68",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1931/2531_15_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1931?p=7"
+    },
+    "125747335": {
+      "street": "улица Свердлова",
+      "number": "76",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/12421",
+      "title": "Togliatti, Sverdlov st, 76",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1931/12421_16_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1931?p=7"
+    },
+    "125748909": {
+      "street": "улица Свердлова",
+      "number": "80",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/2535",
+      "title": "Togliatti, Sverdlov st, 80",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1931/2535_7_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1931?p=7"
+    },
+    "125748913": {
+      "street": "улица Свердлова",
+      "number": "70",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/12420",
+      "title": "Togliatti, Sverdlov st, 70",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1931/12420_11_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1931?p=7"
+    },
+    "134233107": {
+      "street": "улица Свердлова",
+      "number": "53",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/12859",
+      "title": "Togliatti, Sverdlov st, 53",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1931/12859_2_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1931?p=6"
+    },
+    "445566122": {
+      "street": "улица Свердлова",
+      "number": "82",
+      "page_url": "https://samara.vsedomarossii.ru/en/house/12422",
+      "title": "Togliatti, Sverdlov st, 82",
+      "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1931/12422_11_480.webp",
+      "street_page": "https://samara.vsedomarossii.ru/en/street/1931?p=7"
+    }
+  },
+  "unmatched": [
+    {
+      "street": "бульвар Кулибина",
+      "number": "19А С1",
+      "osm_ids": [
+        "412535274"
+      ]
+    },
+    {
+      "street": "улица Дзержинского",
+      "number": "69А",
+      "osm_ids": [
+        "168639061"
+      ]
+    },
+    {
+      "street": "улица Дзержинского",
+      "number": "75А",
+      "osm_ids": [
+        "412391439"
+      ]
+    },
+    {
+      "street": "Московский проспект",
+      "number": "17Б",
+      "osm_ids": [
+        "167756258"
+      ]
+    },
+    {
+      "street": "Московский проспект",
+      "number": "9А",
+      "osm_ids": [
+        "260251403"
+      ]
+    },
+    {
+      "street": "Московский проспект",
+      "number": "3А",
+      "osm_ids": [
+        "417111563"
+      ]
+    },
+    {
+      "street": "Московский проспект",
+      "number": "3Б",
+      "osm_ids": [
+        "417138901"
+      ]
+    },
+    {
+      "street": "Революционная улица",
+      "number": "62А",
+      "osm_ids": [
+        "167771943"
+      ]
+    },
+    {
+      "street": "улица Свердлова",
+      "number": "86А",
+      "osm_ids": [
+        "126024986"
+      ]
+    }
+  ]
+}

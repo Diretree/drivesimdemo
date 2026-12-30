@@ -29,12 +29,19 @@ namespace dsim {
 // CityBlock::defaultBuildingHeight.
 struct CityBuilding
 {
+    struct Facade
+    {
+        std::string archetype, roofStyle, balconyPattern, groundFloor, treatment;
+        DirectX::XMFLOAT3 wallPrimary {}, wallAccent {}, plinthColor {};
+        bool hasWallPrimary = false, hasWallAccent = false, hasPlinthColor = false;
+    };
     std::uint64_t id = 0;
     std::string name;
     std::vector<DirectX::XMFLOAT2> footprint;
     float height = 0.0f;
     std::string kind; // тип здания из OSM: apartments, retail, ...
     std::string material, series;
+    Facade facade;
     // Входы OSM, привязанные к ближайшему ребру контура.
     struct Entrance { DirectX::XMFLOAT2 point; std::size_t edge; std::string flats; };
     std::vector<Entrance> entrances;

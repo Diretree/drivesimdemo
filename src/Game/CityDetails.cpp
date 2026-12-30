@@ -307,11 +307,11 @@ void AddServiceDoors(const Assembly& wall, float length, bool garages)
     }
 }
 
-void AddPanelRoof(const Assembly& wall, float length, float height, bool highRise)
+void AddPanelRoof(const Assembly& wall, float length, float height, bool highRise, XMFLOAT4 wallColor)
 {
     // У панельных домов на Революционной виден технический пояс с продухами.
     const float band = highRise ? 1.6f : 1.05f;
-    wall.Part({length, band, 0.36f}, {0, height+band/2, 0}, kConcrete, 520);
+    wall.Part({length, band, 0.36f}, {0, height+band/2, 0}, wallColor, 520);
     wall.Part({length, 0.12f, 0.50f}, {0, height+band, 0}, kSteel, kFacadeRange);
     const int bays = FacadeBays(length);
     for (int i = 0; i < bays; i += 2) {
@@ -725,7 +725,10 @@ bool Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
                 wall.Part({length - 7, 0.10f, 0.16f}, {0, height + 1.52f, 3.5f}, kTrim, kFacadeRange);
             }
         } else if (residential && !landmarkHouse) {
-            AddPanelRoof(wall, length, height, highRise);
+            const auto& color = building.facade.wallPrimary;
+            const XMFLOAT4 roofColor = building.facade.hasWallPrimary
+                ? XMFLOAT4 {color.x, color.y, color.z, 1} : kConcrete;
+            AddPanelRoof(wall, length, height, highRise, roofColor);
         } else {
             wall.Part({length, 0.38f, 0.26f}, {0, height + 0.15f, 0}, kConcrete, kFacadeRange);
         }
@@ -740,7 +743,12 @@ bool Game::AddBuildingDetails(const dsim::CityBuilding& building, float height, 
             for (int j = 0; j <= bays; ++j) {
                 const float x = length * (float(j)/bays - 0.5f);
                 if (i == mainWall && std::abs(x) < 2.1f) continue;
-                wall.Part({0.14f, top, 0.32f}, {x, top/2, -0.14f}, kConcrete, voskhod ? kFacadeRange : 155);
+                const bool coloredBand = voskhod && building.facade.hasWallAccent && j < bays;
+                const auto& accent = building.facade.wallAccent;
+                const XMFLOAT4 color = coloredBand
+                    ? XMFLOAT4 {accent.x, accent.y, accent.z, 1} : kConcrete;
+                wall.Part({coloredBand ? length / bays * 0.30f : 0.14f, top, 0.32f},
+                          {x, top/2, -0.14f}, color, voskhod ? kFacadeRange : 155);
             }
             if (voskhod) {
                 for (float y : {3.f, 6.f})

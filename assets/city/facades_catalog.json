@@ -19,6 +19,12 @@
       "contour_count": 1,
       "evidence": [
         {
+          "source": "https://samara.vsedomarossii.ru/en/house/1826",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1826_19_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        },
+        {
           "source": "https://www.domreestr.ru/samarskaya-oblast/tolyatti/kulibina-b-r/",
           "claim": "Адрес в перечне жилых домов; этажность сверять отдельно."
         },
@@ -50,6 +56,12 @@
       "osm_name": null,
       "contour_count": 1,
       "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/1832",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1832_15_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        },
         {
           "source": "https://www.domreestr.ru/samarskaya-oblast/tolyatti/kulibina-b-r/",
           "claim": "Адрес в перечне жилых домов; этажность сверять отдельно."
@@ -87,6 +99,12 @@
       "contour_count": 1,
       "evidence": [
         {
+          "source": "https://samara.vsedomarossii.ru/en/house/1827",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1827_27_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        },
+        {
           "source": "https://www.domreestr.ru/samarskaya-oblast/tolyatti/kulibina-b-r/",
           "claim": "Адрес в перечне жилых домов; этажность сверять отдельно."
         },
@@ -122,7 +140,14 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/2438",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/2438_17_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": "series_II_60_9fl",
       "treatment": "assumed_typical"
     },
@@ -142,6 +167,12 @@
       "osm_name": null,
       "contour_count": 1,
       "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/1830",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1830_14_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        },
         {
           "source": "https://www.domreestr.ru/samarskaya-oblast/tolyatti/kulibina-b-r/",
           "claim": "Адрес в перечне жилых домов; этажность сверять отдельно."
@@ -178,7 +209,14 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/2435",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/2435_17_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": "series_II_60_9fl",
       "treatment": "assumed_typical"
     },
@@ -197,7 +235,14 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/2440",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/2440_19_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": "series_II_60_9fl",
       "treatment": "assumed_typical"
     },
@@ -216,7 +261,14 @@
       "osm_kind": "school",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/12405",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/12405_10_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -244,6 +296,12 @@
       "osm_name": null,
       "contour_count": 1,
       "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/1831",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1831_21_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        },
         {
           "source": "https://www.domreestr.ru/samarskaya-oblast/tolyatti/kulibina-b-r/",
           "claim": "Адрес в перечне жилых домов; этажность сверять отдельно."
@@ -290,6 +348,12 @@
       "contour_count": 1,
       "evidence": [
         {
+          "source": "https://samara.vsedomarossii.ru/en/house/1833",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1833_16_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        },
+        {
           "source": "https://www.domreestr.ru/samarskaya-oblast/tolyatti/kulibina-b-r/",
           "claim": "Адрес в перечне жилых домов; этажность сверять отдельно."
         },
@@ -317,7 +381,14 @@
       "osm_kind": "school",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/12415",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/12415_8_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -336,7 +407,14 @@
       "osm_kind": "school",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/12407",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/12407_8_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -355,7 +433,14 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/1640",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1795/1640_16_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": "series_II_60_9fl",
       "treatment": "assumed_typical"
     },
@@ -374,47 +459,135 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/2433",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/2433_22_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": "series_II_60_9fl",
       "treatment": "assumed_typical"
     },
     "125747319": {
-      "archetype": null,
-      "wall_primary_rgb": null,
-      "wall_accent_rgb": null,
-      "plinth_color": null,
-      "roof_style": null,
-      "balcony_pattern": null,
-      "ground_floor": null,
-      "signs": null,
+      "archetype": "mall_glass",
+      "wall_primary_rgb": [
+        204,
+        207,
+        204
+      ],
+      "wall_accent_rgb": [
+        216,
+        102,
+        39
+      ],
+      "plinth_color": [
+        103,
+        105,
+        103
+      ],
+      "roof_style": "flat_technical_roof",
+      "balcony_pattern": "none",
+      "ground_floor": "retail_entrances",
+      "signs": [
+        {
+          "text": "ВОСХОД",
+          "background_rgb": [
+            204,
+            207,
+            204
+          ],
+          "letter_rgb": [
+            222,
+            113,
+            46
+          ],
+          "side": "street_facing",
+          "confidence": "видно на фото 2021 года"
+        }
+      ],
       "street": "Революционная улица",
       "number": "20",
       "osm_levels": 2,
       "osm_kind": "retail",
       "osm_name": "Восход",
       "contour_count": 1,
-      "evidence": [],
-      "template": "retail_pavilion",
-      "treatment": "assumed_typical"
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/6153",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/6153_22_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
+      "template": null,
+      "treatment": "photo_informed_approximation"
     },
     "125747321": {
-      "archetype": null,
-      "wall_primary_rgb": null,
-      "wall_accent_rgb": null,
-      "plinth_color": null,
-      "roof_style": null,
-      "balcony_pattern": null,
-      "ground_floor": null,
-      "signs": null,
+      "archetype": "pavilion",
+      "wall_primary_rgb": [
+        227,
+        226,
+        216
+      ],
+      "wall_accent_rgb": [
+        22,
+        126,
+        91
+      ],
+      "plinth_color": [
+        92,
+        91,
+        87
+      ],
+      "roof_style": "flat_with_red_gabled_canopies",
+      "balcony_pattern": "none",
+      "ground_floor": "shopfronts_steps_canopies",
+      "signs": [
+        {
+          "text": "ГАЛЕРЕЯ У ВОСХОДА",
+          "background_rgb": null,
+          "letter_rgb": [
+            163,
+            63,
+            54
+          ],
+          "side": "street_facing",
+          "confidence": "по фото 2019 года, часть букв закрыта"
+        },
+        {
+          "text": "ПЕКАРНЯ ХЛЕББЕРИ",
+          "background_rgb": [
+            240,
+            196,
+            43
+          ],
+          "letter_rgb": [
+            44,
+            35,
+            29
+          ],
+          "side": "street_facing",
+          "confidence": "видно на фото 2019 года; актуальность не проверена"
+        }
+      ],
       "street": "Революционная улица",
       "number": "18А",
       "osm_levels": 1,
       "osm_kind": "retail",
       "osm_name": "Галерея у \"Восхода\"",
       "contour_count": 1,
-      "evidence": [],
-      "template": "retail_pavilion",
-      "treatment": "assumed_typical"
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/2442",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/2442_13_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
+      "template": null,
+      "treatment": "photo_informed_approximation"
     },
     "125747322": {
       "archetype": null,
@@ -431,7 +604,14 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/2532",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1931/2532_16_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": "series_II_60_9fl",
       "treatment": "assumed_typical"
     },
@@ -450,7 +630,14 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/2441",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/2441_13_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -469,7 +656,14 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/1631",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1795/1631_16_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": "series_II_60_9fl",
       "treatment": "assumed_typical"
     },
@@ -488,7 +682,14 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/2529",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1931/2529_22_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": "series_II_60_9fl",
       "treatment": "assumed_typical"
     },
@@ -507,7 +708,14 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/2534",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1931/2534_16_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": "series_II_60_9fl",
       "treatment": "assumed_typical"
     },
@@ -526,7 +734,14 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/2533",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1931/2533_22_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": "series_panel_5fl",
       "treatment": "assumed_typical"
     },
@@ -545,7 +760,14 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/2530",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1931/2530_18_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": "series_panel_5fl",
       "treatment": "assumed_typical"
     },
@@ -564,7 +786,14 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/2437",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/2437_23_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -583,7 +812,14 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/2531",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1931/2531_15_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": "series_II_60_9fl",
       "treatment": "assumed_typical"
     },
@@ -602,7 +838,14 @@
       "osm_kind": "kindergarten",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/12421",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1931/12421_16_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -621,7 +864,14 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/2443",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/2443_16_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": "series_II_60_9fl",
       "treatment": "assumed_typical"
     },
@@ -641,6 +891,12 @@
       "osm_name": null,
       "contour_count": 1,
       "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/1835",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1835_26_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        },
         {
           "source": "https://www.domreestr.ru/samarskaya-oblast/tolyatti/kulibina-b-r/",
           "claim": "Адрес в перечне жилых домов; этажность сверять отдельно."
@@ -664,7 +920,14 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/2535",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1931/2535_7_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": "series_panel_5fl",
       "treatment": "assumed_typical"
     },
@@ -683,7 +946,14 @@
       "osm_kind": "kindergarten",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/37490",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/37490_13_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -702,7 +972,14 @@
       "osm_kind": "school",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/12414",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/12414_15_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -721,7 +998,14 @@
       "osm_kind": "kindergarten",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/12420",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1931/12420_11_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -740,7 +1024,14 @@
       "osm_kind": "commercial",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/12411",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/12411_10_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -768,6 +1059,12 @@
       "osm_name": null,
       "contour_count": 1,
       "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/1825",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1825_24_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        },
         {
           "source": "https://www.domreestr.ru/samarskaya-oblast/tolyatti/kulibina-b-r/",
           "claim": "Адрес в перечне жилых домов; этажность сверять отдельно."
@@ -799,7 +1096,14 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/1632",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1795/1632_14_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": "series_panel_5fl",
       "treatment": "assumed_typical"
     },
@@ -818,7 +1122,14 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/2265",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1881/2265_13_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -837,7 +1148,14 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/1635",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1795/1635_10_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -856,7 +1174,14 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/1637",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1795/1637_4_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": "series_panel_5fl",
       "treatment": "assumed_typical"
     },
@@ -875,7 +1200,14 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/1643",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1795/1643_10_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -894,7 +1226,14 @@
       "osm_kind": "kindergarten",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/37489",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/37489_11_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -913,7 +1252,14 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/1644",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1795/1644_9_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": "series_panel_5fl",
       "treatment": "assumed_typical"
     },
@@ -951,7 +1297,14 @@
       "osm_kind": "yes",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/12417",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1881/12417_8_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -970,7 +1323,14 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/2268",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1881/2268_14_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": "series_panel_5fl",
       "treatment": "assumed_typical"
     },
@@ -989,7 +1349,14 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/2266",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1881/2266_9_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": "series_panel_5fl",
       "treatment": "assumed_typical"
     },
@@ -1027,7 +1394,14 @@
       "osm_kind": "apartments",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/2269",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1881/2269_15_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": "series_panel_5fl",
       "treatment": "assumed_typical"
     },
@@ -1065,7 +1439,14 @@
       "osm_kind": "yes",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/2270",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1881/2270_10_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -1103,7 +1484,14 @@
       "osm_kind": "retail",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/37458",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1795/37458_6_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": "retail_pavilion",
       "treatment": "assumed_typical"
     },
@@ -1122,7 +1510,14 @@
       "osm_kind": "commercial",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/12413",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1881/12413_6_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -1141,7 +1536,14 @@
       "osm_kind": "school",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/142893",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1795/142893_6_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -1160,7 +1562,14 @@
       "osm_kind": "kindergarten",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/12409",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1881/12409_5_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -1179,7 +1588,14 @@
       "osm_kind": "hospital",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/37457",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1795/37457_3_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -1198,7 +1614,14 @@
       "osm_kind": "retail",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/12416",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/12416_3_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": "retail_pavilion",
       "treatment": "assumed_typical"
     },
@@ -1217,7 +1640,14 @@
       "osm_kind": "yes",
       "osm_name": "Навигатор",
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/12859",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1931/12859_2_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -1336,23 +1766,58 @@
       "treatment": "unclassified"
     },
     "168318222": {
-      "archetype": null,
-      "wall_primary_rgb": null,
-      "wall_accent_rgb": null,
-      "plinth_color": null,
-      "roof_style": null,
-      "balcony_pattern": null,
-      "ground_floor": null,
-      "signs": null,
+      "archetype": "mall_glass",
+      "wall_primary_rgb": [
+        184,
+        190,
+        187
+      ],
+      "wall_accent_rgb": [
+        21,
+        127,
+        72
+      ],
+      "plinth_color": [
+        80,
+        83,
+        80
+      ],
+      "roof_style": "flat_parapet",
+      "balcony_pattern": "none",
+      "ground_floor": "glazed_entrance",
+      "signs": [
+        {
+          "text": "СБЕРБАНК",
+          "background_rgb": [
+            229,
+            232,
+            224
+          ],
+          "letter_rgb": [
+            33,
+            99,
+            69
+          ],
+          "side": "street_facing",
+          "confidence": "видно на фото 2020 года; актуальность не проверена"
+        }
+      ],
       "street": "бульвар Кулибина",
       "number": "6Б",
       "osm_levels": 1,
       "osm_kind": "yes",
       "osm_name": "Сбербанк",
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/1829",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1829_9_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
-      "treatment": "unclassified"
+      "treatment": "photo_informed_approximation"
     },
     "168318225": {
       "archetype": null,
@@ -1369,7 +1834,14 @@
       "osm_kind": "commercial",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/12406",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/12406_8_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -1483,7 +1955,14 @@
       "osm_kind": "commercial",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/12419",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/12419_4_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -1550,6 +2029,12 @@
       "contour_count": 1,
       "evidence": [
         {
+          "source": "https://samara.vsedomarossii.ru/en/house/86605",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/86605_18_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        },
+        {
           "source": "https://www.domreestr.ru/samarskaya-oblast/tolyatti/kulibina-b-r/",
           "claim": "Адрес в перечне жилых домов; этажность сверять отдельно."
         },
@@ -1585,7 +2070,14 @@
       "osm_kind": "yes",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/12412",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1881/12412_5_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -1642,7 +2134,14 @@
       "osm_kind": "yes",
       "osm_name": "Магнит",
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/136341",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/136341_3_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -1699,7 +2198,14 @@
       "osm_kind": "retail",
       "osm_name": "Пеликан",
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/192375",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1795/192375_1_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": "retail_pavilion",
       "treatment": "assumed_typical"
     },
@@ -1718,7 +2224,14 @@
       "osm_kind": "retail",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/177418",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/177418_1_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": "retail_pavilion",
       "treatment": "assumed_typical"
     },
@@ -1737,7 +2250,14 @@
       "osm_kind": "retail",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/137708",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/137708_1_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": "retail_pavilion",
       "treatment": "assumed_typical"
     },
@@ -1756,7 +2276,14 @@
       "osm_kind": "retail",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/137707",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/137707_2_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": "retail_pavilion",
       "treatment": "assumed_typical"
     },
@@ -1775,7 +2302,14 @@
       "osm_kind": "retail",
       "osm_name": "Фасоль",
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/177419",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/177419_1_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": "retail_pavilion",
       "treatment": "assumed_typical"
     },
@@ -1813,7 +2347,14 @@
       "osm_kind": "commercial",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/1834",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1834_10_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -1851,7 +2392,14 @@
       "osm_kind": "commercial",
       "osm_name": "Новый День",
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/2267",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1881/2267_10_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -1889,7 +2437,14 @@
       "osm_kind": "commercial",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/46727",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/46727_5_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -1946,7 +2501,14 @@
       "osm_kind": "commercial",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/37461",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1795/37461_5_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -1965,7 +2527,14 @@
       "osm_kind": "yes",
       "osm_name": "Амбулаторно-поликлинический комплекс №2 - Городская клиническая поликлиника №3",
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/12422",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1931/12422_11_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -2174,7 +2743,14 @@
       "osm_kind": "retail",
       "osm_name": "Фабрика качества",
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/142878",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1795/142878_1_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": "retail_pavilion",
       "treatment": "assumed_typical"
     },
@@ -2193,7 +2769,14 @@
       "osm_kind": "yes",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/194803",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/194803_2_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -2274,13 +2857,25 @@
       "treatment": "unclassified"
     },
     "1497243679": {
-      "archetype": null,
-      "wall_primary_rgb": null,
-      "wall_accent_rgb": null,
-      "plinth_color": null,
-      "roof_style": null,
-      "balcony_pattern": null,
-      "ground_floor": null,
+      "archetype": "pavilion",
+      "wall_primary_rgb": [
+        190,
+        195,
+        183
+      ],
+      "wall_accent_rgb": [
+        28,
+        121,
+        84
+      ],
+      "plinth_color": [
+        91,
+        92,
+        86
+      ],
+      "roof_style": "flat_with_red_gabled_canopies",
+      "balcony_pattern": "none",
+      "ground_floor": "shopfronts_steps_canopies",
       "signs": null,
       "street": "Революционная улица",
       "number": "18Б",
@@ -2288,9 +2883,16 @@
       "osm_kind": "retail",
       "osm_name": "Галерея у \"Восхода\"",
       "contour_count": 1,
-      "evidence": [],
-      "template": "retail_pavilion",
-      "treatment": "assumed_typical"
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/179085",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/179085_2_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
+      "template": null,
+      "treatment": "photo_informed_approximation"
     },
     "1574056834": {
       "archetype": null,
@@ -2307,7 +2909,14 @@
       "osm_kind": "yes",
       "osm_name": null,
       "contour_count": 1,
-      "evidence": [],
+      "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/177417",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1919/177417_6_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        }
+      ],
       "template": null,
       "treatment": "unclassified"
     },
@@ -2327,6 +2936,12 @@
       "osm_name": null,
       "contour_count": 2,
       "evidence": [
+        {
+          "source": "https://samara.vsedomarossii.ru/en/house/1828",
+          "preview_url": "https://img.vsedomarossii.ru/photos/area_63/city_2474/street_1849/1828_15_480.webp",
+          "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+          "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."
+        },
         {
           "source": "https://www.domreestr.ru/samarskaya-oblast/tolyatti/kulibina-b-r/",
           "claim": "Адрес в перечне жилых домов; этажность сверять отдельно."

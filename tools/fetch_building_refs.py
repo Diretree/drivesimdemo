@@ -97,6 +97,42 @@ def write_catalog(buildings):
                 "provenance": "типовое предположение"},
         },
     }
+    index_path = ROOT / "tools/ref_cache/vsedomarossii_index.json"
+    photo_index = json.loads(index_path.read_text(encoding="utf-8"))["matches"] if index_path.exists() else {}
+    landmarks = {
+        "125747319": {
+            "archetype": "mall_glass", "wall_primary_rgb": [204, 207, 204],
+            "wall_accent_rgb": [216, 102, 39], "plinth_color": [103, 105, 103],
+            "roof_style": "flat_technical_roof", "balcony_pattern": "none",
+            "ground_floor": "retail_entrances",
+            "signs": [{"text": "ВОСХОД", "background_rgb": [204, 207, 204],
+                       "letter_rgb": [222, 113, 46], "side": "street_facing",
+                       "confidence": "видно на фото 2021 года"}]},
+        "125747321": {
+            "archetype": "pavilion", "wall_primary_rgb": [227, 226, 216],
+            "wall_accent_rgb": [22, 126, 91], "plinth_color": [92, 91, 87],
+            "roof_style": "flat_with_red_gabled_canopies", "balcony_pattern": "none",
+            "ground_floor": "shopfronts_steps_canopies",
+            "signs": [{"text": "ГАЛЕРЕЯ У ВОСХОДА", "background_rgb": None,
+                       "letter_rgb": [163, 63, 54], "side": "street_facing",
+                       "confidence": "по фото 2019 года, часть букв закрыта"},
+                      {"text": "ПЕКАРНЯ ХЛЕББЕРИ", "background_rgb": [240, 196, 43],
+                       "letter_rgb": [44, 35, 29], "side": "street_facing",
+                       "confidence": "видно на фото 2019 года; актуальность не проверена"}]},
+        "1497243679": {
+            "archetype": "pavilion", "wall_primary_rgb": [190, 195, 183],
+            "wall_accent_rgb": [28, 121, 84], "plinth_color": [91, 92, 86],
+            "roof_style": "flat_with_red_gabled_canopies", "balcony_pattern": "none",
+            "ground_floor": "shopfronts_steps_canopies", "signs": None},
+        "168318222": {
+            "archetype": "mall_glass", "wall_primary_rgb": [184, 190, 187],
+            "wall_accent_rgb": [21, 127, 72], "plinth_color": [80, 83, 80],
+            "roof_style": "flat_parapet", "balcony_pattern": "none",
+            "ground_floor": "glazed_entrance",
+            "signs": [{"text": "СБЕРБАНК", "background_rgb": [229, 232, 224],
+                       "letter_rgb": [33, 99, 69], "side": "street_facing",
+                       "confidence": "видно на фото 2020 года; актуальность не проверена"}]},
+    }
     for building in buildings:
         key = str(building["id"])
         if key in catalog["buildings"]:
@@ -117,6 +153,15 @@ def write_catalog(buildings):
         elif kind == "retail" and (levels is None or levels <= 2):
             entry["template"] = "retail_pavilion"
             entry["treatment"] = "assumed_typical"
+        if key in photo_index:
+            photo = photo_index[key]
+            entry["evidence"].append({"source": photo["page_url"], "preview_url": photo["preview_url"],
+                                      "copyright": "© ВсеДомаРоссии; https://vsedomarossii.ru/terms",
+                                      "claim": "Карточка совпадает по улице и номеру; визуальная проверка не гарантируется."})
+        if key in landmarks:
+            entry.update(landmarks[key])
+            entry["template"] = None
+            entry["treatment"] = "photo_informed_approximation"
         if building.get("street") == "бульвар Кулибина":
             number = building.get("number")
             if number in {"2", "2А", "3", "5", "6А", "9", "10", "11", "12", "19"}:
